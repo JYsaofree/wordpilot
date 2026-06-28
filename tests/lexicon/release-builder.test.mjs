@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { createWordRecord } from '../../packages/core/src/index.mjs';
+import { auditLexicon } from '../../packages/lexicon/src/index.mjs';
+import { createRelease } from '../../services/content-api/src/index.mjs';
+const good = createWordRecord({ word:'sustain', phonetic:'/səˈsteɪn/', meanings:[{partOfSpeech:'verb', zh:'维持', example:{en:'The project can sustain progress with a small team.', zh:'这个项目可以靠小团队维持进展。'}}], usageExamples:[{label:'sustain growth', en:'Good habits can sustain growth over time.', zh:'良好习惯可以长期维持增长。'}] });
+assert.equal(auditLexicon([good]).blocked, 0);
+assert.equal(createRelease({ id:'lexicon-test', words:[good] }).status, 'ready');
+const bad = { word:'bad', meanings:[] };
+assert.equal(createRelease({ id:'blocked-test', words:[bad] }).status, 'blocked');
+console.log('release builder ok');

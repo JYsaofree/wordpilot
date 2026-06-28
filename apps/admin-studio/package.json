@@ -1,0 +1,9 @@
+{
+  "name": "@wordpilot/admin-studio",
+  "version": "37.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "check": "node src/index.mjs"
+  }
+}

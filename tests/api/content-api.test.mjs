@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { createWordRecord } from '../../packages/core/src/index.mjs';
+import { createRelease, createContentRepository, diffReleases } from '../../services/content-api/src/index.mjs';
+const word = createWordRecord({ word:'browser', phonetic:'/ˈbraʊzər/', meanings:[{partOfSpeech:'noun', zh:'浏览器', example:{en:'The browser saved the page for offline reading.', zh:'浏览器保存了该页面以供离线阅读。'}}], usageExamples:[{label:'web browser', en:'A modern web browser can install a PWA.', zh:'现代网页浏览器可以安装 PWA。'}] });
+const release = createRelease({ id:'content-test', words:[word], previous:[] });
+assert.equal(release.status, 'ready');
+const repo = createContentRepository();
+await repo.publish(release);
+assert.equal((await repo.latest()).id, 'content-test');
+assert.equal((await repo.artifact('content-test', 'manifest')).id, 'content-test');
+assert.deepEqual(diffReleases([], [word]).added, ['browser']);
+console.log('content api ok');

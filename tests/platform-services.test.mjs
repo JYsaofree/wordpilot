@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { createWordRecord } from '../packages/core/src/index.mjs';
+import { createMemoryRepository } from '../packages/storage/src/index.mjs';
+import { createSyncEnvelope, createSyncService, mergeRecords } from '../services/sync-api/src/index.mjs';
+import { createRelease, diffReleases } from '../services/content-api/src/index.mjs';
+import { createJob, createWorkerQueue } from '../services/worker/src/index.mjs';
+
+const word = createWordRecord({ word: 'dictate', phonetic: '/dɪkˈteɪt/', meanings: [{ partOfSpeech: 'verb', zh: '规定', example: { en: 'Rules dictate safe behavior.', zh: '规则规定安全行为。' } }] });
+const repo = createMemoryRepository([word]);
+const sync = createSyncService({ repository: repo });
+const envelope = createSyncEnvelope({ deviceId: 'device-a', records: [{ ...word, id: 'word_extra', word: 'extra', updatedAt: new Date().toISOString() }] });
+const pushed = await sync.push(envelope);
+assert.deepEqual(pushed.accepted, ['word_extra']);
+assert.equal((await sync.pull()).records.length, 2);
+assert.equal(mergeRecords({ id: 'a', updatedAt: '2020-01-01T00:00:00.000Z' }, { id: 'a', updatedAt: '2021-01-01T00:00:00.000Z', value: 2 }).value, 2);
+const release = createRelease({ id: 'seed', words: [word] });
+assert.equal(release.status, 'ready');
+assert.deepEqual(diffReleases([], [word]).added, ['dictate']);
+const queue = createWorkerQueue({ echo: async payload => payload });
+queue.enqueue(createJob('echo', { ok: true }));
+const done = await queue.runNext();
+assert.equal(done.status, 'done');
+assert.equal(done.result.ok, true);
+console.log('platform services ok');

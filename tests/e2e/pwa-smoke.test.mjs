@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const html = fs.readFileSync('index.html','utf8');
+assert.match(html, /id="review"/);
+assert.match(html, /id="library"/);
+assert.match(html, /id="training"/);
+assert.match(html, /manifest\.json/);
+const sw = fs.readFileSync('sw.js','utf8');
+assert.doesNotMatch(sw, /if \(\/\//);
+console.log('pwa smoke ok');

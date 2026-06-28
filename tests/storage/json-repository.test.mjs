@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createJsonCollection } from '../../packages/storage/src/index.mjs';
+const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wordpilot-json-'));
+const repo = createJsonCollection(path.join(dir, 'records.json'));
+await repo.put({ id:'a', value:1 });
+assert.equal((await repo.get('a')).value, 1);
+await repo.put({ id:'a', value:2 });
+assert.equal((await repo.list()).length, 1);
+assert.equal((await repo.get('a')).value, 2);
+await repo.remove('a');
+assert.equal(await repo.get('a'), null);
+console.log('json repository ok');

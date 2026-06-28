@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const main = fs.readFileSync('src/main.js','utf8');
+assert.equal(main.includes("./legacy/app-core.js"), false, 'main.js must not import legacy runtime directly');
+const legacyLines = fs.readFileSync('src/legacy/app-core.js','utf8').split('\n').length;
+assert.ok(legacyLines <= 300, `legacy/app-core.js should stay under 300 lines, got ${legacyLines}`);
+const runtime = fs.readFileSync('src/app/wordpilot-runtime.js','utf8');
+const runtimeLines = runtime.split('\n').length;
+assert.ok(runtimeLines <= 400, `wordpilot-runtime.js should stay under 400 lines, got ${runtimeLines}`);
+const imports = [...runtime.matchAll(/^import\s+/gm)].length;
+assert.ok(imports >= 8, `runtime should import at least 8 real modules, got ${imports}`);
+assert.match(runtime, /bootWordPilotRuntime/);
+console.log('legacy cleanup ok');

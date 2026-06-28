@@ -1,0 +1,6 @@
+{
+  "name": "@wordpilot/storage",
+  "version": "37.0.0",
+  "type": "module",
+  "private": true
+}
