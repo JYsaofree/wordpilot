@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { gradeWordSM2 } from '../src/srs/sm2.js';
+const base = { word:'test', ease:2.35, interval:0, repetitions:0, box:0, history:[] };
+const good = gradeWordSM2(base, 5, '2026-01-01');
+assert.equal(good.repetitions, 1);
+assert.ok(good.interval >= 1);
+const bad = gradeWordSM2(good, 1, '2026-01-02');
+assert.equal(bad.repetitions, 0);
+assert.equal(bad.lapses, 1);
+console.log('srs.test ok');

@@ -1,0 +1,41 @@
+{
+  "name": "wordpilot-platform",
+  "version": "37.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "preview": "vite preview --host 0.0.0.0",
+    "check": "node scripts/check-all.mjs && node scripts/check-gold-quality.mjs",
+    "test": "node tests/example-quality.test.mjs && node tests/training-engine.test.mjs && node tests/analytics-engine.test.mjs && node tests/srs.test.mjs && node tests/lexicon-normalizer.test.mjs && node tests/analytics-report.test.mjs && node tests/training-session.test.mjs && node tests/platform-services.test.mjs && node tests/admin-workflow.test.mjs && node tests/pwa-build.test.mjs && node tests/complete-platform.test.mjs && node tests/e2e/pwa-smoke.test.mjs && node tests/admin/admin-studio.test.mjs && node tests/api/sync-api.test.mjs && node tests/api/content-api.test.mjs && node tests/worker/worker-retry.test.mjs && node tests/storage/json-repository.test.mjs && node tests/lexicon/release-builder.test.mjs && node tests/platform/legacy-cleanup.test.mjs && node tests/platform/registry-integrity.test.mjs && node scripts/check-gold-quality.mjs && node tests/e2e/pwa-runtime-flow.test.mjs && node tests/pwa/service-worker-cache.test.mjs && node tests/api/sync-persistence-auth.test.mjs && node tests/api/content-file-repository.test.mjs && node tests/admin/admin-edit.test.mjs && node tests/lexicon/metadata-fields.test.mjs && node tests/platform/version-consistency.test.mjs && node tests/personal/personal-doctor.test.mjs && node tests/personal/personal-polish.test.mjs",
+    "build": "vite build && node scripts/fix-pwa-html.mjs && node scripts/copy-static.mjs && node scripts/generate-sw.mjs",
+    "postbuild": "node scripts/check-dist.mjs",
+    "check:pwa": "node scripts/check-dist.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
+    "count:code": "node scripts/count-effective-code.mjs",
+    "check:syntax": "node scripts/check-syntax.mjs",
+    "verify:platform": "node scripts/check-platform.mjs && node scripts/count-effective-code.mjs && node scripts/check-syntax.mjs && node scripts/check-generated-bloat.mjs && node scripts/check-registry-integrity.mjs",
+    "test:platform": "node tests/platform-services.test.mjs && node tests/admin-workflow.test.mjs && node tests/pwa-build.test.mjs && node tests/complete-platform.test.mjs && node tests/admin/admin-studio.test.mjs && node tests/api/sync-api.test.mjs && node tests/api/content-api.test.mjs && node tests/worker/worker-retry.test.mjs && node tests/storage/json-repository.test.mjs && node tests/lexicon/release-builder.test.mjs && node tests/platform/legacy-cleanup.test.mjs && node tests/platform/registry-integrity.test.mjs && node tests/e2e/pwa-runtime-flow.test.mjs && node tests/pwa/service-worker-cache.test.mjs && node tests/api/sync-persistence-auth.test.mjs && node tests/api/content-file-repository.test.mjs && node tests/admin/admin-edit.test.mjs && node tests/lexicon/metadata-fields.test.mjs && node tests/platform/version-consistency.test.mjs && node tests/personal/personal-doctor.test.mjs && node tests/personal/personal-polish.test.mjs",
+    "check:generated": "node scripts/check-generated-bloat.mjs",
+    "ci": "npm run verify:complete",
+    "dev:web": "vite --host 0.0.0.0",
+    "dev:admin": "node apps/admin-studio/src/server.mjs",
+    "dev:sync": "node services/sync-api/src/server.mjs",
+    "dev:content": "node services/content-api/src/server.mjs",
+    "worker:run": "node services/worker/src/cli.mjs",
+    "audit:content": "node tools/content-auditor/src/cli.mjs gold-lexicon.json",
+    "build:lexicon": "node tools/lexicon-builder/src/cli.mjs gold-lexicon.json content/releases/seed-v37.json",
+    "build:admin": "node apps/admin-studio/src/build-static.mjs",
+    "verify:complete": "node scripts/verify-complete.mjs",
+    "check:registry": "node scripts/check-registry-integrity.mjs"
+  },
+  "devDependencies": {
+    "vite": "^8.1.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*",
+    "tools/*"
+  ]
+}

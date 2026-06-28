@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { createWordRecord } from '../../packages/core/src/index.mjs';
+import { createAdminState, renderAdminHtml, exportAuditJson, exportReleaseJson, filterWords } from '../../apps/admin-studio/src/index.mjs';
+const word = createWordRecord({ word:'interface', phonetic:'/ˈɪntərfeɪs/', meanings:[{partOfSpeech:'noun', zh:'界面', example:{en:'The interface makes the app easier to use.', zh:'这个界面让应用更容易使用。'}}], usageExamples:[{label:'user interface', en:'A simple user interface reduces mistakes.', zh:'简单的用户界面可以减少错误。'}] });
+const state = createAdminState([word], { query:'inter' });
+assert.equal(filterWords(state).length, 1);
+const html = renderAdminHtml(state);
+assert.match(html, /Entry List/);
+assert.match(html, /Entry Detail/);
+assert.match(html, /Audit Issues/);
+assert.equal(exportAuditJson(state).dashboard.total, 1);
+assert.equal(exportReleaseJson(state, 'admin-test').status, 'ready');
+console.log('admin studio ok');

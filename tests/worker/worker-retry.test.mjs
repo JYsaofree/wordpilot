@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { createJob, createWorkerQueue, DEFAULT_HANDLERS } from '../../services/worker/src/index.mjs';
+let attempts = 0;
+const queue = createWorkerQueue({ ...DEFAULT_HANDLERS, flaky: async () => { attempts += 1; if (attempts < 2) throw new Error('temporary'); return { ok:true }; } });
+await queue.enqueue(createJob('flaky', {}, { maxAttempts:3 }));
+let first = await queue.runNext();
+assert.equal(first.status, 'retry');
+let second = await queue.runNext();
+assert.equal(second.status, 'done');
+const missing = createWorkerQueue({});
+await missing.enqueue(createJob('missing.handler', {}, { maxAttempts:1 }));
+assert.equal((await missing.runNext()).status, 'failed');
+console.log('worker retry ok');

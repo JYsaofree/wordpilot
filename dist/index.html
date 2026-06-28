@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#081a14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>WordPilot v37</title>
+  <link rel="manifest" href="./manifest.json" />
+  <script type="module" crossorigin src="./assets/index-BYnE1E5u.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/analytics-C8lwULK9.js">
+  <link rel="modulepreload" crossorigin href="./assets/training-EE2eyIQA.js">
+  <link rel="modulepreload" crossorigin href="./assets/lexicon-BPeHjoHy.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-CK3uHrvC.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-main">
+      <p class="eyebrow">WordPilot v37 · Personal Perfect Platform</p>
+      <h1>像专业背词 App 一样，背你自己的单词</h1>
+      <p class="subhead">个人长期自用优化：本地优先、离线复习、数据体检、急救备份、金标词库、专项训练、学习报告、OCR 提词和移动端沉浸式排版。</p>
+    </div>
+    <div class="hero-actions">
+      <button id="installBtn" class="ghost hidden">安装到桌面</button>
+      <button id="exportBtn" class="ghost">导出备份</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <aside class="panel side-panel">
+      <div class="today-head"><div><p class="eyebrow">Today</p><h2>学习驾驶舱</h2></div><span id="todayText" class="date-pill"></span></div>
+      <div class="stats-grid">
+        <div><b id="totalCount">0</b><span>总词数</span></div>
+        <div><b id="dueCount">0</b><span>待学习</span></div>
+        <div><b id="newCount">0</b><span>新词</span></div>
+        <div><b id="masteredCount">0</b><span>熟词</span></div>
+      </div>
+      <div class="progress-wrap"><div class="progress-line"><span id="modeText">普通复习</span><b id="progressText">0/0</b></div><div class="progress"><i id="progressBar"></i></div></div>
+      <div id="learningPath" class="learning-path"></div>
+      <div class="quality-card"><span>词库质量</span><strong id="qualityScore">0%</strong><small id="qualityText">等待体检</small></div>
+    </aside>
+
+    <section class="workspace">
+      <nav class="tabs" aria-label="功能切换">
+        <button data-tab="review" class="active">今日复习</button>
+        <button data-tab="import">导入 / 图片提词</button>
+        <button data-tab="library">词库</button>
+        <button data-tab="training">专项训练</button>
+        <button data-tab="analytics">数据报告</button>
+        <button data-tab="settings">设置 / 备份</button>
+      </nav>
+
+      <section id="review" class="tab-section active">
+        <div class="panel review-panel">
+          <div class="section-title"><div><p class="eyebrow">Review</p><h2>沉浸复习</h2></div>
+            <div class="row-actions tight">
+              <button id="startSprintBtn" class="primary">一日速背</button>
+              <button id="exitSprintBtn" class="ghost hidden">退出速背</button>
+              <button id="undoLastBtn" class="ghost" disabled>上一个卡片</button>
+              <button id="rebuildQueueBtn" class="ghost">重新生成</button>
+              <button id="startBtn">开始 / 继续</button>
+            </div>
+          </div>
+          <div id="sprintBanner" class="sprint-banner hidden"></div>
+          <div id="emptyReview" class="empty-state"><h3>还没有可复习的单词</h3><p>先导入单词，或点击“一日速背”把词库集中背完。</p></div>
+          <article id="card" class="word-card hidden" tabindex="0">
+            <div class="card-top">
+              <div><p id="cardStatus" class="pill">新词</p><h3 id="cardWord">word</h3><p id="cardPhonetic" class="phonetic"></p></div>
+              <div class="card-tools"><button id="cardDetailBtn" class="round" title="单词详情">i</button><button id="speakBtn" class="round" title="朗读单词">🔊</button></div>
+            </div>
+            <div id="frontPrompt" class="front-prompt"><p>先回忆意思、词性、搭配和例句。想好后显示答案。</p><button id="revealBtn" class="primary big">显示答案</button></div>
+            <div id="answer" class="answer hidden">
+              <div id="answerPhonetic" class="answer-phonetic"></div>
+              <h4>词性 · 中文义 · 对应例句</h4><ul id="meaningList" class="meaning-list"></ul>
+              <h4>搭配 / 用法例句</h4><ul id="exampleList" class="example-list"></ul>
+              <div id="synonymBox" class="synonyms"></div>
+              <div class="quality-actions"><button data-quality="1" class="bad"><b>1</b> 忘了</button><button data-quality="3" class="warn"><b>2</b> 模糊</button><button data-quality="4" class="good"><b>3</b> 认识</button><button data-quality="5" class="great"><b>4</b> 秒懂</button></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="import" class="tab-section">
+        <div class="panel stack"><div class="section-title"><div><p class="eyebrow">Import</p><h2>导入单词</h2></div></div>
+          <div class="import-grid">
+            <div class="import-box"><h3>手动输入</h3><label for="wordInput">一行一个，或用空格、逗号分隔。</label><textarea id="wordInput" rows="10" placeholder="candidate\ndiscriminate\nsustainable"></textarea><div class="row-actions"><button id="importBtn" class="primary">导入单词</button><button id="batchEnrichBtn" class="ghost">批量联网补全</button><button id="clearInputBtn" class="ghost">清空</button></div><p class="hint">默认优先使用本地金标词库和离线兜底，避免大量导入时触发公共翻译接口限制；需要更完整数据时再点击“批量联网补全”。联网补全依赖第三方公共接口，可能存在日限额，失败词条可稍后重试或在详情页手动编辑。</p><div id="importLog" class="log"></div></div>
+            <div class="import-box ocr-box"><h3>图片提词 + 自动纠错</h3><p class="hint">上传截图后会本地 OCR，并自动修正 a/e、rn/m、l/i 等常见识别错误。</p><label class="upload-zone" for="imageInput"><input id="imageInput" type="file" accept="image/*" /><span>点击选择图片</span><small>支持截图、拍照、PNG/JPG</small></label><img id="imagePreview" class="image-preview hidden" alt="图片预览" /><div class="ocr-actions"><button id="ocrBtn" class="primary">开始识别</button><button id="appendOcrBtn" class="ghost" disabled>加入输入框</button></div><div class="progress thin"><i id="ocrProgressBar"></i></div><div id="ocrLog" class="log">识别结果会显示在这里。</div><div id="ocrFixLog" class="ocr-fix-log"></div><div id="ocrChips" class="chips"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="library" class="tab-section">
+        <div class="panel"><div class="section-title library-title"><div><p class="eyebrow">Library</p><h2>我的词库</h2></div><div class="library-tools"><select id="libraryFilter"><option value="all">全部</option><option value="due">待复习</option><option value="new">新词</option><option value="mastered">熟词</option><option value="gold">233 金标</option><option value="weak">薄弱词</option></select><input id="searchInput" type="search" placeholder="搜索单词" /><button id="repairAllBtn" class="ghost compact-tool">一键修复词库</button></div></div><div id="wordList" class="word-list"></div></div>
+      </section>
+
+
+      <section id="training" class="tab-section">
+        <div class="panel stack"><div class="section-title"><div><p class="eyebrow">Training Lab</p><h2>专项训练</h2></div><div class="row-actions tight"><button id="refreshTrainingBtn" class="ghost">刷新题目</button><button id="trainingSpeakBtn" class="ghost">朗读当前</button></div></div>
+          <div id="trainingApp" class="training-shell"></div>
+        </div>
+      </section>
+
+      <section id="analytics" class="tab-section">
+        <div class="panel stack"><div class="section-title"><div><p class="eyebrow">Analytics</p><h2>学习报告</h2></div><div class="row-actions tight"><button id="refreshAnalyticsBtn" class="ghost">刷新报告</button><button id="exportReportBtn" class="ghost">导出报告</button></div></div>
+          <div id="analyticsApp" class="analytics-shell"></div>
+        </div>
+      </section>
+
+      <section id="settings" class="tab-section">
+        <div class="panel"><div class="section-title"><div><p class="eyebrow">Settings</p><h2>设置与备份</h2></div></div>
+          <div class="settings-grid">
+            <div class="setting-card"><h3>背诵节奏</h3><label>每次普通复习数量<input id="sessionSize" type="number" min="5" max="120" /></label><label>阶段复习触发数量<input id="stageReviewSize" type="number" min="10" max="100" /></label><label>每日复习目标<input id="dailyReviewTarget" type="number" min="5" max="300" /></label><label>备份提醒天数<input id="backupReminderDays" type="number" min="1" max="60" /></label><label>一日速背小组大小<input id="sprintGroupSize" type="number" min="5" max="60" /></label><label>一日速背范围<select id="sprintTarget"><option value="all">全词库</option><option value="new">只背新词</option><option value="due">只背今日到期</option><option value="unmastered">未熟词优先</option></select></label><label>朗读语速<input id="speechRate" type="range" min="0.6" max="1.25" step="0.05" /><span id="speechRateText" class="small-value"></span></label><label class="check-row"><input id="autoSpeak" type="checkbox" /> 显示答案时自动朗读</label><label class="check-row"><input id="autoSpeakNext" type="checkbox" /> 到下一个单词自动朗读</label><label class="check-row"><input id="autoReadExample" type="checkbox" /> 朗读单词后自动读核心例句</label><label class="check-row"><input id="remoteTTS" type="checkbox" /> 在线备用 TTS（Google，网络不稳定可关闭）</label><label class="check-row"><input id="enrichOnImport" type="checkbox" /> 导入时立即联网补全非金标词</label><label>每批联网补全上限<input id="batchEnrichLimit" type="number" min="10" max="300" /></label><label>联网补全间隔（毫秒）<input id="enrichDelay" type="number" min="80" max="2000" /></label><p class="hint api-note">提示：联网补全使用第三方公共词典 / 翻译接口，存在网络波动和日限额。大量导入时建议先离线导入，再分批点击“批量联网补全”；如果失败，可稍后重试或在详情页手动编辑。</p><button id="saveSettingsBtn">保存设置</button></div>
+            <div class="setting-card"><h3>学习记忆</h3><p class="hint">会保存队列、进度、错词回炉和一日速背状态。关闭网页后可继续。</p><div class="status-card"><span>当前队列</span><strong id="queueStatusText">0/0</strong></div><button id="resetProgressBtn" class="ghost">只重置学习位置</button></div>
+            <div class="setting-card personal-health-card"><h3>个人数据体检</h3><p id="personalHealthText" class="hint">等待体检。</p><p id="dailyPlanText" class="daily-plan">今日建议会显示在这里。</p><div id="personalHealthList" class="health-list"></div><div class="row-actions"><button id="runHealthCheckBtn" class="primary">运行体检</button><button id="repairHealthBtn" class="ghost">安全修复</button><button id="emergencyBackupBtn" class="ghost">导出急救包</button></div><p class="hint">急救包包含词库、进度、设置和体检报告。个人使用时，建议每周导出一次并保存到网盘或 U 盘。</p></div>
+            <div class="setting-card"><h3>备份恢复</h3><input id="backupFile" type="file" accept="application/json" /><button id="importBackupBtn" class="ghost">从 JSON 恢复</button><button id="wipeBtn" class="danger">清空所有本地数据</button></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">WordPilot v37 · 个人自用完美版 · 本地优先 · 数据体检 · 急救备份 · SRS</footer>
+</body>
+</html>

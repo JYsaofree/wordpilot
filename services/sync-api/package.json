@@ -1,0 +1,6 @@
+{
+  "name": "@wordpilot/sync-api",
+  "version": "37.0.0",
+  "type": "module",
+  "private": true
+}

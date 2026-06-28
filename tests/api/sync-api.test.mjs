@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { createMemoryRepository } from '../../packages/storage/src/index.mjs';
+import { createSyncEnvelope, createSyncService, createDeviceRegistry } from '../../services/sync-api/src/index.mjs';
+const service = createSyncService({ repository:createMemoryRepository(), devices:createDeviceRegistry() });
+const record = { id:'word_a', word:'adaptive', userId:'u1', version:1, updatedAt:'2024-01-01T00:00:00.000Z' };
+const pushed = await service.push(createSyncEnvelope({ userId:'u1', deviceId:'phone', records:[record] }));
+assert.deepEqual(pushed.accepted, ['word_a']);
+assert.equal((await service.devices('u1')).length, 1);
+const newer = { ...record, word:'adaptive-new', version:1, updatedAt:'2024-01-01T00:00:00.000Z' };
+const conflict = await service.push(createSyncEnvelope({ userId:'u1', deviceId:'tablet', records:[newer] }));
+assert.equal(conflict.conflicts.length, 1);
+assert.equal((await service.conflicts('u1')).length, 1);
+assert.equal((await service.pull({ userId:'u1' })).records.length, 1);
+console.log('sync api ok');

@@ -1,0 +1,1410 @@
+{
+  "generatedAt": "2026-06-28T12:44:18.200Z",
+  "dashboard": {
+    "total": 233,
+    "ok": 233,
+    "blocked": 0,
+    "averageScore": 100,
+    "issues": []
+  },
+  "entries": [
+    {
+      "word": "algorithmic",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "automatic",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "bonding",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "browser",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "candidate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "complaint",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "correlation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "create",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "democracy",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "discriminate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "edit",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "encode",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "exclusive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "exposure",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "filter",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "indication",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "inference",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "issue",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "journalist",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "liberal",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "maintain",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "media",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "military",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "mythology",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "personalize",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "positive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "progressive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "ratio",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "relevant",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "site",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "skew",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "unanticipated",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "verbiage",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "accumulation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "addiction",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "adjust",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "aggressive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "approximately",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "attributable",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "coding",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "competence",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "complexity",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "component",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "decline",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "delay",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "dictate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "differentiation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "directive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "dominant",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "hamper",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "impede",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "implicate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "inadequate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "inadvertently",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "incidence",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "index",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "indicator",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "induce",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "integration",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "interaction",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "intervene",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "involvement",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "occurrence",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "orient",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "recovery",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "referral",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "rehabilitation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "resist",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "restructure",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "sanctity",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "significance",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "stride",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "susceptibility",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "therapy",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "underlying",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "unintended",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "vary",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "whereas",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "accommodate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "achieve",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "adaptive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "alter",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "benefit",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "botanical",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "briefly",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "capacity",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "chemical",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "compost",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "computation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "conclusion",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "considerably",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "consistent",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "creative",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "data",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "despite",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "era",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "evaluate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "facility",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "factor",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "feature",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "federal",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "global",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "location",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "logic",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "manure",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "mineral",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "modification",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "negative",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "network",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "organ",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "period",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "poll",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "pace",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "potent",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "quote",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "range",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "recommendation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "refine",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "rejection",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "selection",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "series",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "similarly",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "stereotype",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "sum",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "summarize",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "survival",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "sustain",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "sustainable",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "synthetic",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "team",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "trace",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "transformation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "transport",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "varied",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "volunteer",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "affection",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "architect",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "articulate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "ashamed",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "available",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "biodegradable",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "blade",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "capture",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "community",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "conscience",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "constantly",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "consumption",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "crusade",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "declamation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "definitely",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "demolish",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "deplete",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "distribute",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "document",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "domestic",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "emergence",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "emission",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "evolution",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "extinction",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "fossil",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "generator",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "geothermal",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "greenhouse",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "harness",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "inappropriate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "individual",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "install",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "internal",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "maintenance",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "motivation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "outrageously",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "organic",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "oxygen",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "philosopher",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "preserve",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "radical",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "radiant",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "radioactive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "rear",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "reproductive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "singular",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "solar",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "specified",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "suppress",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "symbolize",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "validation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "wellness",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "wetland",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "alleviation",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "classification",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "coin",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "concomitant",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "conductor",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "cost-effective",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "detrimental",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "displace",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "disruptive",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "extreme",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "hazardous",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "husbandry",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "impending",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "implement",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "inaccessible",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "inconvenient",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "indigenous",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "intangible",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "interface",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "interweave",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "intrusion",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "low-market",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "marketplace",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "metaphor",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "netbook",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "normal",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "offset",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "override",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "professional",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "psychological",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "redundant",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "revolutionize",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "server",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "sorghum",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "substantial",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "susceptible",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "telecommunication",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "trait",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "transmission",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "ultimately",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "unanimous",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "uncontrollable",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "validate",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "veterinary",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    },
+    {
+      "word": "yield",
+      "ok": true,
+      "issues": [],
+      "score": 100
+    }
+  ]
+}

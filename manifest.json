@@ -1,0 +1,21 @@
+{
+  "name": "WordPilot v37 Personal Perfect",
+  "short_name": "WordPilot v37",
+  "description": "WordPilot v37：个人长期自用的本地优先英语学习 PWA，含 SRS、训练、报告、个人数据体检、急救备份、Admin、内容发布与同步服务。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#071511",
+  "theme_color": "#081a14",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
