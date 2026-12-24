@@ -117,12 +117,15 @@ function go(to) {
   if (failed) return
   if (page === 'study') tick()
   page = to
+  document.body.dataset.page = page
   answer = page === 'study' ? s.session.feedback || null : null
   head()
   document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
   main.innerHTML = { home, library, practice, stats, study, finish }[page]()
   window.scrollTo(0, 0)
   if (page === 'study') readyQuestion()
+  else if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    main.animate([{ opacity: 0.65, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], {duration: 180, easing: 'ease-out'})
 }
 function shortcut(m) {
   return btn(
@@ -133,58 +136,94 @@ function shortcut(m) {
 }
 function week() {
   const offset = (new Date().getDay() + 6) % 7
-  return Array.from('一二三四五六日', (l, i) => {
-    const d = day(i - offset),
-      done = s.days[d]?.answers || s.days[d]?.new
-    return `<div class="${i === offset ? 'today' : ''}"><small>${l}</small><b class="${done ? 'done' : ''}">${done ? icon('check', 17) : Number(d.slice(-2))}</b></div>`
+  return Array.from('一二三四五六日', (label, index) => {
+    const date = day(index - offset)
+    const done = s.days[date]?.answers || s.days[date]?.new
+    return btn(
+      'day ' + date,
+      `<small>${label}</small><b class="${done ? 'done' : ''}">${done ? icon('check', 17) : Number(date.slice(-2))}</b>`,
+      index === offset ? 'today' : '',
+      date + (done ? ' 已打卡' : ''),
+    )
   }).join('')
 }
+function dayDetail(date) {
+  const d = s.days[date]
+  const future = date > day()
+  const due = Object.values(s.cards).filter((c) => !c.skipped && day(0, c.due) === date).length
+  const content = d
+    ? `<div class="dayReport"><b>新学 ${d.new} 词 · 到期复习 ${d.review} 词</b>
+        <p>练习 ${d.answers} 次，正确 ${d.correct} 次</p>
+        <p>学习 ${Math.floor(d.seconds / 60)} 分 ${d.seconds % 60} 秒</p></div>`
+    : `<p>${future ? '预计有 ' + due + ' 个单词到期复习' : '这一天没有学习记录'}</p>`
+  show(date, content + btn('go stats', '查看学习统计' + icon('arrow-right', 17), 'sub wide'))
+}
 function home() {
-  const now = new Date(),
-    today = s.days[day()] || {},
-    due = dueList(s).length
-  const learned = studied(s.book).length,
-    total = keys(s.book).length
-  const canLearn = plan() && total > learned
-  const progress =
-    learned > 0 && learned < total ? +((learned / total) * 100).toFixed(2) : percent(learned, total)
-  const primary = s.session
-    ? '继续学习'
-    : due
-      ? '开始复习'
-      : canLearn
-        ? '开始学习'
-        : total
-          ? '自由练习'
-          : '添加单词'
-  return `<div class="row title"><div class="inline"><h1>今日学习</h1><span class="date">${now.getMonth() + 1}月${now.getDate()}日 &nbsp; 星期${'日一二三四五六'[now.getDay()]}</span></div>
-    ${btn('go stats', icon('flame', 19) + '连续打卡 <strong>' + streak(s.days) + '</strong> 天', 'streak')}</div>
-    <section class="hero">
+  const now = new Date()
+  const today = s.days[day()] || {}
+  const due = dueList(s).length
+  const learned = studied(s.book).length
+  const total = keys(s.book).length
+  const remaining = Math.min(plan(), total - learned)
+  const session = s.session
+  const progress = percent(learned, total)
+  let title = '今天的计划已完成'
+  let action = '自由练习'
+  let hint = '可以试试下方的专项练习'
+  if (session) {
+    title = `还剩 <em>${session.items.length - session.index}</em> 个单词`
+    action = '继续学习'
+    hint = modes[session.mode] + ' · 已完成 ' + session.index + ' / ' + session.items.length + ' 词'
+  } else if (due) {
+    title = `先复习 <em>${due}</em> 个单词`
+    action = '开始复习'
+    hint = '全部词书 · 本组 ' + Math.min(due, s.batch) + ' 词'
+  } else if (!total) {
+    title = '建立自己的词书'
+    action = '添加单词'
+    hint = '支持批量粘贴单词和释义'
+  } else if (remaining) {
+    title = `今天学 <em>${remaining}</em> 个新词`
+    action = '开始学习'
+    hint = '本组 ' + Math.min(remaining, s.batch) + ' 词'
+  } else if (learned === total) {
+    title = '这本词书学完了'
+    hint = '切换词书或巩固已学单词'
+  }
+  const metrics = [
+    ['sprout', '今日新学', today.new || 0, ' / ' + s.goal, 'start learn'],
+    ['refresh-cw', '待复习', due, ' 词', 'start review'],
+    ['clock-3', '学习时长', Math.floor((today.seconds || 0) / 60), ' 分钟', 'go stats'],
+  ]
+  const streakDays = streak(s.days)
+  return `<section class="hero">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="heroText">
-    ${btn('switch', icon('book-open', 17) + ' 当前词书 ' + icon('chevron-down', 16), 'switch', '切换词书')}
-    <h2>${name(s.book)} <span>${books[s.book][1]}</span></h2>
-    <div class="progress"><div class="row">已学 ${fmt(learned)} / ${fmt(total)} 词 <b>${progress}%</b></div>${bar(learned, total)}</div>
-    ${btn('daily', primary + icon('arrow-right', 22), 'primary big')}</div>
+      ${btn('switch', icon('book-open', 17) + name(s.book) + '<span>' + books[s.book][1] + '</span>' + icon('chevron-down', 16), 'switch', '切换词书')}
+      <h1>${title}</h1>
+      <div class="heroNote">${hint}${!session && !due && remaining ? '<span>共 ' + Math.ceil(remaining/s.batch) + ' 组</span>' : ''}</div>
+      <div class="inline">${btn('daily', action + icon('arrow-right', 22), 'primary big')}
+      ${btn('settings',icon('sliders-horizontal', 16) + '调整计划','link')}</div>
+    </div>
+  </section>
+  <div class="summary panel">
+    <section>
+      <div class="row"><h2>今日学习</h2><span class="date">${now.getMonth()+1} 月 ${now.getDate()} 日 · 星期${'日一二三四五六'[now.getDay()]}</span></div>
+      <div class="metrics">${metrics.map(([i,t,n,u,a],j) => btn(a,
+        `<span class="badge tone${j}">${icon(i, 23)}</span><div><small>${t}</small><b>${n}</b><span>${u}</span></div>`)).join('')}
+      </div>
     </section>
-    <div class="summary">
-    <section class="panel"><div class="row"><h2>今日计划</h2>${btn('settings', icon('sliders-horizontal', 15) + '调整计划', 'link')}</div>
-    <div class="metrics">
-    ${[
-      ['book-open', '新学单词', today.new || 0, ' / ' + s.goal, 'start learn'],
-      ['refresh-cw', '待复习', due, ' 词', 'start review'],
-      ['clock-3', '学习时长', Math.floor((today.seconds || 0) / 60), ' 分钟', 'go stats'],
-    ]
-      .map(([i, t, n, u, a], j) =>
-        btn(
-          a,
-          `<span class="badge tone${j}">${icon(i, 23)}</span><div><small>${t}</small><b>${n}</b> <span>${u}</span></div>`,
-        ),
-      )
-      .join('')}
-    </div></section>
-    <section class="panel"><div class="row"><h2>本周打卡</h2>${btn('go stats', '学习记录' + icon('chevron-right', 15), 'link')}</div><div class="week">${week()}</div></section></div>
-    <div class="row section"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
-    <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>`
+    <section>
+      <div class="row"><h2>本周打卡</h2>${btn('go stats',icon('flame', 17) + '连续 ' + streakDays + ' 天' + icon('chevron-right', 14), 'streak')}</div>
+      <div class="week">${week()}</div>
+    </section>
+  </div>
+  <div class="row section"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
+  <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
+  <div class="bookProgress">
+    ${btn('go library',icon('library',17) + name(s.book) + icon('chevron-right',14),'link')}
+    ${bar(learned,total)}<span>${fmt(learned)} / ${fmt(total)} 词</span><b>${progress}%</b>
+  </div>`
 }
 function bookRow(b) {
   return `<div class="row bookrow"><div class="inline"><span class="cover ${b}">${books[b][1]}</span><div><b>${name(b)}</b><small>${fmt(keys(b).length)} 词 · 已学 ${studied(b).length}</small></div></div>
@@ -443,15 +482,29 @@ function study() {
       : `<div class="feedback ${answer.grade ? 'ok' : 'bad'}">${answer.grade ? '回答正确' : '再记一次'}${answer.given ? ' · ' + esc(answer.given) : ''}</div>`
   return `<div class="session">
     <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${modes[a.mode]}</b><span>${a.index + 1} / ${a.items.length}</span></div>${bar(a.index, a.items.length)}
-    <section class="panel flash"><div class="row"><span class="tag">${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>${star(k)}</div>
+    <section class="panel flash ${answer ? 'revealed' : 'questionSide'}"><div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>${star(k)}</div>
     ${
       answer
         ? `${feedback}<h1>${esc(word(k).w)}</h1>${pronunciation(k)}${info(k)}
       ${answer.grade === undefined ? gradeButtons(k) : btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}`
         : front(item)
-    }</section></div>`
+    }</section>
+    <div class="keyHelp">
+      ${answer && answer.grade === undefined ? '<span><kbd>1 / 2 / 3</kbd>评分</span>' : ''}
+      ${!answer && item.choices ? '<span><kbd>1–4</kbd>选择</span>' : ''}
+      ${!answer && ['blank','spell'].includes(item.type) ? '<span><kbd>Enter</kbd>提交</span>' :
+        (answer || item.type !== 'back' ? '<span><kbd>P</kbd>发音</span>' : '') + '<span><kbd>F</kbd>收藏</span>'}
+      <span><kbd>Esc</kbd>暂停</span>
+    </div></div>`
 }
 function readyQuestion() {
+  const { index, items } = s.session
+  if (!answer && index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $('.session > .bar i').animate(
+      [{ width: ((index - 1) * 100 / items.length) + '%' }, { width: (index * 100 / items.length) + '%' }],
+      {duration: 300, easing: 'ease-out'},
+    )
+  }
   $('#spelling')?.focus()
   if (!answer && current().type === 'listen') play(current().k)
 }
@@ -692,6 +745,9 @@ function act(action, button) {
       persist()
       go(page === 'library' ? 'home' : page)
       if (s.session) notify('已切换词书，未完成的一组仍可继续')
+      break
+    case 'day':
+      dayDetail(k)
       break
     case 'daily':
       if (s.session) resume()
