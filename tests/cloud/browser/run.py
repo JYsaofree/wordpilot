@@ -111,6 +111,7 @@ def run():
     login(p, who)
     check("0 个已学词" in getstate(p), "Empty cloud has not imported the guest")
     cloud(p, "preview")
+    p.wait_for_selector("[data-cloud=import]", state="visible")
     check("1 个已学词" in getstate(p), "Guest preview before consent")
     cloud(p, "import")
     synced(p)
@@ -296,7 +297,7 @@ def run():
     )
     check(
         p.evaluate(
-            """async()=>{for(const name of await caches.keys())for(const r of await (await caches.open(name)).keys())if(/auth\/v1|rest\/v1/.test(r.url))return false;return true}"""
+            r"""async()=>{for(const name of await caches.keys())for(const r of await (await caches.open(name)).keys())if(/auth\/v1|rest\/v1/.test(r.url))return false;return true}"""
         ),
         "No Auth or RPC responses in service worker caches",
     )

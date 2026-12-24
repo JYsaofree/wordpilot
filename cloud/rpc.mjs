@@ -1,5 +1,6 @@
 import { projectUrl, publishableKey } from './project.mjs'
 const allowed = new Set([
+  'yaji_commit_v2',
   'yaji_push',
   'yaji_pull',
   'yaji_checkpoint',
