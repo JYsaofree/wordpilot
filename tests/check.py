@@ -192,6 +192,9 @@ with sync_playwright() as pw:
     page.wait_for_function("window.played>=2")
     click("reveal")
     has("达到")
+    page.locator(".details summary").focus()
+    page.keyboard.press("Space")
+    assert page.locator(".details").evaluate("e => e.open")
     click("grade 0")
     page.reload()
     page.wait_for_selector(".hero")
@@ -288,6 +291,11 @@ with sync_playwright() as pw:
     ):
         complete(m)
     click("start spell")
+    page.fill("#spelling", "fragm")
+    page.reload()
+    page.wait_for_selector(".hero")
+    click("daily")
+    assert page.input_value("#spelling") == "fragm"
     click("unknown")
     wrong_state = state()
     page.reload()

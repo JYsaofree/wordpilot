@@ -74,12 +74,16 @@ button {
 button:active {
   transform: scale(0.96);
 }
+[tabindex='-1']:focus {
+  outline: none;
+}
+summary:focus-visible,
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid #5dbb99;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 svg {
@@ -424,7 +428,7 @@ h2 {
   color: white;
 }
 .primary:hover {
-  background: #0b875b;
+  background: #09694c;
   box-shadow: 0 5px 12px #00814d23;
   transform: translateY(-2px);
 }
@@ -665,6 +669,7 @@ small {
   gap: 16px;
 }
 dialog {
+  overflow-wrap: anywhere;
   background: var(--card);
   color: var(--ink);
   width: min(510px, 94%);
@@ -692,6 +697,9 @@ body:has(dialog[open]) {
   height: 46px;
   font-size: 16px;
   margin: 0 0 12px;
+}
+.searchbar:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
 }
 .searchbar input {
   border: 0;
@@ -853,7 +861,7 @@ textarea {
 }
 .primary kbd {
   font-size: 12px;
-  background: #ffffff20;
+  background: #00000012;
   color: white;
   border-color: #ffffff40;
 }
@@ -899,6 +907,12 @@ summary {
   position: sticky;
   bottom: 10px;
   background: var(--card);
+}
+.actions .primary.wide {
+  margin: 0;
+}
+.flash :is(summary, button, input) {
+  scroll-margin-block: 85px 110px;
 }
 .grade {
   flex: 1;
@@ -1629,6 +1643,17 @@ dialog h1 {
   text-underline-offset: 3px;
 }
 @media (max-width: 700px) {
+  .flash .icon,
+  .modalTitle .icon {
+    width: 44px;
+    height: 44px;
+  }
+  .pron button {
+    min-height: 44px;
+  }
+  .example summary {
+    padding-block: 4px;
+  }
   .keyHelp,
   body[data-page='study'] nav {
     display: none;
@@ -1647,7 +1672,7 @@ dialog h1 {
     padding-top: 14px;
   }
   .flash .question {
-    min-height: clamp(175px, 31svh, 280px);
+    min-height: clamp(145px, 31svh, 280px);
   }
   .bookProgress {
     gap: 9px;
@@ -2350,4 +2375,36 @@ dialog h1 {
     font-size: 18px;
     padding-right: 14px;
   }
+}
+
+@media (max-width: 700px) and (max-height: 650px) {
+  .session {
+    margin-block: 10px;
+  }
+  .session .section {
+    margin-block: 8px;
+  }
+  .flash {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  .flash .question {
+    min-height: 140px;
+  }
+  .flash h1 {
+    font-size: 34px;
+  }
+  .flash .pron {
+    margin-block: 8px 14px;
+  }
+  .flash .actions {
+    padding-top: 10px;
+  }
+}
+.wordActions {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wordActions small {
+  flex: 1 1 120px;
 }

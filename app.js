@@ -89,7 +89,12 @@ function notify(text) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3000)
 }
+// Save spelling drafts after a short pause, and synchronously journal any
+// outstanding change when leaving the document.
+let draftTimer
 function persist() {
+  clearTimeout(draftTimer)
+  draftTimer = undefined
   if (failed) return
   save(s, (msg) => {
     failed = true
@@ -97,6 +102,10 @@ function persist() {
     main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
     $('header').innerHTML = ''
   })
+}
+function focusReadingStart(container) {
+  container.tabIndex = -1
+  container.focus({ preventScroll: true })
 }
 function head() {
   document.documentElement.dataset.theme = s.theme
@@ -107,6 +116,9 @@ function head() {
       .join('')}</nav>
     <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
     ${ib('theme', s.theme === 'light' ? 'moon' : 'sun', '切换主题')}${ib('settings', 'settings', '设置')}</div></div>`
+  $('nav .current')?.setAttribute('aria-current', 'page')
+  document.querySelector('meta[name="theme-color"]').content =
+    s.theme === 'dark' ? '#1c312b' : '#ffffff'
 }
 function show(title, body, cls = '') {
   $('#toast').classList.remove('show')
@@ -114,6 +126,7 @@ function show(title, body, cls = '') {
   modal.className = cls
   modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}</div>${body}`
   if (!modal.open) modal.showModal()
+  else focusReadingStart($('#title'))
   modal.scrollTop = 0
 }
 function go(to) {
@@ -130,7 +143,8 @@ function go(to) {
   main.innerHTML = { home, library, practice, stats, study, finish }[page]()
   window.scrollTo(0, 0)
   if (page === 'study') readyQuestion()
-  else if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
+  if (page !== 'study' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
     main
       .querySelector('h1')
       ?.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
@@ -463,8 +477,8 @@ function detail(k) {
   const c = s.cards[k]
   show(
     '单词详情',
-    `<div class="row"><h1>${esc(word(k).w)}</h1>${star(k)}</div>${pronunciation(k)}${info(k)}
-    <div class="row section"><small>${!c ? '未学' : c.skipped ? '已标熟词' : '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')}</small>
+    `<div class="row"><h1 lang="en">${esc(word(k).w)}</h1>${star(k)}</div>${pronunciation(k)}${info(k)}
+    <div class="row section wordActions"><small>${!c ? '未学' : c.skipped ? '已标熟词' : '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')}</small>
     ${c?.skipped ? btn('restore ' + k, '重新学习', 'sub') : ''}
     ${!Object.hasOwn(s.custom, k) ? btn('collect ' + k, '加入自定义本', 'sub') : ''}</div>
     ${
@@ -649,7 +663,7 @@ function front(item) {
           <p>${esc(w.ex[1])}</p><small>还原原句 · ${cloze.target.length} 个字符${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
     : `<h2>${esc(w.zh)}</h2>`
   return `<div class="question">${prompt}</div>
-    <form id="test" class="inline"><input id="spelling" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
+    <form id="test" class="inline"><input id="spelling" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
     <button class="primary">提交</button></form>${btn('unknown', '想不起来，查看答案', 'link wide')}`
 }
 function gradeButtons(k) {
@@ -691,8 +705,8 @@ function feedbackText(item) {
     <b>再记一次</b>
     ${answer.given ? `<div>你的拼写 <code>${render(0)}</code></div>` : ''}
     <div>正确拼写 <code>${render(1)}</code></div>
-    <form id="retype"><input maxlength="80" placeholder="再拼一次" aria-label="再拼一次" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-    <button class="sub">核对</button></form><small id="retypeStatus">纠错练习不重复计分</small>
+    <form id="retype"><input enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="再拼一次" aria-label="再拼一次" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button class="sub">核对</button></form><small id="retypeStatus" role="status">纠错练习不重复计分</small>
   </div>`
 }
 
@@ -706,8 +720,8 @@ function study() {
     <section class="panel flash ${answer ? 'revealed' : 'questionSide'}"><div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>${star(k)}</div>
     ${
       answer
-        ? `${feedback}<h1>${esc(word(k).w)}</h1>${pronunciation(k)}${info(k)}
-      ${answer.grade === undefined ? gradeButtons(k) : btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}`
+        ? `${feedback}<h1 lang="en">${esc(word(k).w)}</h1>${pronunciation(k)}${info(k)}
+      ${answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`}`
         : front(item)
     }</section>
     <div class="keyHelp">
@@ -734,7 +748,11 @@ function readyQuestion() {
       { duration: 300, easing: 'ease-out' },
     )
   }
-  $('#spelling')?.focus()
+  const input = $('#spelling')
+  if (input) {
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  } else focusReadingStart($('.flash'))
   if (!answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
     play(current().k)
 }
@@ -742,10 +760,12 @@ function reveal(grade, given = '') {
   if (answer) return
   const k = current().k
   answer = { grade, given, wasReview: Object.hasOwn(s.cards, k) }
+  delete s.session.draft
   s.session.feedback = answer
   if (grade !== undefined) record(s, k, grade)
   persist()
   main.innerHTML = study()
+  focusReadingStart($('.flash'))
   if (s.autoplay && current().type !== 'card') play(k)
   window.scrollTo(0, 0)
 }
@@ -1160,10 +1180,12 @@ function act(action, button) {
     case 'month':
       monthOffset = k === '0' ? 0 : monthOffset + Number(k)
       $('.calendar').innerHTML = monthGrid()
+      $('.calendar [data-act="month ' + k + '"]').focus({ preventScroll: true })
       break
     case 'trend':
       trend = k
       $('.trends').innerHTML = trendGraph()
+      $('.trendTabs .chosen').focus({ preventScroll: true })
       break
     case 'day':
       dayDetail(k)
@@ -1208,13 +1230,17 @@ function act(action, button) {
     case 'advance':
       advance(answer.grade)
       break
-    case 'star':
+    case 'star': {
+      const focused = document.activeElement === button
+      const parent = button.parentElement
       s.stars = s.stars.includes(k) ? s.stars.filter((v) => v !== k) : [...s.stars, k]
       persist()
       button.outerHTML = star(k)
       if (page === 'library') main.innerHTML = library()
       if (selected === 'stars' && $('#results')) results()
+      if (focused) parent.querySelector('[data-act^="star "]')?.focus({ preventScroll: true })
       break
+    }
     case 'search':
       list('all')
       break
@@ -1329,6 +1355,11 @@ document.addEventListener('click', (e) => {
   }
 })
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'spelling') {
+    s.session.draft = e.target.value
+    clearTimeout(draftTimer)
+    draftTimer = setTimeout(persist, 400)
+  }
   if (e.target.id === 'query') {
     filter = e.target.value.trim().toLowerCase()
     limit = 40
@@ -1377,7 +1408,7 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || modal.open || !s) return
   if (e.key === 'Escape' && page === 'study') return go(resumePage)
-  if (e.target.matches('input,select,textarea')) return
+  if (e.target.matches('input,select,textarea,summary,a')) return
   if (e.key === '/') {
     e.preventDefault()
     list('all')
@@ -1392,8 +1423,11 @@ document.addEventListener('keydown', (e) => {
     action = answer ? 'advance' : 'reveal'
   if (/^[1-4]$/.test(e.key)) action = (answer ? 'grade ' : 'choice ') + (Number(e.key) - 1)
   if (action) {
-    e.preventDefault()
-    main.querySelector('[data-act="' + action + '"]')?.click()
+    const control = main.querySelector('[data-act="' + action + '"]')
+    if (control) {
+      e.preventDefault()
+      control.click()
+    }
   }
 })
 function tick() {
@@ -1405,6 +1439,7 @@ function tick() {
       persist()
     }
   } else lastTick = now
+  if (draftTimer !== undefined) persist()
 }
 for (const type of ['pointerdown', 'keydown', 'scroll']) {
   document.addEventListener(
@@ -1419,15 +1454,16 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
 modal.addEventListener('close', () => {
   lastTick = lastActive = Date.now()
 })
+function suspendStudy() {
+  tick()
+  flushPending()
+  silence()
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    tick()
-    flushPending()
-    silence()
-  } else lastTick = lastActive = Date.now()
+  if (document.hidden) suspendStudy()
+  else lastTick = lastActive = Date.now()
 })
-window.addEventListener('pagehide', tick)
-window.addEventListener('pagehide', flushPending)
+window.addEventListener('pagehide', suspendStudy)
 async function enableOffline() {
   const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
   const ready = () => notify('新版已就绪，关闭所有芽记标签页后重新打开即可更新')
