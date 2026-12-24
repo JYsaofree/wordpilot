@@ -10,6 +10,7 @@ import {
   spellingDiff,
   mastered,
   dueList,
+  listeningDistractor,
   shuffle,
   streak,
   validate,
@@ -566,11 +567,7 @@ function answerChoices(key, type, book) {
           target.en[1].toLowerCase().includes(k))
       )
         continue
-      if (
-        type === 'listen' &&
-        ((target.us && target.us === candidate.us) || (uk[key] && uk[key] === uk[k]))
-      )
-        continue
+      if (type === 'listen' && !listeningDistractor(key, k, dict, uk)) continue
       options.push(k)
       meanings.add(short(k))
     }
@@ -657,6 +654,17 @@ function begin(mode, items) {
   resume()
 }
 function resume() {
+  // Older backups can contain ambiguous choices. Preserve all graded items.
+  const { items, index, feedback, book } = s.session
+  let repaired = false
+  for (const item of items.slice(feedback ? index + 1 : index)) {
+    if (item.type !== 'listen') continue
+    if (item.choices.some((k) => k !== item.k && !listeningDistractor(item.k, k, dict, uk))) {
+      item.choices = answerChoices(item.k, 'listen', keys(book || s.book))
+      repaired = true
+    }
+  }
+  if (repaired) persist()
   if (page === 'home' || page === 'practice') resumePage = page
   lastTick = lastActive = Date.now()
   go('study')
