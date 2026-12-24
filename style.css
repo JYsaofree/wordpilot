@@ -2419,6 +2419,25 @@ dialog h1 {
   }
 }
 
+/* Leave room above the sticky rating bar for the notes and word details. */
+@media (min-width: 701px) and (max-height: 930px) {
+  .session {
+    margin-block: 16px;
+  }
+  .session .section {
+    margin-block: 12px;
+  }
+  .flash.revealed {
+    padding-top: 14px;
+    margin-top: 12px;
+  }
+  .flash.revealed h1 {
+    font-size: clamp(40px, 6vh, 54px);
+  }
+  .flash.revealed .pron {
+    margin-block: 8px 16px;
+  }
+}
 @media (max-width: 700px) and (max-height: 650px) {
   .session {
     margin-block: 10px;

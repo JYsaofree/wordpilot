@@ -11,8 +11,8 @@ audio = json.loads((root / "data/audio.json").read_text())
 assert words.keys() == audio.keys()
 assert len(words) == 7341
 assert not {"reservior", "uptodate"} & words.keys()
-assert sum("ex" in w for w in words.values()) == 5664
-assert sum("en" in w for w in words.values()) == 5702
+assert sum("ex" in w for w in words.values()) == 5650
+assert sum("en" in w for w in words.values()) == 5708
 assert all(
     w["en"][0] in ("n.", "v.", "adj.", "adv.") and k not in w["en"][1].lower()
     for k, w in words.items()
@@ -32,12 +32,14 @@ for lang in ("gb", "us"):
     for k in audio:
         v = words[k]
         assert k == v["w"].lower() and re.search("[一-龥]", v["zh"])
+        assert not re.search(r"(?<![a-z])" + re.escape(k) + r"(?![a-z])", v["zh"], re.I)
         assert all(not re.search(r"[<>\[\]]", text) for text in v.get("phrase", []))
         if "pair" in v:
             assert words[v["pair"][0]]["pair"][0] == k
         if "ex" in v:
             en, zh, credit, *variant = v["ex"]
             target = variant[0] if variant else k
+            assert not re.search(r"(?<![a-z])" + target + r"(?![a-z])", zh, re.I)
             assert re.fullmatch("[a-z]+(?:-[a-z]+)*", target)
             assert len(re.findall(r"\b" + re.escape(target) + r"\b", en, re.I)) == 1, (
                 k,

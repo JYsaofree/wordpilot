@@ -11,6 +11,14 @@ exclude = re.compile(
 )
 
 
+# Exclude mismatched translations, medical claims and names used as common nouns.
+unsuitable = re.compile(
+    r"\b(?:femdom|crap|piss\w*|erotic|penis|prostitut\w*|condom\w*|you suck|big cock)\b",
+    re.I,
+)
+excluded_ids = {"2335946", "2444475", "11272651", "4334397", "825631"}
+
+
 def inflections(rows):
     owners = defaultdict(set)
     for key, row in rows.items():
@@ -42,7 +50,8 @@ def select(rows):
                     not re.match("[A-Z]", en)
                     or en[-1] not in ".?!"
                     or exclude.search(en)
-                    or "#2335946 " in by
+                    or unsuitable.search(en)
+                    or any(f"#{identifier} " in by for identifier in excluded_ids)
                     or not en.replace("’", "'")
                     .replace("“", '"')
                     .replace("”", '"')
@@ -69,12 +78,18 @@ def select(rows):
                         or re.search(r"\b" + re.escape(w) + r"['’]", en, re.I)
                     ):
                         continue
+                    if re.search(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", zh, re.I):
+                        continue
                     if key != w and key in words:
                         continue
                     if len(re.findall(r"\b" + re.escape(w) + r"\b", en, re.I)) != 1:
                         continue
                     bonus = 28 if any(g in zh for g in glosses[key]) else 0
-                    rank = (key != w, score - bonus)
+                    # Prefer common senses over names, films and titles.
+                    title = rows[key]["word"].islower() and re.search(
+                        r"\s" + re.escape(w.title()) + r"\b", en
+                    )
+                    rank = (key != w, score - bonus + (65 if title else 0))
                     if en not in candidates[key]:
                         candidates[key][en] = (rank, zh, by, w)
     selected = {}

@@ -349,8 +349,13 @@ export function validate(s, dict) {
             'definition',
           ].includes(i.type),
       )
-      if (i.type === 'blank') check(dict[canonical(i.k)]?.ex)
-      if (i.type === 'definition') check(dict[i.k]?.en)
+      // A content update may retire a poor example or definition. Keep
+      // the learner's queue and results, using a prompt the word supports.
+      if (i.type === 'blank' && !dict[canonical(i.k)]?.ex) i.type = 'spell'
+      if (i.type === 'definition' && !dict[canonical(i.k)]?.en) {
+        i.type = 'card'
+        delete i.choices
+      }
       if (i.type === 'contrast') check(dict[i.k]?.pair)
       if (['listen', 'choose', 'meaning', 'contrast', 'definition'].includes(i.type))
         check(Array.isArray(i.choices) && i.choices.includes(i.k) && i.choices.every(valid))
