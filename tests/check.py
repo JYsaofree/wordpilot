@@ -44,8 +44,10 @@ with sync_playwright() as pw:
         viewport={"width": 1366, "height": 900},
     )
     page = ctx.new_page()
-    page.set_default_timeout(4200)
+    page.set_default_timeout(15000)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("response", lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None)
     page.add_init_script(
         """window.played=0; document.addEventListener('playing',()=>window.played++,true);
     const nativePlay=HTMLMediaElement.prototype.play;
@@ -113,7 +115,7 @@ with sync_playwright() as pw:
         flush=True,
     )
     if not base.startswith("file:"):
-        page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+        page.wait_for_function("!!navigator.serviceWorker.controller", timeout=60000)
         page.evaluate(
             """async()=>{
           const {initial,record,day,schedule,dueList}=await import('./engine.js')
@@ -263,8 +265,15 @@ with sync_playwright() as pw:
         click("offline")
         page.wait_for_function(
             "document.querySelector('[data-act=offline]').innerText.includes('已就绪')",
-            timeout=45000,
+            timeout=120000,
         )
+        assert page.evaluate(
+            """async () => {
+              const names = await caches.keys()
+              const audio = names.find(name => name.includes(':audio-'))
+              return (await (await caches.open(audio)).keys()).length
+            }"""
+        ) == len(prev) * 2
         ctx.set_offline(True)
         page.reload()
         page.wait_for_selector(".hero")

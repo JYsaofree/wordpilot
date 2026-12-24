@@ -28,4 +28,4 @@
 1. 在仓库外的工作目录准备 ECDICT 的 ecdict.csv，ipa-dict 的 data/en_US.txt 和 data/en_UK.txt 分别保存为 us.txt 和 uk.txt。解压 https://www.manythings.org/anki/cmn-eng.zip 得到 cmn.txt，解压 https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip 得到 wordnet 目录。
 2. Python 3.10 以上安装 opencc-python-reimplemented，运行仓库中的 tools/build.py。脚本从当前工作目录读取源文件。上游版本更新会改变覆盖量，重新生成后应复查数据。
 3. 安装 eSpeak NG 与 Python lameenc，运行 tools/sound.py 生成两套发音。需要重新绘图时使用 cairocffi、Pillow、NumPy 运行 tools/art.py。Ubuntu 安装 fonts-noto-cjk、Python fonttools、brotli 后可用 tools/fonts.py 重新生成字体子集。
-4. 数据或前端静态文件改变后更新 sw.js 的 cacheName，让已有安装的浏览器重新缓存。独立版生成脚本 tools/standalone.py 接受一个目标 HTML 路径。
+4. 数据或前端静态文件改变后更新 sw.js 的 cacheName。重新生成音频时同时更新 audioCache。浏览器安装完成后关闭所有芽记页面，再次打开即可启用新版。独立版生成脚本 tools/standalone.py 接受一个目标 HTML 路径。

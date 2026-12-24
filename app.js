@@ -908,6 +908,17 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', tick)
 window.addEventListener('pagehide', flushPending)
+async function enableOffline() {
+  const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+  const ready = () => notify('新版已就绪，关闭所有芽记标签页后重新打开即可更新')
+  if (registration.waiting) ready()
+  registration.addEventListener('updatefound', () => {
+    const worker = registration.installing
+    worker?.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && registration.active) ready()
+    })
+  })
+}
 async function boot() {
   try {
     const [stored, words, ipa] = await Promise.all([
@@ -929,7 +940,7 @@ async function boot() {
     go('home')
     window.speechSynthesis?.getVoices()
     if (location.protocol !== 'file:' && 'serviceWorker' in navigator)
-      navigator.serviceWorker.register('./sw.js').catch(() => notify('离线缓存未启用'))
+      enableOffline().catch(() => notify('离线缓存未启用'))
     setInterval(() => {
       if (document.hidden || failed) return
       tick()
