@@ -2313,3 +2313,41 @@ dialog h1 {
     font-size: 10px;
   }
 }
+.orderHint[hidden] {
+  display: none;
+}
+.challenges {
+  margin-top: 16px;
+}
+.challenges .contrastStart {
+  margin-top: 0;
+  font-weight: 700;
+}
+.compareSample {
+  white-space: nowrap;
+}
+.definitionPrompt em,
+.gloss b {
+  color: var(--accent);
+}
+.question .definitionPrompt {
+  font: 750 clamp(19px, 3.2vw, 26px) / 1.45 var(--latin);
+  max-width: 540px;
+}
+.gloss {
+  font: 600 16px/1.5 var(--latin);
+  color: var(--ink);
+}
+.gloss small {
+  margin-top: 3px;
+}
+@media (min-width: 901px) and (max-width: 1050px) {
+  .challenges .contrastStart {
+    padding: 14px;
+    gap: 14px;
+  }
+  .compareSample {
+    font-size: 18px;
+    padding-right: 14px;
+  }
+}
