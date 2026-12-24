@@ -134,6 +134,24 @@ export function dueList(s, now = Date.now()) {
 export function mastered(c) {
   return c && (c.skipped || c.interval >= 21)
 }
+
+// These pairs have identical bundled audio but one spelling lacks IPA.
+const sameRecording = [
+  ['accessary', 'accessory'],
+  ['equip', 'equipe'],
+]
+function variants(ipa) {
+  return (ipa || '').replace(/[ˈˌ/.\s]/g, '').split(',').filter(Boolean)
+}
+export function listeningDistractor(target, candidate, dict, uk) {
+  if (target === candidate || !Object.hasOwn(dict, candidate)) return false
+  if (sameRecording.some((pair) => pair.includes(target) && pair.includes(candidate))) return false
+  const sounds = new Set([...variants(dict[target]?.us), ...variants(uk[target])])
+  return [...variants(dict[candidate].us), ...variants(uk[candidate])].every(
+    (sound) => !sounds.has(sound),
+  )
+}
+
 export function shuffle(list) {
   const copy = list.slice()
   for (let i = copy.length - 1; i > 0; i--) {
