@@ -1610,7 +1610,6 @@ body {
 
 .session > .bar i {
   animation: none;
-  width: var(--done);
   transition: width .3s ease;
 }
 .session > .bar {
