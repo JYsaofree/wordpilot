@@ -3,7 +3,10 @@ import {
   modes,
   day,
   record,
-  schedule,
+  nextCard,
+  adjustBatch,
+  newWords,
+  spellingDiff,
   mastered,
   dueList,
   shuffle,
@@ -454,6 +457,7 @@ function practice() {
     ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide') : ''}
     <div class="section row"><h2>巩固与测验</h2>${btn('settings', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
     <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
+    ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>80 组词 · 根据搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
     <h2 class="section">单词卡片</h2><div class="books">${[
       ['learn', 'sprout'],
       ['review', 'repeat'],
@@ -481,19 +485,29 @@ function start(mode, replace = false) {
     return
   }
   const book = keys(s.book)
-  const learned = studied(s.book)
-  let pool = shuffle(book),
+  let pool = book,
     size = s.batch
   if (mode === 'learn') {
     size = Math.min(plan(), size)
-    pool = fresh()
+    pool = newWords(s, book, dict)
   }
   if (mode === 'review') pool = dueList(s)
-  if (mode === 'errors') pool = shuffle(errors())
+  if (mode === 'errors')
+    pool = shuffle(errors()).sort((a, b) => s.cards[b].misses - s.cards[a].misses)
+  if (mode === 'contrast') {
+    const used = new Set()
+    pool = shuffle(keys('mix')).filter((k) => {
+      if (used.has(k)) return false
+      used.add(dict[k].pair[0])
+      return true
+    })
+  }
   if (mode === 'stars') pool = shuffle(s.stars)
-  if (mode === 'stage') pool = shuffle(learned)
+  if (mode === 'stage') pool = studied(s.book).filter((k) => !s.cards[k].skipped)
   if (mode === 'blank') pool = pool.filter((k) => word(k).ex)
   if (mode === 'listen') pool = pool.filter((k) => Object.hasOwn(dict, k))
+  if (['recall', 'reverse', 'stage', 'listen', 'spell', 'random', 'blank'].includes(mode))
+    pool = shuffle(pool.filter((k) => !s.cards[k]?.skipped))
   if (!pool.length || !size) {
     const msg = {
       learn: !size ? '今天的新词计划已完成，可以自由练习。' : '这本词书没有未学单词。',
@@ -514,10 +528,12 @@ function start(mode, replace = false) {
     reverse: 'back',
     random: 'meaning',
     stage: 'choose',
+    contrast: 'contrast',
   }
   const items = pool.slice(0, size).map((k, i) => {
     const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
     const item = { k, type }
+    if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
     if (['listen', 'choose', 'meaning'].includes(type)) {
       const options = new Set([k])
       const candidates = shuffle(book.length >= 8 ? book : Object.keys(dict))
@@ -530,7 +546,10 @@ function start(mode, replace = false) {
     }
     return item
   })
-  s.session = { mode, items, index: 0, results: [] }
+  begin(mode, items)
+}
+function begin(mode, items) {
+  s.session = { mode, items, index: 0, results: [], book: s.book }
   persist()
   resume()
 }
@@ -552,11 +571,13 @@ function front(item) {
   }
   if (choices) {
     const content =
-      type === 'listen'
-        ? btn('play ' + k, icon('volume-2', 42), 'speaker', '播放发音')
-        : type === 'choose'
-          ? `<h2>${esc(short(k))}</h2>`
-          : heading
+      type === 'contrast'
+        ? `<small>选出符合搭配和释义的一项</small><h2 class="pairPrompt" lang="en">${esc(w.pair[2].replace(k, '______'))}</h2><p>${esc(short(k))}</p>`
+        : type === 'listen'
+          ? btn('play ' + k, icon('volume-2', 42), 'speaker', '播放发音')
+          : type === 'choose'
+            ? `<h2>${esc(short(k))}</h2>`
+            : heading
     return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? short(v) : word(v).w)}`, 'choice')).join('')}</div>`
   }
   const cloze = type === 'blank' ? sentence(k) : null
@@ -565,31 +586,58 @@ function front(item) {
           <p>${esc(w.ex[1])}</p><small>还原原句 · ${cloze.target.length} 个字符${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
     : `<h2>${esc(w.zh)}</h2>`
   return `<div class="question">${prompt}</div>
-    <form id="test" class="inline"><input id="spelling" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
+    <form id="test" class="inline"><input id="spelling" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
     <button class="primary">提交</button></form>${btn('unknown', '想不起来，查看答案', 'link wide')}`
 }
 function gradeButtons(k) {
   return `<div class="actions">${['不认识', '模糊', '认识']
     .map((v, i) => {
       const old = s.cards[k]
-      const next = schedule(old, i)
-      const early = old && i === 2 && (old.skipped || old.due > Date.now())
+      const now = Date.now()
+      const next = nextCard(old, i, now)
+      const early = old && next.due === old.due && old.due > now
+      const delay = Math.ceil((next.due - now) / 60000)
       return btn(
         'grade ' + i,
-        `<span>${i + 1}　${v}</span><small>${early ? '保持原计划' : next.interval ? next.interval + ' 天后' : '10 分钟后'}</small>`,
+        `<span>${i + 1}　${v}</span><small>${next.skipped ? '保持熟词' : early ? '保持原计划' : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
         'grade grade' + i,
       )
     })
     .join('')}</div>`
 }
+function expectedAnswer(item) {
+  return item.type === 'blank' ? sentence(item.k).target : item.k
+}
+function feedbackText(item) {
+  if (answer?.grade === undefined) return ''
+  if (answer.grade === 2)
+    return `<div role="status" class="feedback ok">${icon('check', 18)} 回答正确</div>`
+  if (!['spell', 'blank'].includes(item.type)) {
+    return `<div role="status" class="feedback bad">再记一次${answer.given ? ' · 你选了 ' + esc(answer.given) : ''}</div>`
+  }
+  const expected = expectedAnswer(item)
+  const parts = spellingDiff(answer.given, expected)
+  const render = (side) =>
+    parts
+      .map((pair) => {
+        const ch = esc(pair[side] || '·')
+        return pair[0] === pair[1] ? ch : `<mark>${ch}</mark>`
+      })
+      .join('')
+  return `<div class="feedback correction bad" role="status">
+    <b>再记一次</b>
+    ${answer.given ? `<div>你的拼写 <code>${render(0)}</code></div>` : ''}
+    <div>正确拼写 <code>${render(1)}</code></div>
+    <form id="retype"><input maxlength="80" placeholder="再拼一次" aria-label="再拼一次" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button class="sub">核对</button></form><small id="retypeStatus">纠错练习不重复计分</small>
+  </div>`
+}
+
 function study() {
   const a = s.session,
     item = current(),
     k = item.k
-  const feedback =
-    answer?.grade === undefined
-      ? ''
-      : `<div class="feedback ${answer.grade ? 'ok' : 'bad'}">${answer.grade ? '回答正确' : '再记一次'}${answer.given ? ' · ' + esc(answer.given) : ''}</div>`
+  const feedback = feedbackText(item)
   return `<div class="session">
     <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${modes[a.mode]}</b><span>${a.index + 1} / ${a.items.length}</span></div>${bar(a.index, a.items.length)}
     <section class="panel flash ${answer ? 'revealed' : 'questionSide'}"><div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>${star(k)}</div>
@@ -601,7 +649,7 @@ function study() {
     }</section>
     <div class="keyHelp">
       ${answer && answer.grade === undefined ? '<span><kbd>1 / 2 / 3</kbd>评分</span>' : ''}
-      ${!answer && item.choices ? '<span><kbd>1–4</kbd>选择</span>' : ''}
+      ${!answer && item.choices ? `<span><kbd>1–${item.choices.length}</kbd>选择</span>` : ''}
       ${
         !answer && ['blank', 'spell'].includes(item.type)
           ? '<span><kbd>Enter</kbd>提交</span>'
@@ -623,7 +671,8 @@ function readyQuestion() {
     )
   }
   $('#spelling')?.focus()
-  if (!answer && current().type === 'listen') play(current().k)
+  if (!answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
+    play(current().k)
 }
 function reveal(grade, given = '') {
   if (answer) return
@@ -633,6 +682,7 @@ function reveal(grade, given = '') {
   if (grade !== undefined) record(s, k, grade)
   persist()
   main.innerHTML = study()
+  if (s.autoplay && current().type !== 'card') play(k)
   window.scrollTo(0, 0)
 }
 function advance(grade) {
@@ -653,17 +703,60 @@ function advance(grade) {
     go('study')
   }
 }
+function nextStep(mode, retryCount) {
+  if (retryCount) return ['retry', '回练这 ' + retryCount + ' 词']
+  const due = dueList(s).length
+  if (due) return ['start review', '继续复习 ' + Math.min(s.batch, due) + ' 词']
+  if (mode === 'learn' || mode === 'review' || mode === 'retry') {
+    const remain = Math.min(fresh().length, plan(), s.batch)
+    if (remain) return ['start learn', '再学 ' + remain + ' 词']
+    return ['go stats', '查看学习统计']
+  }
+  if (mode === 'errors' && errors().length === 0) return ['go practice', '选择其他练习']
+  return ['start ' + mode, '再练一组']
+}
+function reviewItems() {
+  return report.items.filter((_, i) => [0, 1].includes(report.results[i]))
+}
 function finish() {
   const { mode, items, results } = report
-  const wrong = items.filter((v, i) => results[i] === 0)
-  const good = results.filter((x) => x === 2).length,
-    skips = results.filter((x) => x === 'skip').length
-  return `<section class="session panel empty"><img src="./assets/bud.png" alt="" width="132">
-  <h1>完成了一组${modes[mode]}！</h1>
-  <p>认识 ${good}　模糊 ${items.length - good - skips - wrong.length}　错词 ${wrong.length}　跳过 ${skips}</p>
-  ${items.length > skips ? `<b>本组正确率 ${percent(good, items.length - skips)}%</b>` : ''}
-  <small>学习进度已保存${wrong.length ? '，错词已加入强化练习，10 分钟后复习。' : '。'}</small>
-  <div class="inline">${btn('go home', '回到首页', 'sub')}${wrong.length ? btn('start errors', '错词强化', 'primary') : btn('start ' + (mode === 'learn' && !plan() ? 'stage' : mode === 'review' && !dueList(s).length ? 'recall' : mode), '再练一组', 'primary')}</div></section>`
+  const wrong = results.filter((x) => x === 0).length
+  const good = results.filter((x) => x === 2).length
+  const skips = results.filter((x) => x === 'skip').length
+  const unclear = items.length - good - skips - wrong
+  const retry = reviewItems()
+  const [action, label] = nextStep(mode, retry.length)
+  const learned = s.days[day()]?.new || 0
+  const goalMet = learned >= s.goal
+  const strip = [
+    ['答对', good],
+    ['模糊', unclear],
+    ['错词', wrong],
+    ['跳过', skips],
+  ]
+  const attempts = items.length - skips
+  return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
+    <div class="trophy"><img src="./assets/bud.png" width="108" alt=""></div>
+    <h1>完成了一组${modes[mode]}！</h1>
+    <p>${attempts ? '本组正确率 ' + percent(good, attempts) + '% · ' : ''}连续学习 ${streak(s.days)} 天</p>
+    <div class="scoreStrip">${strip.map(([name, value]) => `<div><b>${value}</b><small>${name}</small></div>`).join('')}</div>
+    <div class="row"><b>${goalMet ? '今日新词目标已达成' : '今日新学'}</b><span>${learned} / ${s.goal} 词</span></div>
+    ${bar(Math.min(s.goal, learned), s.goal)}
+    ${
+      retry.length
+        ? `<div class="reviewList"><h2>再看一眼</h2>${retry
+            .map((i) =>
+              btn(
+                'related ' + i.k,
+                `<span>${esc(word(i.k).w)}</span><small>${esc(short(i.k))}</small>${icon('chevron-right', 16)}`,
+              ),
+            )
+            .join('')}</div>`
+        : ''
+    }
+    <small>${wrong ? '错词已加入强化练习，10 分钟后到期。' : '本组记录已保存。'}${retry.length ? '提前回练答对会保留复习时间。' : ''}</small>
+    <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
+  </section>`
 }
 function stats() {
   const cards = Object.values(s.cards),
@@ -728,9 +821,11 @@ function settings() {
     `<form id="settings">
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
+    <label>新词顺序<select name="order">${option('book', '词书顺序', s.order)}${option('example', '例句优先', s.order)}${option('random', '随机抽取', s.order)}</select></label>
     <label>听音口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
     <label>发音方式<select name="voice">${option('auto', '优先设备本地语音', s.voice)}${option('offline', '内置合成语音', s.voice)}</select></label>
-    <small>所有模式首次学习的词都计入每日目标。先复习到期词，再学新词。</small>
+    <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
+    <small>各模式的新词计入每日目标，跳过的熟词除外。顺序和组数从下一组生效。</small>
     <button class="primary wide">保存设置</button></form>
     <h2 class="section">离线与数据</h2>
     <small>记录仅存在这个浏览器。换设备或网址前导出 JSON，再在新浏览器中导入。</small>
@@ -872,6 +967,9 @@ function act(action, button) {
       else if (!keys(s.book).length) add()
       else if (plan() && fresh().length) start('learn')
       else go('practice')
+      break
+    case 'retry':
+      begin('retry', shuffle(reviewItems()))
       break
     case 'resume':
       resume()
@@ -1041,15 +1139,30 @@ document.addEventListener('submit', (e) => {
     s.batch = Number(data.get('batch'))
     s.accent = data.get('accent')
     s.voice = data.get('voice')
+    s.order = data.get('order')
+    s.autoplay = data.has('autoplay')
+    adjustBatch(s)
     persist()
     modal.close()
-    if (page !== 'study' && page !== 'finish') go(page)
+    if (page === 'study' && !s.session) go('home')
+    else go(page)
     notify('设置已保存')
+  } else if (e.target.id === 'retype') {
+    const input = e.target.querySelector('input')
+    if (input.value.trim().toLowerCase() === expectedAnswer(current())) {
+      e.target.hidden = true
+      $('#retypeStatus').textContent = '这次拼对了！'
+      $('#retypeStatus').classList.add('textGreen')
+      $('[data-act="advance"]').focus()
+    } else {
+      $('#retypeStatus').textContent = '再看看标出的字母'
+      input.select()
+    }
   } else if (e.target.id === 'add') addWords($('textarea').value)
   else if (e.target.id === 'test') {
     const v = $('#spelling').value.trim()
     const item = current()
-    const target = item.type === 'blank' ? sentence(item.k).target : item.k
+    const target = expectedAnswer(item)
     if (v) reveal(v.toLowerCase() === target ? 2 : 0, v)
   }
 })
