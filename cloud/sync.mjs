@@ -120,7 +120,27 @@ export function createBridge({ initial, validate }, dictionary) {
       size += n
     }
     if (group.length) groups.push(group)
-    return { ...rep, pending: groups, ready: !groups.length }
+    // The server does not carry the static dictionary. Include the old or current
+    // definition only for user-created words touched by this device.
+    const refs = Object.create(null)
+    const remember = (key) => {
+      if (typeof key !== 'string' || own(dictionary, key)) return
+      const word = after.get(slot('custom', key)) || before.get(slot('custom', key))
+      if (word) refs[key] = word.value
+    }
+    for (const op of ops) {
+      if (op.kind === 'custom' && op.value === null) remember(op.key)
+      if (op.value !== null && ['note', 'star', 'card'].includes(op.kind)) remember(op.key)
+      if (op.kind === 'session' && op.value) {
+        for (const item of op.value.items) {
+          remember(item.k)
+          for (const k of item.choices || []) remember(k)
+        }
+      }
+    }
+    const tx = groups.length && (mode === 'import' || Object.keys(refs).length)
+      ? { firstImport: mode === 'import', refs } : null
+    return { ...rep, tx, pending: groups, ready: !groups.length }
   }
   return { stage, current, restore }
 }
@@ -149,11 +169,24 @@ export async function exchange(start, api, persist) {
   if (start.conflict) return start
   let r = copy(start)
   while (r.pending.length) {
-    const p = r.pending[0]
-    const a = await api.rpc('yaji_push', { p_device: r.device, p_seq: r.seq, p_changes: p })
+    const groups = r.tx ? r.pending : [r.pending[0]]
+    const p = groups[0]
+    const a = r.tx ? await api.rpc('yaji_commit_v2', {
+      p_device: r.device, p_seq: r.seq, p_batches: groups,
+      p_import: r.tx.firstImport, p_refs: r.tx.refs,
+    }) : await api.rpc('yaji_push', { p_device: r.device, p_seq: r.seq, p_changes: p })
     if (!a?.ok) {
+      if (r.tx?.firstImport && a?.error === 'import_closed') {
+        r.pending = []
+        r.tx = null
+        r.notice = 'occupied'
+        r.ready = false
+        await persist(copy(r))
+        break
+      }
       if (a?.error !== 'conflict') throw Error('拒绝写入 ' + (a?.error || 'unknown'))
-      const mine = p.find((x) => x.kind === a.kind && x.key === a.key)
+      const batch = groups.find((g) => g.some((x) => x.kind === a.kind && x.key === a.key))
+      const mine = batch?.find((x) => x.kind === a.kind && x.key === a.key)
       if (!mine) throw Error('Invalid conflict response')
       // Both learners answered, but only the first device introduced this
       // word. The rejected batch has not committed and can still be changed.
@@ -173,8 +206,9 @@ export async function exchange(start, api, persist) {
       }
       // The two devices already agree. A stale revision alone needs no user choice.
       if (equal(mine.value, a.value)) {
-        p.splice(p.indexOf(mine), 1)
-        if (!p.length) r.pending.shift()
+        batch.splice(batch.indexOf(mine), 1)
+        if (!batch.length) r.pending.splice(r.pending.indexOf(batch), 1)
+        if (!r.pending.length) r.tx = null
         await persist(copy(r))
         continue
       }
@@ -188,8 +222,12 @@ export async function exchange(start, api, persist) {
       await persist(copy(r))
       return r
     }
-    if (a.seq !== r.seq || a.last - a.first + 1 !== p.length) throw Error('Invalid receipt')
-    r.pending.shift()
+    const size = groups.reduce((n, g) => n + g.length, 0)
+    if (a.seq !== r.seq || a.last - a.first + 1 !== size + (a.kept || 0))
+      throw Error('Invalid receipt')
+    if (a.kept) r.notice = 'retained'
+    r.pending.splice(0, groups.length)
+    r.tx = null
     r.seq++
     r.ready = false
     await persist(copy(r))
@@ -227,12 +265,13 @@ export function resolveConflict(rep, choice) {
   if (!rep.conflict || !['mine', 'theirs'].includes(choice)) throw Error('请选择保留哪一项')
   const r = copy(rep),
     c = r.conflict
-  const p = r.pending[0],
-    idx = p.findIndex((x) => x.kind === c.kind && x.key === c.key)
+  const p = r.pending.find((g) => g.some((x) => x.kind === c.kind && x.key === c.key)),
+    idx = p?.findIndex((x) => x.kind === c.kind && x.key === c.key) ?? -1
   if (idx < 0) throw Error('Missing conflicted operation')
   if (choice === 'mine') p[idx].base = c.rev
   else p.splice(idx, 1)
-  if (!p.length) r.pending.shift()
+  if (!p.length) r.pending.splice(r.pending.indexOf(p), 1)
+  if (!r.pending.length) r.tx = null
   r.conflict = null
   r.ready = false
   return r

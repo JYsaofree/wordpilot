@@ -147,11 +147,10 @@ export async function createProfile({ api, disk, engine, dict }) {
       // Import only the learning fields understood by the bridge, without local writer metadata.
       state.revision = view.revision + 1
       delete state.writer
-      const next = { ...meta, rep: b.stage(meta.rep, state, { mode: 'import' }), submitted: state }
-      view = state
-      const committed = put({ meta: next, view })
-      apply(copy(view))
-      await committed
+      // Keep the guest candidate in the outbox only. The displayed profile must
+      // remain independent until the server confirms exclusive first import.
+      const next = { ...meta, rep: b.stage(meta.rep, state, { mode: 'import' }), submitted: copy(view) }
+      await put({ meta: next })
       meta = next
     }
     for (let round = 0; round < 5; round++) {
@@ -175,17 +174,20 @@ export async function createProfile({ api, disk, engine, dict }) {
       }
       // Uploading while the learner is active is safe. Applying a remote
       // queue while an answer or note is on screen would rewind that UI.
-      if (!safe()) return 'deferred'
+      // When settings opens during an empty pull there is no lesson to replace.
+      // Finish that no-op so it cannot hide the guest preview button.
+      if (!safe() && meta.rep.cursor !== 0) return 'deferred'
       const merged = b.current(meta.rep)
       merged.revision = view.revision + 1
       const changed = !sameStudy(view, merged)
-      const final = { ...meta, submitted: null, at: Date.now() }
+      const notice = meta.rep.notice
+      const final = { ...meta, rep: { ...meta.rep, notice: null }, submitted: null, at: Date.now() }
       view = merged
       const commit = put({ meta: final, view })
       if (changed) apply(copy(view))
       await commit
       meta = final
-      return changed ? 'updated' : 'synced'
+      return notice || (changed ? 'updated' : 'synced')
     }
     return 'deferred'
   }

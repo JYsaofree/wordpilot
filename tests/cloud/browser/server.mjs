@@ -18,9 +18,11 @@ await db.exec(
     'grant usage on schema auth to anon,authenticated;',
     file('db/schema.sql'),
     file('db/policy.sql'),
+    file('db/atomic.sql'),
   ].join('\n'),
 )
 const sql = {
+  yaji_commit_v2: 'select public.yaji_commit_v2($1::uuid,$2::bigint,$3::jsonb,$4::boolean,$5::jsonb) as r',
   yaji_push: 'select public.yaji_push($1::uuid,$2::bigint,$3::jsonb) as r',
   yaji_pull: 'select public.yaji_pull($1::bigint,$2::integer) as r',
   yaji_checkpoint: 'select public.yaji_checkpoint() as r',
@@ -108,7 +110,8 @@ const server = createServer(async (req, res) => {
       const name = path.split('/').pop()
       if (!Object.hasOwn(sql, name)) return send({}, 403)
       const args = {
-        yaji_push: [p.p_device, p.p_seq, JSON.stringify(p.p_changes)],
+        yaji_commit_v2: [p.p_device,p.p_seq,JSON.stringify(p.p_batches),p.p_import,JSON.stringify(p.p_refs)],
+          yaji_push: [p.p_device, p.p_seq, JSON.stringify(p.p_changes)],
         yaji_pull: [p.p_after, p.p_limit],
         yaji_read_backup: [p.p_rev],
       }

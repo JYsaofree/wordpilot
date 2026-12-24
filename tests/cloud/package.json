@@ -2,7 +2,7 @@
   "name": "yaji-local-tests",
   "private": true,
   "scripts": {
-    "test": "node --test integration.test.mjs"
+    "test": "node --test --test-concurrency=1 integration.test.mjs independent.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4"

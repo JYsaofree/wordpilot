@@ -277,10 +277,13 @@ export function createPanel({
         apply,
       })
       retry = 0
-      const labels = { synced: '已同步', updated: '已同步', deferred: '待载入', conflict: '有冲突' }
+      const labels = { synced: '已同步', updated: '已同步', deferred: '待载入', conflict: '有冲突',
+        occupied: '未复制', retained: '已保留关联词' }
       say(
         {
           synced: '已同步',
+          occupied: '另一台设备已写入记录。本次未复制游客存档，已载入云端进度。游客原件还在本机。',
+          retained: '已同步。其他设备仍在使用这个自定义词，已保留词条和相关记录。',
           updated: '已载入最新进度',
           deferred: '已保存在本机，回到首页后载入云端进度',
           conflict: '有一项改动需要你选择',
@@ -289,9 +292,9 @@ export function createPanel({
       )
       if (open() && (manual || open().querySelector('[data-cloud=sync]'))) panel()
       else if (result === 'conflict') notify('同步有冲突，请到设置里选择保留的版本')
-      else if (result === 'updated' && safe()) {
+      else if (['updated','retained','occupied'].includes(result) && safe()) {
         drawHome()
-        notify('已载入最新学习进度')
+        notify(result === 'updated' ? '已载入最新学习进度' : status)
       }
       return result
     } catch (e) {
