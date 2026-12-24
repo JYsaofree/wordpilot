@@ -25,6 +25,22 @@ def review(entries):
                 entries[key]["ex"] = [en, converter.convert(zh), credit]
     assert not ids, ids
 
+    # Keep original pair IDs and credit when polishing translations.
+    translations = {
+        "achieve": "你打算如何实现自己定下的目标？",
+        "improve": "改善生活的方法有很多。",
+        "effort": "没有人能不费力就取得成功。",
+        "focus": "我没法同时专注于两件事。",
+        "support": "我不指望他们会支持我的观点。",
+        "knowledge": "有些人把语言看作一种知识。",
+        "increase": "人口稳步增长。",
+        "and": "在加拿大，法语和英语都有人说。",
+        "record": "她把买的每样东西都记了下来。",
+    }
+    for key, translation in translations.items():
+        entries[key]["ex"][1] = translation
+        entries[key]["ex"][2] += " · 芽记修订译文"
+
     # Drop examples with mistaken senses, unsupported claims or poor translations.
     for key in ("ass", "shove", "butt", "cock", "insanity", "shorten", "suck", "seed", "terminate"):
         entries[key].pop("ex", None)

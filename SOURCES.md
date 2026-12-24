@@ -33,3 +33,15 @@
 3. Python 3.10 以上安装 opencc-python-reimplemented，运行仓库中的 tools/build.py。脚本从当前工作目录读取源文件。上游版本更新会改变覆盖量，重新生成后应复查数据。
 4. 安装 eSpeak NG 与 Python lameenc，运行 tools/sound.py 生成两套发音。需要重新绘图时使用 cairocffi、Pillow、NumPy 运行 tools/art.py。Ubuntu 安装 fonts-noto-cjk、Python fonttools、brotli 后可用 tools/fonts.py 重新生成字体子集。
 5. 数据或前端静态文件改变后更新 sw.js 的 cacheName。保留 data/audio.json 中的分包顺序。修改已发布音频内容需要更换对应分包名或更新 audioCache。浏览器安装完成后关闭所有芽记页面，再次打开即可启用新版。独立版生成脚本 tools/standalone.py 接受一个目标 HTML 路径。
+
+## 本地词句语音
+
+| 资源 | 采集、加工及范围 | 许可与来源 |
+| --- | --- | --- |
+| 基础单词 | 已有 eSpeak NG 合成，英美各 7,341 词，保留原分包供离线使用与听音题 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) GPL-3.0-or-later，[LAME](https://lame.sourceforge.io/) LGPL |
+| 基础整句 | 用 eSpeak NG 和 LAME 本地生成英美各 5,581 个不同句子，覆盖 5,650 词。同一英文句在每个口音只存一次 | 文本署名见每条例句，文本沿用 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
+| 神经合成 | Kokoro v1.0，英音 bf_emma、美音 af_heart，分别覆盖 59 词和 31 句。离线生成 MP3，发布包包含生成音频 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) Apache-2.0，[kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) MIT |
+| 设备本地 | 使用浏览器标记为本地并且匹配所选口音的系统音色。安装情况、离线支持和读法因设备而异 | 由系统提供，无随包录音 |
+| 真人录音 | 附件的 Tatoeba 元数据仅用于候选筛选，网页和离线版共收录 0 条真人录音 | [Tatoeba 导出和录音条款](https://tatoeba.org/en/downloads#sentences-with-audio) |
+
+自定义词仅使用匹配的设备本地语音。无匹配音色时界面会提示。应用不会将自定义词或笔记发给外部服务。词音可能只适用于多义词的部分用法。设备音色无可靠播放时长时使用不定进度，MP3 显示整句进度。

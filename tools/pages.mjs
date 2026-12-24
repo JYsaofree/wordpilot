@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { cpSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,7 +21,7 @@ assert(shell, 'Missing offline asset list')
 for (const [, path] of shell[1].matchAll(/'([^']+)'/g)) {
   assert(statSync(join(site, path)).size > 0, path)
 }
-for (const path of ['panel.mjs', 'profile.mjs', 'auth.mjs', 'sync.mjs', 'rpc.mjs', 'project.mjs', 'vendor/supabase.js']) {
+for (const path of ['panel.mjs', 'profile.mjs', 'auth.mjs', 'access.mjs', 'sync.mjs', 'rpc.mjs', 'project.mjs', 'vendor/supabase.js']) {
   assert(shell[1].includes(`'cloud/${path}'`), 'Missing offline module: ' + path)
 }
 assert(read('cloud/vendor/LICENSE-Supabase.txt').includes('MIT License'))
@@ -57,3 +58,41 @@ for (const [pack, size] of sizes) {
   }
 }
 console.log('Pages ready:', site, Object.keys(words).length, 'words,', sizes.size, 'audio packs')
+
+// Ensure every utterance has a complete, addressable MP3 slice before install.
+function verifyPack(name, bytes, ranges) {
+  const buffer = readFileSync(join(site, 'data', name))
+  assert.equal(buffer.length, bytes, name)
+  assert(name.endsWith('-' + createHash('sha256').update(buffer).digest('hex').slice(0, 16) + '.bin'))
+  let cursor = 0
+  for (const [start, end] of ranges.sort(([a], [b]) => a - b)) {
+    assert.equal(start, cursor, name)
+    assert(end > start && end <= bytes && buffer[start] === 0xff, name)
+    cursor = end
+  }
+  assert.equal(cursor, bytes, name)
+}
+
+for (const accent of ['us', 'gb']) {
+  const voice = JSON.parse(read('data/voice-' + accent + '.json'))
+  const lines = JSON.parse(read('data/lines-' + accent + '.json'))
+  verifyPack(voice.pack, voice.bytes, Object.values(voice.clips))
+  for (const [id, [, , text]] of Object.entries(voice.clips)) {
+    const entry = words[id.slice(2)]
+    assert.equal(text, id.startsWith('s:') ? entry.ex[0] : entry.w, id)
+  }
+  const phrases = new Map()
+  const ranges = new Map(Object.keys(lines.packs).map((name) => [name, []]))
+  for (const [key, entry] of Object.entries(words)) {
+    if (!entry.ex) continue
+    const [text] = entry.ex
+    const slice = lines.clips[key]
+    if (phrases.has(text)) assert.deepEqual(slice, phrases.get(text))
+    else {
+      phrases.set(text, slice)
+      ranges.get(slice[2]).push(slice)
+    }
+  }
+  for (const [name, slices] of ranges) verifyPack(name, lines.packs[name], slices)
+  console.log(accent, phrases.size, 'unique sentences,', Object.keys(voice.clips).length, 'neural clips')
+}

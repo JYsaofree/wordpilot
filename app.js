@@ -19,7 +19,7 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { createPanel } from './cloud/panel.mjs'
-import { speak, silence, audioIndex } from './sound.js'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -148,6 +148,7 @@ function head() {
     s.theme === 'dark' ? '#1c312b' : '#ffffff'
 }
 function show(title, body, cls = '') {
+  silence()
   $('#toast').classList.remove('show')
   if (!modal.open) tick()
   modal.className = cls
@@ -157,6 +158,7 @@ function show(title, body, cls = '') {
   modal.scrollTop = 0
 }
 function go(to) {
+  $('#toast').classList.remove('show')
   silence()
   modal.close()
   if (failed) return
@@ -206,7 +208,7 @@ function dayDetail(date) {
   ).length
   const content = d
     ? `<div class="dayReport"><b>新学 ${d.new} 词 · 到期复习 ${d.review} 词</b>
-        <p>练习 ${d.answers} 次，正确 ${d.correct} 次</p>
+        <p>练习 ${d.answers} 次，认识或答对 ${d.correct} 次</p>
         <p>学习 ${Math.floor(d.seconds / 60)} 分 ${d.seconds % 60} 秒</p></div>`
     : `<p>${future ? '预计有 ' + due + ' 个单词到期复习' : '这一天没有学习记录'}</p>`
   const remaining = date === day() && due ? '<p>今天稍后还有 ' + due + ' 词到期</p>' : ''
@@ -216,6 +218,27 @@ function dayDetail(date) {
       : btn('go stats', '查看学习统计' + icon('arrow-right', 17), 'sub wide')
   show(date, content + remaining + action)
 }
+function weakWords() {
+  return Object.keys(s.cards).filter((k) => {
+    const card = s.cards[k]
+    return !card.skipped && (card.error || card.lastGrade === 1)
+  }).sort((a, b) => (s.cards[b].gradedAt || 0) - (s.cards[a].gradedAt || 0))
+}
+
+function upcoming() {
+  const next = Object.values(s.cards).filter((c) => !c.skipped).sort((a, b) => a.due - b.due)[0]
+  if (!next) return ''
+  const label = next.due <= Date.now() ? '现在可以复习' : '下次复习 · ' + when(next.due)
+  return btn('go stats', icon('clock-3', 16) + label + icon('chevron-right', 16), 'link')
+}
+
+function when(time) {
+  const date = new Date(time)
+  const label = day(0, date) === day() ? '今天' : day(0, date) === day(1) ? '明天' : day(0, date)
+  return label + ' ' + date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+let greetingTimer
 function home() {
   const now = new Date()
   const today = s.days[day()] || {}
@@ -265,7 +288,12 @@ function home() {
     ['clock-3', '学习时长', Math.floor((today.seconds || 0) / 60), ' 分钟', 'go stats'],
   ]
   const streakDays = streak(s.days)
-  return `<section class="hero">
+  const weak = weakWords()
+  const last = weak[0]
+  const next = upcoming()
+  const message = session ? '上次那组，接着来吧' : due ? '先看看还记得多少' :
+    remaining ? '一起学完这组吧' : '今天的计划完成啦'
+  return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}<section class="hero">
     <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="heroText">
       ${btn('switch', icon('book-open', 17) + name(s.book) + '<span>' + books[s.book][1] + '</span>' + icon('chevron-down', 16), 'switch', '切换词书')}
@@ -274,7 +302,14 @@ function home() {
       <div class="inline">${btn('daily', action + icon('arrow-right', 22), 'primary big')}
       ${btn('settings', icon('sliders-horizontal', 16) + '调整计划', 'link')}</div>
     </div>
+    <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
+      <span hidden>${message}</span>
+    </button>
   </section>
+  ${last || next ? `<div class="todayPath">
+    ${last ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : ' · ' + esc(word(last).w)), 'link') : ''}
+    ${next}
+  </div>` : ''}
   <div class="summary panel">
     <section>
       <div class="row"><h2>今日学习</h2><span class="date">${now.getMonth() + 1} 月 ${now.getDate()} 日 · 星期${'日一二三四五六'[now.getDay()]}</span></div>
@@ -287,6 +322,7 @@ function home() {
         )
         .join('')}
       </div>
+      ${bar(Math.min(today.new || 0, s.goal), s.goal)}
     </section>
     <section>
       <div class="row"><h2>本周打卡</h2>${btn('go stats', icon('flame', 17) + '连续 ' + streakDays + ' 天' + icon('chevron-right', 14), 'streak')}</div>
@@ -321,10 +357,10 @@ function list(b) {
   limit = 40
   filter = ''
   const t =
-    { all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
+    { weak: '错词与模糊词', strong: '已掌握', growing: '巩固中', seed: '待强化', dueToday: '今日到期首答', all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
   show(
     t,
-    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="英文、中文、搭配或笔记" aria-label="搜索关键词"></div><div id="results"></div>`,
+    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="英文、中文、搭配或笔记" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
     'long',
   )
   results()
@@ -382,14 +418,25 @@ function emptyList() {
     notes: ['记下自己的联想', '在单词详情或查看答案后，展开「记笔记」就能写下记忆提示。'],
     custom: ['收录你的第一个词', '可以一次粘贴多行英文单词和释义。'],
   }[selected]
-  if (!text) return ''
+  if (!text) return '<p class="empty">当前没有符合条件的单词</p>'
   return `<div class="empty"><img src="./assets/bud.png" width="92" alt="">
     <h2>${text[0]}</h2><small>${text[1]}</small>
     ${selected === 'custom' ? btn('add', '添加单词', 'primary') : btn(['stars', 'notes'].includes(selected) ? 'search' : 'go practice', ['stars', 'notes'].includes(selected) ? '搜索单词' : '专项练习', 'sub')}</div>`
 }
 
+function cardGroup(k) {
+  const card = s.cards[k]
+  return mastered(card) ? 'strong' : card.interval > 0 ? 'growing' : 'seed'
+}
+function dueToday() {
+  return Object.keys(s.cards).filter((k) => s.cards[k].dueTest?.date === day())
+}
 function results() {
   const source =
+    ['strong', 'growing', 'seed'].includes(selected) ? Object.keys(s.cards).filter((k) => cardGroup(k) === selected)
+    : selected === 'dueToday' ? dueToday()
+    : selected === 'weak' ? weakWords()
+    :
     selected === 'all'
       ? [...new Set([...Object.keys(dict), ...keys('custom')])]
       : selected === 'stars'
@@ -427,7 +474,8 @@ function star(k) {
 }
 function pronunciation(k) {
   const w = word(k)
-  return `<div class="pron">${['gb', 'us'].map((l) => btn('sound ' + l + ' ' + k, accents[l] + ' ' + esc((l === 'gb' ? uk[k] : w.us) || '') + icon('volume-2', 17))).join('')}</div>`
+  return `<div class="pron">${['gb', 'us'].map((l) => btn('sound ' + l + ' ' + k, accents[l] + ' ' + esc((l === 'gb' ? uk[k] : w.us) || '') + icon('volume-2', 17), l === s.accent ? 'preferred' : '')).join('')}</div>
+    <div class="wordStatus" role="status"></div>`
 }
 function sentence(k) {
   const example = word(k).ex
@@ -437,13 +485,21 @@ function sentence(k) {
   const after = esc(example[0].slice(match.index + match[0].length))
   return { before, after, original: esc(match[0]), target }
 }
-function exampleText(k) {
+function exampleText(k, hint = false) {
   const [, chinese, credit] = word(k).ex
   const { before, original, after } = sentence(k)
   const via = credit.includes('Attribution:') ? ' · ManyThings' : ''
   return `<div class="example">
     <span lang="en">${before}<strong class="plain">${original}</strong>${after}</span>
-    <small>${esc(chinese)}</small>
+    <div class="listenRow">
+      ${btn('line ' + k, icon('volume-2', 18) + '<span>听整句</span>', 'listenLine')}
+      ${btn('rate ' + k, slowLine ? '0.8×' : '1.0×', 'rate', '切换整句语速')}
+      ${btn('stop', '停止', 'stop')}
+      ${hint ? '' : btn('translate', icon('languages', 16) + '译文', 'translate')}
+    </div>
+    <progress aria-label="整句播放进度" max="1" value="0"></progress>
+    <div class="lineStatus" role="status">${accents[s.accent]}音 · 整句跟读</div>
+    ${hint ? '' : `<small class="translation" hidden>${esc(chinese)}</small>`}
     <details><summary>例句署名</summary>${esc(credit)}${via} · 简体转换</details>
   </div>`
 }
@@ -508,10 +564,12 @@ function info(k) {
   return `<div class="detail">
     <div class="meaning">${esc(w.zh)}</div>
     ${w.ex ? exampleText(k) : ''}
+    ${w.usage || w.pair || collocations.length || w.hint ? '<details class="usageFold"><summary>用法与助记</summary>' : ''}
     ${w.usage ? `<div class="usage"><strong>${esc(w.usage[0])}</strong><br>${esc(w.usage[1])}</div>` : ''}
     ${w.pair ? `<p><b>辨析</b>${wordLinks([w.pair[0]])} ${esc(w.pair[1])}</p>` : ''}
     ${collocations.length ? `<p><b>搭配</b>${collocations.map(esc).join('　')}</p>` : ''}
     ${w.hint ? `<p><b>助记</b>${esc(w.hint)}</p>` : ''}
+    ${w.usage || w.pair || collocations.length || w.hint ? '</details>' : ''}
     ${noteEditor(k)}
     ${
       more.length
@@ -604,6 +662,16 @@ function answerChoices(key, type, book) {
   return shuffle(options)
 }
 
+function retrieval(k, prior) {
+  const ex = word(k).ex
+  if (ex && prior !== 'blank') {
+    const { before, after, target } = sentence(k)
+    const rest = before + ' ' + after
+    if (![k, target].some((v) => new RegExp('\\b' + v + '\\b', 'i').test(rest))) return { k, type: 'blank' }
+  }
+  return { k, type: 'spell' }
+}
+
 function start(mode, replace = false) {
   if (s.session && !replace) {
     show(
@@ -620,6 +688,7 @@ function start(mode, replace = false) {
     pool = newWords(s, book, dict)
   }
   if (mode === 'review') pool = dueList(s)
+  if (mode === 'retry') pool = weakWords()
   if (mode === 'errors')
     pool = shuffle(errors()).sort((a, b) => s.cards[b].misses - s.cards[a].misses)
   if (mode === 'contrast') {
@@ -632,7 +701,7 @@ function start(mode, replace = false) {
   }
   if (mode === 'stars') pool = shuffle(s.stars)
   if (mode === 'stage') pool = studied(s.book).filter((k) => !s.cards[k].skipped)
-  if (mode === 'blank') pool = pool.filter((k) => word(k).ex)
+  if (mode === 'blank') pool = pool.filter((k) => retrieval(k).type === 'blank')
   if (mode === 'definition') pool = pool.filter((k) => word(k).en)
   if (mode === 'listen') pool = pool.filter((k) => Object.hasOwn(dict, k))
   if (
@@ -666,6 +735,7 @@ function start(mode, replace = false) {
     definition: 'definition',
   }
   const items = pool.slice(0, size).map((k, i) => {
+    if (mode === 'retry' || mode === 'review') return retrieval(k)
     const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
     const item = { k, type }
     if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
@@ -685,6 +755,10 @@ function resume() {
   const { items, index, feedback, book } = s.session
   let repaired = false
   for (const item of items.slice(feedback ? index + 1 : index)) {
+    if (item.type === 'blank' && retrieval(item.k).type === 'spell') {
+      item.type = 'spell'
+      repaired = true
+    }
     if (item.type !== 'listen') continue
     if (item.choices.some((k) => k !== item.k && !listeningDistractor(item.k, k, dict, uk))) {
       item.choices = answerChoices(item.k, 'listen', keys(book || s.book))
@@ -703,10 +777,7 @@ function front(item) {
   const { k, type, choices } = item,
     w = word(k)
   const heading = `<h1 lang="en">${esc(w.w)}</h1>${pronunciation(k)}`
-  if (type === 'card' || type === 'back') {
-    return `<div class="question">${type === 'card' ? heading : `<h2>${esc(w.zh)}</h2>`}</div>
-      ${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}${btn('grade skip', '已熟悉，跳过' + icon('skip-forward', 16), 'link wide')}`
-  }
+  if (type === 'back') return `<div class="question"><h2>${esc(w.zh)}</h2></div>`
   if (choices) {
     const content =
       type === 'definition'
@@ -714,7 +785,7 @@ function front(item) {
         : type === 'contrast'
           ? `<small>选出符合搭配和释义的一项</small><h2 class="pairPrompt" lang="en">${esc(w.pair[2].replace(k, '______'))}</h2><p>${esc(short(k))}</p>`
           : type === 'listen'
-            ? btn('play ' + k, icon('volume-2', 42), 'speaker', '播放发音')
+            ? btn('play', icon('volume-2', 42), 'speaker', '播放发音') + '<div role="status" class="wordStatus"></div>'
             : type === 'choose'
               ? `<h2>${esc(short(k))}</h2>`
               : heading
@@ -723,11 +794,13 @@ function front(item) {
   const cloze = type === 'blank' ? sentence(k) : null
   const prompt = cloze
     ? `<h2 lang="en">${cloze.before}<span class="plain">______</span>${cloze.after}</h2>
-          <p>${esc(w.ex[1])}</p><small>还原原句 · ${cloze.target.length} 个字符${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
-    : `<h2>${esc(w.zh)}</h2>`
+          <small>还原原句 · ${cloze.target.length} 个字符${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
+    : `<h2>${esc(w.zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______'))}</h2>`
   return `<div class="question">${prompt}</div>
     <form id="test" class="inline"><input id="spelling" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
-    <button class="primary">提交</button></form>${btn('unknown', '想不起来，查看答案', 'link wide')}`
+    <button class="primary">提交</button></form>
+    <div class="clues">${btn('clue', item.hint ? '首字母 · ' + esc(expectedAnswer(item)[0]) : '提示首字母', 'link')}
+    ${btn('unknown', '想不起来，查看答案', 'link')}</div>`
 }
 function gradeButtons(k) {
   return `<div class="actions">${['不认识', '模糊', '认识']
@@ -739,7 +812,7 @@ function gradeButtons(k) {
       const delay = Math.ceil((next.due - now) / 60000)
       return btn(
         'grade ' + i,
-        `<span>${i + 1}　${v}</span><small>${next.skipped ? '保持熟词' : early ? '保持原计划' : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
+        `<span><kbd>${i + 1}</kbd>${v}</span><small>${next.skipped ? '保持熟词' : early ? '保持原计划' : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
         'grade grade' + i,
       )
     })
@@ -750,8 +823,10 @@ function expectedAnswer(item) {
 }
 function feedbackText(item) {
   if (answer?.grade === undefined) return ''
-  if (answer.grade === 2)
-    return `<div role="status" class="feedback ok">${icon('check', 18)} 回答正确</div>`
+  if (answer.grade === 2) {
+    const next = s.cards[item.k].due
+    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.hint ? '提示后答对' : '回答正确'}${next ? ' · ' + when(next) + ' 再见' : ''}</div>`
+  }
   if (!['spell', 'blank'].includes(item.type)) {
     return `<div role="status" class="feedback bad">再记一次${answer.given ? ' · 你选了 ' + esc(answer.given) : ''}</div>`
   }
@@ -765,7 +840,7 @@ function feedbackText(item) {
       })
       .join('')
   return `<div class="feedback correction bad" role="status">
-    <b>再记一次</b>
+    <b>${answer.given ? '第 ' + (parts.findIndex(([a, b]) => a !== b) + 1) + ' 个字母处再看看' : '现在试着拼一次'}</b>
     ${answer.given ? `<div>你的拼写 <code>${render(0)}</code></div>` : ''}
     <div>正确拼写 <code>${render(1)}</code></div>
     <form id="retype"><input enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="再拼一次" aria-label="再拼一次" autocomplete="off" autocapitalize="off" spellcheck="false" required>
@@ -773,20 +848,50 @@ function feedbackText(item) {
   </div>`
 }
 
+function companion(item) {
+  const last = s.session.results.at(-1)
+  const mood = last === 2 ? 'grow' : last === 0 || last === 1 ? 'again' : 'think'
+  const hint = mood === 'again' ? '刚才的词，组末再试。' : mood === 'grow' ? '又长出一片新叶。' : '先在心里说出它的意思。'
+  const tag = word(item.k).zh.match(/^[a-z]+\./i)?.[0]
+  return `<div class="thinking ${mood}">
+    <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
+      <img src="./assets/bud.png" alt="" width="112">
+      <span class="ear" aria-hidden="true">${icon('volume-2', 16)}</span>
+    </button>
+    <b>${hint}</b>
+    <div class="recallHints">
+      ${tag ? btn('clue', item.hint ? '词性 · ' + esc(tag) : '看看词性', 'link') : ''}
+      ${word(item.k).ex ? btn('context', icon('book-open', 16) + '看看语境', 'link') : ''}
+    </div>
+  </div>`
+}
+
 function study() {
   const a = s.session,
     item = current(),
     k = item.k
-  const feedback = feedbackText(item)
-  return `<div class="session">
+  const recall = ['card', 'back'].includes(item.type)
+  const visible = answer || item.type === 'card'
+  const previous = a.results.map((grade) => grade === 2 ? 'known' : grade === 'skip' ? 'skip' : 'again')
+  const progress = a.items.length <= 30 ? `<div class="trail" aria-hidden="true">${a.items.map((_, i) => `<i class="${previous[i] || (i === a.index ? 'here' : '')}"></i>`).join('')}</div>` : ''
+  const controls = answer
+    ? answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`
+    : recall ? `<div class="actions">${btn('grade skip', '已熟悉，跳过', 'link')}${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}</div>` : ''
+  return `<div class="session lesson">
     <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${modes[a.mode]}</b><span>${a.index + 1} / ${a.items.length}</span></div>${bar(a.index, a.items.length)}
-    <section class="panel flash ${answer ? 'revealed' : 'questionSide'}"><div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>${star(k)}</div>
-    ${
-      answer
-        ? `${feedback}<h1 lang="en">${esc(word(k).w)}</h1>${pronunciation(k)}${info(k)}
-      ${answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`}`
-        : front(item)
-    }</section>
+    <section class="panel flash ${answer ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
+      <div class="paper" tabindex="0" aria-label="单词卡">
+        <div class="wordFace">
+          <div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>
+          ${progress}
+          ${visible ? star(k) : ''}</div>
+          ${visible ? `<h1 lang="en">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
+          ${answer && recall ? btn('conceal', '收起答案', 'link conceal') : ''}
+        </div>
+        <div class="response">${answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
+      </div>
+      ${controls}
+    </section>
     <div class="keyHelp">
       ${answer && answer.grade === undefined ? '<span><kbd>1 / 2 / 3</kbd>评分</span>' : ''}
       ${!answer && item.choices ? `<span><kbd>1–${item.choices.length}</kbd>选择</span>` : ''}
@@ -801,12 +906,12 @@ function study() {
     </div></div>`
 }
 function readyQuestion() {
-  const { index, items } = s.session
+  const { index } = s.session
   if (!answer && index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     $('.session > .bar i').animate(
       [
-        { width: ((index - 1) * 100) / items.length + '%' },
-        { width: (index * 100) / items.length + '%' },
+        { transform: 'scaleX(' + (index - 1) / index + ')' },
+        { transform: 'scaleX(1)' },
       ],
       { duration: 300, easing: 'ease-out' },
     )
@@ -822,12 +927,21 @@ function readyQuestion() {
 function reveal(grade, given = '') {
   if (answer) return
   const k = current().k
+  silence()
   answer = { grade, given, wasReview: Object.hasOwn(s.cards, k) }
   delete s.session.draft
   s.session.feedback = answer
   if (grade !== undefined) record(s, k, grade)
   persist()
-  main.innerHTML = study()
+  if (current().type === 'card') {
+    const previous = $('.wordFace')
+    const content = document.createElement('template')
+    content.innerHTML = study()
+    const face = content.content.querySelector('.wordFace')
+    face.querySelector('h1').replaceWith(previous.querySelector('h1'))
+    face.querySelector('.pron').replaceWith(previous.querySelector('.pron'))
+    main.replaceChildren(content.content)
+  } else main.innerHTML = study()
   focusReadingStart($('.flash'))
   if (s.autoplay && current().type !== 'card') play(k)
   window.scrollTo(0, 0)
@@ -875,34 +989,44 @@ function finish() {
   const [action, label] = nextStep(mode, retry.length)
   const learned = s.days[day()]?.new || 0
   const goalMet = learned >= s.goal
+  const first = mode === 'learn'
+  const selfRated = (item) => ['card', 'back'].includes(item.type)
+  const summary = (title, matches) => {
+    const indices = items.map((_, i) => i).filter((i) => results[i] !== 'skip' && matches(items[i]))
+    if (!indices.length) return ''
+    const count = indices.filter((i) => results[i] === 2).length
+    return `<b>${title} <em>${count} / ${indices.length}</em></b>`
+  }
+  const headlines = [
+    summary(first ? '初次认识' : '自评认识', (i) => selfRated(i) && !i.hint),
+    summary(mode === 'retry' ? '当场回练' : '独立答对', (i) => !selfRated(i) && !i.hint && !i.dueTest),
+    summary('到期独立答对', (i) => i.dueTest && !i.hint),
+    summary('提示后认识或答对', (i) => i.hint),
+  ].join('')
   const strip = [
-    ['答对', good],
+    [items.every(selfRated) ? '认识' : '通过', good],
     ['模糊', unclear],
     ['错词', wrong],
     ['跳过', skips],
   ]
-  const attempts = items.length - skips
   return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
-    <div class="trophy"><img src="./assets/bud.png" width="108" alt=""></div>
-    <h1>完成了一组${modes[mode]}！</h1>
-    <p>${attempts ? '本组正确率 ' + percent(good, attempts) + '% · ' : ''}连续学习 ${streak(s.days)} 天</p>
+    <div class="finishScene">
+      <div class="trophy"><img src="./assets/bud.png" width="108" alt=""></div>
+      <div>
+        <h1>${modes[mode]}完成</h1>
+        <div class="headlines">${headlines || '本组全部标为熟词'}</div>
+      </div>
+    </div>
+    <p>${retry.length ? '还有 ' + retry.length + ' 个词需要再试' : '连续学习 ' + streak(s.days) + ' 天'}${mode === 'retry' ? ' · 提前答对保留原复习时间' : ''}</p>
+    <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
+    ${results.length <= 30 ? `<div class="resultTrail" aria-hidden="true">${results.map((grade) => `<i class="result-${grade}"></i>`).join('')}</div>` : ''}
     <div class="scoreStrip">${strip.map(([name, value]) => `<div><b>${value}</b><small>${name}</small></div>`).join('')}</div>
     <div class="row"><b>${goalMet ? '今日新词目标已达成' : '今日新学'}</b><span>${learned} / ${s.goal} 词</span></div>
     ${bar(Math.min(s.goal, learned), s.goal)}
-    ${
-      retry.length
-        ? `<div class="reviewList"><h2>再看一眼</h2>${retry
-            .map((i) =>
-              btn(
-                'related ' + i.k,
-                `<span>${esc(word(i.k).w)}</span><small>${esc(short(i.k))}</small>${icon('chevron-right', 16)}`,
-              ),
-            )
-            .join('')}</div>`
-        : ''
-    }
-    <small>${wrong ? '错词已加入强化练习，10 分钟后到期。' : '本组记录已保存。'}${retry.length ? '提前回练答对会保留复习时间。' : ''}</small>
-    <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
+    ${upcoming()}
+    ${retry.length ? `<details class="reviewList"><summary>展开本组薄弱词与释义</summary>${retry.map((i) =>
+      btn('related ' + i.k, `<span lang="en">${esc(word(i.k).w)}</span><small>${esc(short(i.k))}</small>${icon('chevron-right', 16)}`),
+    ).join('')}</details>` : ''}
   </section>`
 }
 let monthOffset = 0
@@ -958,7 +1082,7 @@ function trendGraph() {
   const data = dates.map((d) => s.days[d])
   const metrics = {
     answers: ['练习次数', (d) => d?.answers || 0],
-    accuracy: ['正确率', (d) => (d?.answers ? percent(d.correct, d.answers) : null)],
+    accuracy: ['通过占比', (d) => (d?.answers ? percent(d.correct, d.answers) : null)],
     minutes: ['时长', (d) => +(Number(d?.seconds || 0) / 60).toFixed(1)],
   }
   const values = data.map(metrics[trend][1])
@@ -967,7 +1091,7 @@ function trendGraph() {
   const answers = data.reduce((a, d) => a + (d?.answers || 0), 0)
   const summary = {
     answers: '共练习 ' + total + ' 次',
-    accuracy: answers ? '累计正确率 ' + percent(correct, answers) + '%' : '暂无作答',
+    accuracy: answers ? '按次通过占比 ' + percent(correct, answers) + '%' : '暂无作答',
     minutes: '共学习 ' + total.toFixed(1) + ' 分钟',
   }
   return `<div class="row"><h2>近 7 天</h2><div class="trendTabs">${Object.entries(metrics)
@@ -1014,12 +1138,15 @@ function stats() {
   const today = s.days[day()] || {}
   const levels = [0, 0, 0]
   for (const c of cards) levels[mastered(c) ? 0 : c.interval > 0 ? 1 : 2]++
+  const tested = dueToday()
+  const independent = tested.filter((k) => !s.cards[k].dueTest.hint)
+  const passed = independent.filter((k) => s.cards[k].dueTest.correct)
   const todayStats = [
     ['sprout', '今日新学', today.new || 0],
     ['repeat', '到期已复习', today.review || 0],
     [
       'clipboard-check',
-      '今日正确率',
+      '今日通过占比',
       today.answers ? percent(today.correct, today.answers) + '%' : '—',
     ],
     ['flame', '连续打卡', streak(s.days) + ' 天'],
@@ -1027,13 +1154,19 @@ function stats() {
   const total = cards.length || 1
   return `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>
     <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
+    <section class="panel retention">
+      <div class="row"><b>到期首答 · 今天</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
+      <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '暂无独立到期作答'} · 用过提示 ${tested.length - independent.length} 词</p>
+      <small>仅统计新版到期复习中每词当天第一次做题。历史记录保留原口径。</small>
+      <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small>
+    </section>
     ${cards.length ? '' : `<div class="panel firstStudy row"><img src="./assets/bud.png" width="60" alt=""><div><b>从第一组单词开始</b><small>完成评分后，这里会显示你的记忆和复习安排。</small></div>${btn('daily', s.session ? '继续学习' : '开始学习', 'primary')}</div>`}
     <div class="two insights">
     <section class="panel memory"><div class="row"><h2>记忆掌握程度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
     <div class="balance">
     <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${cards.length ? 100 : 0}%"><div><b>${fmt(cards.length)}</b><small>已学词汇</small></div></div>
-    <div class="legend">${['已掌握', '巩固中', '待强化'].map((label, i) => `<div><i></i>${label}<b>${fmt(levels[i])}</b></div>`).join('')}</div>
-    </div><small>间隔达到 21 天或标为熟词，计入已掌握。</small></section>
+    <div class="legend">${['已掌握', '巩固中', '待强化'].map((label, i) => `<button data-act="list ${['strong','growing','seed'][i]}"><i></i>${label}<b>${fmt(levels[i])}</b></button>`).join('')}</div>
+    </div><small>已掌握含熟词与间隔满 21 天的词。待强化是间隔为零的词，错词按答错记录单列。</small></section>
     <section class="panel calendar">${monthGrid()}</section>
     <section class="panel trends">${trendGraph()}</section>
     <section class="panel futureReviews">${forecast(cards)}</section>
@@ -1062,16 +1195,21 @@ function settings() {
     <label>新词顺序<select name="order">${option('book', '词书顺序', s.order)}${option('exam', '进阶词优先', s.order)}${option('example', '例句优先', s.order)}${option('random', '随机抽取', s.order)}</select></label>
     <small class="orderHint" ${s.order === 'exam' ? '' : 'hidden'}>与高频核心重合的词稍后学习。六级和考研还会优先安排四级以外的词。条件相同时优先有例句和英英释义的词。</small>
     <label>听音口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
-    <label>发音方式<select name="voice">${option('auto', '优先设备本地语音', s.voice)}${option('offline', '内置合成语音', s.voice)}</select></label>
+    <label>发音方式<select name="voice">${option('auto', '自动 · 优先神经合成', s.voice)}${option('offline', '仅基础合成', s.voice)}</select></label>
+    <label>设备音色<select name="deviceVoice">${voiceOptions(s.accent)}</select></label>
+    ${btn('audition', '试听本机英语音色', 'link wide')}
+    <div class="wordStatus" role="status"></div>
+    <small>自动模式优先用选定的设备音色，再按神经合成、设备本地、基础合成顺序尝试。听音选择题使用已校对选项的基础音包。</small>
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
     <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
     <button class="primary wide">保存设置</button></form>
-    ${web ? btn('cloud', esc(cloud.caption), 'sub wide') : ''}
+    ${web ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册 · 游客进度保存在本机', 'sub wide') : ''}
     <h2 class="section">离线与数据</h2>
     <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出 JSON。' : cloud.signedIn ? '账号记录在本机保存并尝试同步。要从 JSON 恢复到游客区，请先退出账号。' : '游客记录仅存在本浏览器。换设备前请导出 JSON，或登录后确认复制到空账号。'}</small>
     <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${cloud.signedIn ? btn('cloud', '云端快照', 'sub') : btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
     <input id="backup" hidden type="file" accept=".json,application/json">
-    ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线语音包 · 约 33 MB', 'sub wide')}
+    ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线词句语音包', 'sub wide')}
+    ${web ? '<div class="two">' + btn('pauseDownload', '暂停下载', 'link') + btn('removeAudio', '移除语音缓存', 'link') + '</div>' : ''}
     ${btn('sources', '词库来源与许可', 'link wide')}`,
   )
 }
@@ -1079,7 +1217,7 @@ function sources() {
   show(
     '资料与许可',
     `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(Object.keys(dict).length)} 词，覆盖以源库标签为准。</p>
-  <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。内置发音由 eSpeak NG 合成。</p>
+  <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。基础发音由 eSpeak NG 合成，部分词句采用 Kokoro-82M 英美神经合成。例句语音依据署名文本在本地生成。</p>
   <p>英英释义选自 Princeton WordNet 3.0 的部分义项，与中文例句的用法可能不同。</p>
   <p>双语例句来自 ManyThings 与 Tatoeba（CC BY 2.0 FR，中文转简体），署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
   <a href="./SOURCES.md" target="_blank" rel="noopener">完整来源、署名与许可文件</a></div>`,
@@ -1156,6 +1294,13 @@ async function speechPacks() {
       packs.set(path, Math.max(packs.get(path) || 0, end))
     }
   }
+  for (const accent of ['us', 'gb']) {
+    const voice = await voiceIndex(accent)
+    const lines = await voiceIndex(accent, 'lines')
+    for (const [pack, bytes] of Object.entries({ [voice.pack]: voice.bytes, ...lines.packs })) {
+      packs.set(new URL('./data/' + pack, registration.scope).href, bytes)
+    }
+  }
   return { cache, packs, paths }
 }
 function offlineStatus(value) {
@@ -1170,34 +1315,38 @@ async function showDownloadStatus() {
   const { packs, paths } = data
   const count = [...packs.keys()].filter((path) => paths.has(path)).length
   const total = packs.size
+  const missing = [...packs].reduce((size, [name, bytes]) => size + (paths.has(name) ? 0 : bytes), 0)
+  const size = (missing / 1e6).toFixed(1) + ' MB'
   if (count === total) offlineStatus('语音包已就绪 · 检查完整性')
-  else if (count) offlineStatus('补齐离线语音包 · 已缓存 ' + count + ' / ' + total)
-  else offlineStatus('下载离线语音包 · 约 33 MB')
+  else if (count) offlineStatus('补齐离线语音包 · 已缓存 ' + count + ' / ' + total + ' · ' + size)
+  else offlineStatus('下载离线语音包 · ' + size)
 }
+let pauseDownload = false
 async function download() {
   if (downloading) return
   if (location.protocol === 'file:') return notify('离线版已包含全部内置语音')
   if (!navigator.serviceWorker?.controller) return notify('离线功能尚未就绪，请联网刷新后重试')
+  pauseDownload = false
   downloading = true
   offlineStatus('正在检查语音包…')
   try {
     const data = await speechPacks()
     if (!data) {
       downloading = false
-      offlineStatus('下载离线语音包 · 约 33 MB')
+      offlineStatus('下载离线词句语音包')
       return notify('离线功能尚未就绪，请联网刷新后重试')
     }
     const { cache, packs } = data
     const queue = [...packs.entries()]
     let completed = 0
     async function processNext() {
-      while (queue.length) {
+      while (queue.length && !pauseDownload) {
         const [path, size] = queue.shift()
         const cached = await cache.match(path)
         if (!cached || (await cached.arrayBuffer()).byteLength !== size) {
           if (cached) await cache.delete(path)
           const response = await fetch(path)
-          if (!response.ok || (await response.arrayBuffer()).byteLength !== size) {
+          if (!response.ok || (await response.arrayBuffer()).byteLength !== size || !(await cache.match(path))) {
             await cache.delete(path)
             throw Error()
           }
@@ -1207,16 +1356,77 @@ async function download() {
     }
     const results = await Promise.allSettled([processNext(), processNext(), processNext()])
     if (results.some((result) => result.status === 'rejected')) throw Error()
-    offlineStatus('语音包已就绪 · 检查完整性')
+    offlineStatus(queue.length ? '已暂停 · 继续下载' : '语音包已就绪 · 检查完整性')
   } catch {
     offlineStatus('下载中断 · 继续下载')
   }
   downloading = false
   notify(offline)
 }
-function play(k, accent = s.accent) {
-  speak(k, word(k).w, { ...s, accent }, notify)
+let slowLine = false
+
+function voiceChoice(accent) {
+  try {
+    return localStorage.getItem('yaji:voice:' + accent)
+  } catch {
+    return null
+  }
 }
+
+function voiceOptions(accent) {
+  const voices = localVoices(accent)
+  return '<option value="">' + (voices.length ? '自动选择' : '暂无本地音色') + '</option>' +
+    voices.map((v) => `<option value="${esc(v.voiceURI)}" ${voiceChoice(accent) === v.voiceURI ? 'selected' : ''}>${esc(v.name)}</option>`).join('')
+}
+
+function play(k, accent = s.accent, example = null, preview = false) {
+  const phrase = !!example
+  const host = modal.open ? modal : main
+  const quiz = !modal.open && page === 'study' && !answer && current().type === 'listen'
+  const label = example?.querySelector('.listenLine span')
+  const progress = example?.querySelector('progress')
+  const status = example?.querySelector('.lineStatus') || host.querySelector('.wordStatus')
+  const target = example || host.querySelector('.pron') || host.querySelector('.speaker')
+  const text = phrase ? word(k).ex[0] : word(k).w
+  const deviceVoice = preview ? $('#settings [name=deviceVoice]').value : voiceChoice(accent)
+  const update = (state, source, value) => {
+    const active = ['loading', 'playing', 'paused'].includes(state)
+    document.body.classList.toggle('listening', state === 'playing')
+    if (target) target.dataset.playback = state
+    if (label) {
+      label.textContent = { idle: '听整句', loading: '加载中', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
+      if (source === '设备本地语音' && active) progress.removeAttribute('value')
+      else if (state !== 'paused') progress.value = value || 0
+    }
+    const error = Object.hasOwn(dict, k) && !preview ? '请联网重试或下载离线包' : '请安装对应口音的本地英语语音'
+    const name = accents[accent] + '音 · '
+    const message = {
+      idle: phrase ? name + '听整句' : '',
+      loading: name + '正在加载…',
+      playing: name + source + ' · 播放中',
+      paused: name + source + ' · 已暂停',
+      ended: name + source + ' · 已播完',
+      error,
+    }[state]
+    if (status) {
+      if (status.textContent !== message) status.textContent = message
+    } else if (state === 'error') notify(message)
+  }
+  speak(k, text, { accent, voice: s.voice, deviceVoice }, update, {
+    phrase, quiz, preview, speed: phrase && slowLine ? 0.8 : 1,
+  })
+}
+
+async function clearAudio() {
+  if (downloading) return notify('请先暂停下载')
+  const data = await speechPacks()
+  if (!data) return notify('尚未启用离线缓存')
+  silence()
+  for (const path of data.packs.keys()) await data.cache.delete(path)
+  await showDownloadStatus()
+  notify('已移除缓存的发音，联网播放会重新缓存')
+}
+
 function act(action, button) {
   const [cmd, ...parts] = action.split(' '),
     k = parts.join(' ')
@@ -1229,6 +1439,9 @@ function act(action, button) {
       break
     case 'close':
       modal.close()
+      break
+    case 'guestPreview':
+      cloud.previewGuest()
       break
     case 'account':
     case 'cloud':
@@ -1264,6 +1477,20 @@ function act(action, button) {
     case 'day':
       dayDetail(k)
       break
+    case 'greet': {
+      const bubble = button.querySelector('span')
+      bubble.hidden = !bubble.hidden
+      button.setAttribute('aria-expanded', String(!bubble.hidden))
+      if (!bubble.hidden) {
+        const dismiss = () => {
+          bubble.hidden = true
+          button.setAttribute('aria-expanded', 'false')
+        }
+        clearTimeout(greetingTimer)
+        greetingTimer = setTimeout(dismiss, 2800)
+      }
+      break
+    }
     case 'daily':
       if (s.session) resume()
       else if (dueList(s).length) start('review')
@@ -1272,7 +1499,41 @@ function act(action, button) {
       else go('practice')
       break
     case 'retry':
-      begin('retry', shuffle(reviewItems()))
+      begin('retry', shuffle(reviewItems()).map(({ k, type }) => retrieval(k, type)))
+      break
+    case 'weakPractice':
+      start('retry')
+      break
+    case 'context': {
+      const item = current()
+      silence()
+      const response = button.closest('.response')
+      const example = response.querySelector('.example')
+      if (example) {
+        example.remove()
+      } else {
+        item.hint = true
+        persist()
+        response.insertAdjacentHTML('beforeend', exampleText(item.k, true))
+        response.querySelector('.example').scrollIntoView({ block: 'nearest' })
+      }
+      button.setAttribute('aria-expanded', String(!example))
+      button.innerHTML = icon('book-open', 16) + (example ? '看看语境' : '收起语境')
+      break
+    }
+    case 'clue':
+      current().hint = true
+      persist()
+      button.textContent = current().type === 'card'
+        ? '词性 · ' + word(current().k).zh.match(/^[a-z]+\./i)[0]
+        : '首字母 · ' + expectedAnswer(current())[0]
+      if ($('#spelling')) $('#spelling').focus()
+      break
+    case 'conceal':
+      if (answer?.grade !== undefined) break
+      delete s.session.feedback
+      persist()
+      go('study')
       break
     case 'resume':
       resume()
@@ -1290,6 +1551,7 @@ function act(action, button) {
       reveal(0)
       break
     case 'grade':
+      if (!answer && k !== 'skip') break
       advance(k === 'skip' ? 'skip' : Number(k))
       break
     case 'choice': {
@@ -1302,7 +1564,7 @@ function act(action, button) {
       break
     }
     case 'advance':
-      advance(answer.grade)
+      if (answer?.grade !== undefined) advance(answer.grade)
       break
     case 'star': {
       const focused = document.activeElement === button
@@ -1310,6 +1572,7 @@ function act(action, button) {
       s.stars = s.stars.includes(k) ? s.stars.filter((v) => v !== k) : [...s.stars, k]
       persist()
       button.outerHTML = star(k)
+      parent.querySelector('.gold')?.classList.add('justSaved')
       if (page === 'library') main.innerHTML = library()
       if (selected === 'stars' && $('#results')) results()
       if (focused) parent.querySelector('[data-act^="star "]')?.focus({ preventScroll: true })
@@ -1393,9 +1656,57 @@ function act(action, button) {
       notify('已加入到期复习')
       break
     case 'play':
-      play(k)
+      play(k || current().k)
+      break
+    case 'audition':
+      play('achieve', $('#settings [name=accent]').value, null, true)
+      break
+    case 'translate': {
+      const text = button.closest('.example').querySelector('.translation')
+      text.hidden = !text.hidden
+      button.innerHTML = icon('languages', 16) + (text.hidden ? '译文' : '收起')
+      button.setAttribute('aria-expanded', String(!text.hidden))
+      break
+    }
+    case 'rate': {
+      slowLine = !slowLine
+      const example = button.closest('.example')
+      document.querySelectorAll('.rate').forEach((el) => { el.textContent = slowLine ? '0.8×' : '1.0×' })
+      if (example.dataset.playback === 'loading' ||
+          (['playing', 'paused'].includes(example.dataset.playback) && !changeSpeechRate(k, slowLine ? 0.8 : 1)))
+        play(k, s.accent, example)
+      break
+    }
+    case 'line': {
+      const example = button.closest('.example')
+      if (['playing', 'paused'].includes(example.dataset.playback)) togglePause()
+      else play(k, s.accent, example)
+      break
+    }
+    case 'stop': {
+      const example = button.closest('.example')
+      silence()
+      example.dataset.playback = 'idle'
+      example.querySelector('progress').value = 0
+      example.querySelector('.listenLine span').textContent = '听整句'
+      example.querySelector('.lineStatus').textContent = accents[s.accent] + '音 · 已停止'
+      break
+    }
+    case 'pauseDownload':
+      pauseDownload = true
+      break
+    case 'removeAudio':
+      clearAudio().catch(() => notify('请稍后重试'))
       break
     case 'sound':
+      silence()
+      if (s.accent !== parts[0]) {
+        s.accent = parts[0]
+        persist()
+        document.querySelectorAll('.pron button').forEach((el) =>
+          el.classList.toggle('preferred', el.dataset.act.startsWith('sound ' + s.accent + ' ')))
+        document.querySelectorAll('.lineStatus').forEach((el) => { el.textContent = accents[s.accent] + '音 · 听整句' })
+      }
       play(parts.slice(1).join(' '), parts[0])
       break
     case 'sources':
@@ -1421,9 +1732,30 @@ function act(action, button) {
       break
   }
 }
+// Keep pointer feedback local to the surface under the mouse. Touch uses :active.
+const trackPointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
+let lightFrame
+main.addEventListener('pointermove', (event) => {
+  if (!trackPointer.matches || event.pointerType !== 'mouse') return
+  const surface = event.target.closest('.shortcut, .hero')
+  if (!surface) return
+  cancelAnimationFrame(lightFrame)
+  lightFrame = requestAnimationFrame(() => {
+    if (!surface.isConnected) return
+    const box = surface.getBoundingClientRect()
+    const x = (event.clientX - box.left) / box.width
+    const y = (event.clientY - box.top) / box.height
+    surface.style.setProperty('--light-x', x * 100 + '%')
+    surface.style.setProperty('--light-y', y * 100 + '%')
+  })
+})
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-act]')
-  if (button) act(button.dataset.act, button)
+  if (button) {
+    if (e.detail > 1 && button.matches('[data-act^="grade "], [data-act="reveal"]')) return
+    e.preventDefault()
+    act(button.dataset.act, button)
+  }
   if (e.target === modal) {
     const r = modal.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
@@ -1445,6 +1777,10 @@ document.addEventListener('input', (e) => {
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'backup') restore(e.target.files[0])
+  if (e.target.name === 'accent') {
+    silence()
+    $('#settings [name=deviceVoice]').innerHTML = voiceOptions(e.target.value)
+  }
   if (e.target.name === 'order') $('.orderHint').hidden = e.target.value !== 'exam'
 })
 document.addEventListener('submit', (e) => {
@@ -1455,6 +1791,12 @@ document.addEventListener('submit', (e) => {
     s.batch = Number(data.get('batch'))
     s.accent = data.get('accent')
     s.voice = data.get('voice')
+    try {
+      if (localVoices(s.accent).length)
+        localStorage.setItem('yaji:voice:' + s.accent, data.get('deviceVoice'))
+    } catch {
+      notify('设备音色偏好保存失败')
+    }
     s.order = data.get('order')
     s.autoplay = data.has('autoplay')
     adjustBatch(s)
@@ -1469,6 +1811,8 @@ document.addEventListener('submit', (e) => {
       e.target.hidden = true
       $('#retypeStatus').textContent = '这次拼对了！'
       $('#retypeStatus').classList.add('textGreen')
+      $('.correction').classList.add('corrected')
+      $('.correction b').hidden = true
       $('[data-act="advance"]').focus()
     } else {
       $('#retypeStatus').textContent = '再看看标出的字母'
@@ -1528,7 +1872,9 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
     { passive: true },
   )
 }
+window.addEventListener('blur', silence)
 modal.addEventListener('close', () => {
+  silence()
   if (refreshAfterClose && canApply()) {
     refreshAfterClose = false
     head()

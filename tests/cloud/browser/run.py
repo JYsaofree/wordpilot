@@ -1,12 +1,13 @@
 # Local browser regression. Uses synthetic addresses against the local-only fake Auth service.
 from pathlib import Path
-import subprocess, os
+import subprocess, os, re
 from playwright.sync_api import sync_playwright
 import secrets, sys, json
 
 base = "http://127.0.0.1:8571/wordpilot/yaji/"
 errors = []
-who = secrets.token_hex(6) + "@example.invalid"
+who = "leaf"+secrets.token_hex(6)
+secret=secrets.token_hex(10)
 
 
 def check(a, descr):
@@ -63,21 +64,20 @@ def getstate(p):
     return " ".join(p.locator("#syncPanel").inner_text().split())
 
 
-def login(p, email):
+def login(p, username):
+    p.request.post("http://127.0.0.1:8571/seed-original",data={"handle":username,"secret":secret})
     panel(p)
-    p.fill("[name=email]", email)
-    p.fill("[name=password]", secrets.token_hex(10))
+    p.fill("[name=username]", username)
+    p.fill("[name=password]", secret)
     with p.expect_navigation(wait_until="domcontentloaded"):
         p.click("#yajiLogin button")
     home(p)
     panel(p)
-    check(email in getstate(p), "Account profile opened through locally simulated Auth")
+    check(username in getstate(p), "Account profile opened through locally simulated Auth")
 
 
 def synced(p):
-    p.wait_for_function(
-        "()=>/已同步|已载入最新进度/.test(document.querySelector('#syncPanel [role=status]')?.innerText||'')"
-    )
+    p.locator("#syncPanel [role=status]", has_text=re.compile("已同步|已载入最新进度")).wait_for()
 
 
 def one(p):
@@ -110,6 +110,7 @@ def run():
     act(p, "close")
     login(p, who)
     check("0 个已学词" in getstate(p), "Empty cloud has not imported the guest")
+    check("设置恢复码" in getstate(p) and "云端还没有学习记录" in getstate(p), "Existing account can create a recovery code and sees an empty-cloud indicator")
     cloud(p, "preview")
     p.wait_for_selector("[data-cloud=import]", state="visible")
     check("1 个已学词" in getstate(p), "Guest preview before consent")
@@ -117,9 +118,7 @@ def run():
     synced(p)
     check("1 个已学词" in getstate(p), "Guest copy after consent")
     cloud(p, "snap")
-    p.wait_for_function(
-        "()=>document.querySelector('#syncPanel')?.innerText.includes('快照已保存')"
-    )
+    p.locator("#syncPanel", has_text="快照已保存").wait_for()
     cloud(p, "history")
     with p.expect_download() as dl:
         p.locator("[data-cloud^=file]").first.click()
@@ -206,7 +205,7 @@ def run():
     def change_goal(q, n):
         act(q, "settings")
         q.fill("input[name=goal]", str(n))
-        q.click("#settings button")
+        q.click("#settings button.primary")
 
     mobile.context.set_offline(True)
     change_goal(mobile, 43)
@@ -242,7 +241,7 @@ def run():
         cloud(p, "logout")
     home(p)
     check(export(p) == before, "Sign-out returns to unchanged guest")
-    login(p, secrets.token_hex(6) + "@example.invalid")
+    login(p, "test"+secrets.token_hex(6))
     check(
         who not in getstate(p) and "0 个已学词" in getstate(p),
         "New identity on the same device cannot see previous account",
