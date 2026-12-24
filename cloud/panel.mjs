@@ -1,3 +1,4 @@
+import { accountForms } from './access.mjs'
 import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
 import { openDisk, createProfile } from './profile.mjs'
 
@@ -68,8 +69,10 @@ export function createPanel({
       badge.setAttribute('aria-label', badge.title)
       badge.dataset.status = label
     }
+    const reminder = document.querySelector('.homeReminder')
+    if (reminder && short !== '同步中') reminder.innerHTML = nudge()
     const el = open()?.querySelector('[role=status]')
-    if (el) el.textContent = msg
+    if (el && !open()?.querySelector('.accessForm')) el.textContent = msg
   }
   const banner = (heading, body) =>
     `<div class="syncBanner"><div><b>${esc(heading)}</b><p>${esc(body)}</p></div><img alt="" src="./assets/bud.png"></div>`
@@ -146,50 +149,39 @@ export function createPanel({
     for (const el of root.querySelectorAll('[data-cloud]'))
       el.onclick = () => action(el.dataset.cloud)
   }
+  const forms = accountForms({
+    render,
+    open,
+    esc,
+    banner,
+    auth: getAuth,
+    flush,
+    back: panel,
+    notify,
+    busy: () => working,
+    setBusy: (value) => {
+      working = value
+    },
+  })
   function login() {
-    if (!('locks' in navigator))
+    if (!navigator.locks)
       return render('<p>此浏览器暂不支持账号同步，仍可使用游客模式和 JSON 备份。</p>')
-    render(
-      banner('换台设备，接着学', '游客进度留在本机。登录后可预览并确认复制到空账号。') +
-        '<form id="yajiLogin"><label>邮箱<input name="email" autocomplete="username" type="email" required></label>' +
-        '<label>密码<input name="password" autocomplete="current-password" type="password" required></label>' +
-        '<button class="primary wide">登录并读取云端进度</button></form>' +
-        '<small>仅限已开通的芽记账号。请在个人设备使用，登录状态会保存在此浏览器。</small><div id="githubOption"></div>',
+    status = ''
+    forms()
+  }
+  document.querySelector('dialog').addEventListener('close', () => {
+    // Remove credentials and recovery material when a dialog is dismissed.
+    const previous = document.querySelector('dialog:not([open]) #syncPanel:has(.accessForm)')
+    if (previous) previous.replaceChildren()
+  })
+  let guestProgress = false
+  function nudge() {
+    if (!profile || !guestProgress || !profile.canImport) return ''
+    return (
+      '<button class="copyNudge" data-act="guestPreview">' +
+      icon('book-open', 22) +
+      '<span><b>这台设备上有游客进度</b><small>云端还是空的，先看看哪些记录可以带走。</small></span><strong>查看</strong></button>'
     )
-    const form = open().querySelector('form')
-    form.onsubmit = async (e) => {
-      e.preventDefault()
-      if (working) return
-      working = true
-      form.querySelector('button').disabled = true
-      say('正在登录…')
-      try {
-        flush()
-        auth ??= await getAuth()
-        await auth.login(form.elements.email.value, form.elements.password.value)
-        location.reload()
-      } catch {
-        say('登录未成功，请检查账号、密码和网络。游客进度已保留。')
-      } finally {
-        form.elements.password.value = ''
-        working = false
-        form.querySelector('button').disabled = false
-      }
-    }
-    ;(async () => {
-      auth ??= await getAuth()
-      if (
-        new URL('./', location.href).href === 'https://jysaofree.github.io/wordpilot/yaji/' &&
-        (await auth.githubEnabled()) &&
-        form.isConnected
-      ) {
-        const el = open()?.querySelector('#githubOption')
-        if (el) {
-          el.innerHTML = button('github', '用 GitHub 登录')
-          el.firstChild.onclick = () => action('github')
-        }
-      }
-    })().catch(() => {})
   }
   function panel() {
     if (!profile) {
@@ -203,7 +195,14 @@ export function createPanel({
     }
     const c = profile.conflict
     let html =
-      banner(identity.email || '已登录', '上次同步 ' + fmt(profile.at)) + summary(profile.current)
+      banner(
+        identity.handle || '已登录',
+        profile.canImport
+          ? '已登录 · 云端还没有学习记录'
+          : profile.pending
+            ? '进度已保存在本机，等待同步'
+            : '上次同步 ' + fmt(profile.at),
+      ) + summary(profile.current)
     if (!canApply()) {
       html +=
         '<p>当前练习已保存在本机。回到首页即可载入其他设备的进度、处理冲突或备份。</p><button class="primary wide" data-act="go home">保存并回到首页</button>'
@@ -248,13 +247,22 @@ export function createPanel({
       html +=
         '<small>联网后自动上传。回到首页时载入其他设备的进度。</small>' +
         button('sync', '立即同步', 'primary')
-      if (profile.canImport) html += button('preview', '查看本机游客进度')
+      if (profile.canImport)
+        html +=
+          (guestProgress
+            ? '<p class="importTip">本机还有一份游客存档。开始新学习前，先确认是否复制。</p>'
+            : '') + button('preview', '查看本机游客进度')
       html +=
         '<div class="two">' +
         button('snap', '创建云端快照') +
         button('history', '查看与下载快照') +
         '</div>'
     }
+    html +=
+      '<div class="accountSafety">' +
+      button('change', '修改密码', 'link') +
+      (identity.handle ? button('rotate', '设置恢复码', 'link') : '') +
+      '</div>'
     render(html + button('logout', '退出并返回游客记录', 'link'))
   }
   async function run(opts = {}, manual = false) {
@@ -277,22 +285,28 @@ export function createPanel({
         apply,
       })
       retry = 0
-      const labels = { synced: '已同步', updated: '已同步', deferred: '待载入', conflict: '有冲突',
-        occupied: '未复制', retained: '已保留关联词' }
+      const labels = {
+        synced: '已同步',
+        updated: '已同步',
+        deferred: '待载入',
+        conflict: '有冲突',
+        occupied: '未复制',
+        retained: '已保留关联词',
+      }
       say(
         {
-          synced: '已同步',
+          synced: profile.canImport ? '已登录，云端暂无进度' : '已同步',
           occupied: '另一台设备已写入记录。本次未复制游客存档，已载入云端进度。游客原件还在本机。',
           retained: '已同步。其他设备仍在使用这个自定义词，已保留词条和相关记录。',
           updated: '已载入最新进度',
           deferred: '已保存在本机，回到首页后载入云端进度',
           conflict: '有一项改动需要你选择',
         }[result],
-        labels[result],
+        result === 'synced' && profile.canImport ? '已登录' : labels[result],
       )
       if (open() && (manual || open().querySelector('[data-cloud=sync]'))) panel()
       else if (result === 'conflict') notify('同步有冲突，请到设置里选择保留的版本')
-      else if (['updated','retained','occupied'].includes(result) && safe()) {
+      else if (['updated', 'retained', 'occupied'].includes(result) && safe()) {
         drawHome()
         notify(result === 'updated' ? '已载入最新学习进度' : status)
       }
@@ -332,14 +346,22 @@ export function createPanel({
     if (working) return
     working = true
     try {
+      if (['change', 'rotate'].includes(key) && profile) {
+        if (profile.busy) {
+          say('请等待同步完成再试')
+          return
+        }
+        status = ''
+        if (!identity.handle) {
+          say('请联网重新打开后再设置账号。')
+          return
+        }
+        return forms(key, identity.handle)
+      }
       if (key === 'reload') {
         flush()
         location.reload()
         return
-      }
-      if (key === 'github') {
-        flush()
-        return await auth.github()
       }
       if (key === 'logout') {
         if (profile?.busy) {
@@ -375,7 +397,7 @@ export function createPanel({
         guestSnapshot = engine.validate(await guest.load(), dictionary)
         if (!open()) return
         return render(
-          banner('本机游客记录', '复制到 ' + identity.email) +
+          banner('本机游客记录', '复制到 ' + (identity.handle || '当前账号')) +
             summary(guestSnapshot) +
             '<p>包括学习记录、设置、笔记、词本和未完成的练习。原游客记录会保留。</p>' +
             button('import', '确认复制到我的云端账号', 'primary') +
@@ -455,6 +477,12 @@ export function createPanel({
   return {
     panel,
     schedule,
+    nudge,
+    previewGuest() {
+      if (!profile?.canImport) return panel()
+      panel()
+      action('preview')
+    },
     get badge() {
       const text = '账号与同步 · ' + (status || label)
       return `<button class="accountBadge" data-act="account" data-status="${esc(label)}" title="${esc(text)}" aria-label="${esc(text)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.5 18.5a5 5 0 0 1-.3-10 6.5 6.5 0 0 1 12.6 2 4 4 0 0 1-.3 8Z"/><path d="m9 13 2 2 4-4"/></svg><span>${esc(label)}</span></button>`
@@ -470,6 +498,11 @@ export function createPanel({
         : '账号与同步 · 游客模式'
     },
     async boot(dict, guestState) {
+      guestProgress = !!(
+        guestState.session ||
+        guestState.stars.length ||
+        ['cards', 'custom', 'notes', 'days'].some((k) => Object.keys(guestState[k] || {}).length)
+      )
       if (!hasLogin()) return guestState
       let disk, api
       try {
@@ -491,7 +524,11 @@ export function createPanel({
         if (!navigator.onLine) say('当前离线，联网后自动同步。', '离线')
         else if (profile.conflict) say('有一项改动需要你选择', '有冲突')
         else if (profile.pending) say('本机有待同步进度', '待同步')
-        else say('上次同步 ' + fmt(profile.at), '已登录')
+        else
+          say(
+            profile.canImport ? '云端暂无学习记录' : '上次同步 ' + fmt(profile.at),
+            profile.canImport ? '已登录' : '已同步',
+          )
         window.addEventListener('offline', () => say('当前离线，联网后自动同步。', '离线'))
         window.addEventListener('online', () => schedule(250))
         document.addEventListener('visibilitychange', () => {

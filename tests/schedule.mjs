@@ -137,3 +137,23 @@ console.log(
   'Calendar, learning steps, long absence, skip, target, spelling and migration OK',
   process.env.TZ,
 )
+
+// A correction is extra practice. Only the first due attempt counts per day.
+const study = initial()
+const trial = (mode, grade, at, hint = false) => {
+  const item = { k: 'focus', type: 'spell', hint }
+  study.session = { mode, items: [item], results: [], index: 0 }
+  record(study, item.k, grade, at)
+  return item
+}
+trial('learn', 0, time)
+trial('retry', 2, time + 30000)
+assert.equal(study.cards.focus.due, time + 600000)
+assert.equal(study.cards.focus.dueTest, undefined)
+trial('review', 0, time + 600000, true)
+trial('review', 2, time + 1200000)
+assert.deepEqual(study.cards.focus.dueTest, { date: '2026-03-01', correct: false, hint: true })
+trial('review', 2, time + 86400000 * 400)
+assert.deepEqual(study.cards.focus.dueTest, {
+  date: day(400, time), correct: true, hint: false,
+})

@@ -1,0 +1,3 @@
+# This single public route conducts its own registration and recovery checks.
+[functions.yaji-access]
+verify_jwt = false

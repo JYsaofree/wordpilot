@@ -193,6 +193,18 @@ export function record(s, key, grade, now = Date.now()) {
     if (grade === 2) stats.correct++
   }
   card.error = mistake || (grade === 1 && !!old?.error)
+  const item = s.session?.items[s.session.index]
+  if (item?.k === key) {
+    card.gradedAt = now
+    card.lastGrade = grade
+    if (s.session.mode === 'review' && !old?.skipped && old?.due <= now &&
+        !['card', 'back'].includes(item.type)) {
+      item.dueTest = true
+      const date = day(0, now)
+      if (card.dueTest?.date !== date)
+        card.dueTest = { date, correct: grade === 2, hint: !!item.hint }
+    }
+  }
   s.cards[key] = card
 }
 export function streak(days) {
@@ -305,6 +317,11 @@ export function validate(s, dict) {
         typeof c.skipped === 'boolean' &&
         typeof c.error === 'boolean',
     )
+    if (c.gradedAt !== undefined) check(count(c.gradedAt))
+    if (c.lastGrade !== undefined) check([0, 1, 2, 'skip'].includes(c.lastGrade))
+    if (c.dueTest !== undefined)
+      check(obj(c.dueTest) && date(c.dueTest.date) && typeof c.dueTest.correct === 'boolean' &&
+        typeof c.dueTest.hint === 'boolean')
     check(c.skipped ? c.due === null : count(c.due) && c.due < 8640000000000000)
   }
   for (const [k, d] of Object.entries(s.days)) {
@@ -367,6 +384,8 @@ export function validate(s, dict) {
             'definition',
           ].includes(i.type),
       )
+      if (i.hint !== undefined) check(typeof i.hint === 'boolean')
+      if (i.dueTest !== undefined) check(typeof i.dueTest === 'boolean')
       // A content update may retire a poor example or definition. Keep
       // the learner's queue and results, using a prompt the word supports.
       if (i.type === 'blank' && !dict[canonical(i.k)]?.ex) i.type = 'spell'

@@ -63,6 +63,9 @@ for lang in ("gb", "us"):
     assert all(
         (root / "data" / (p + ".bin")).stat().st_size == n for p, n in prev.items()
     )
+for lang in ("gb", "us"):
+    pack_names.add(json.loads((root / "data" / f"voice-{lang}.json").read_text())["pack"])
+    pack_names.update(json.loads((root / "data" / f"lines-{lang}.json").read_text())["packs"])
 assert {file.name for file in (root / "data").glob("*.bin")} == pack_names
 print("Data and audio offsets OK", len(words), len(audio) * 2, flush=True)
 base = sys.argv[1]
@@ -76,6 +79,7 @@ with sync_playwright() as pw:
     )
     ctx = b.new_context(
         locale="zh-CN",
+        bypass_csp=True,
         timezone_id="Asia/Shanghai",
         viewport={"width": 1366, "height": 900},
     )
@@ -147,7 +151,7 @@ with sync_playwright() as pw:
                 page.press("#spelling", "Enter")
             has("回答正确")
             click("advance")
-        has("完成了一组")
+        page.locator(".finish").wait_for()
         click("go practice")
         print(m, "OK", flush=True)
 
@@ -185,7 +189,7 @@ with sync_playwright() as pw:
     page.fill("[name=goal]", "5")
     page.select_option("[name=batch]", "5")
     page.select_option("[name=voice]", "offline")
-    page.click("#settings button")
+    page.click("#settings button.primary")
     click("daily")
     click("star achieve")
     click("sound us achieve")
@@ -212,7 +216,7 @@ with sync_playwright() as pw:
     for _ in range(2):
         click("reveal")
         click("grade 2")
-    has("完成了一组")
+    page.locator(".finish").wait_for()
     d = state()
     assert (
         len(d["cards"]) == 5
@@ -225,11 +229,12 @@ with sync_playwright() as pw:
     click("go home")
     has("开始复习")
     click("daily")
-    has("achieve")
     assert page.locator(".note").count() == 0
-    click("reveal")
+    assert page.locator(".pron").count() == 0
+    page.fill("#spelling", "achieve")
+    page.press("#spelling", "Enter")
     assert page.locator(".note span").text_content() == note
-    click("grade 2")
+    click("advance")
     assert not state()["cards"]["achieve"]["error"]
     page.clock.fast_forward(86400000)
     click("go home")
@@ -311,7 +316,7 @@ with sync_playwright() as pw:
     page.reload()
     page.wait_for_selector(".hero")
     click("daily")
-    has("再记一次")
+    has("正确拼写")
     assert state()["cards"] == wrong_state["cards"]
     click("advance")
     click("go practice")
@@ -319,7 +324,7 @@ with sync_playwright() as pw:
     click("replace errors")
     click("reveal")
     click("grade 2")
-    has("完成了一组")
+    page.locator(".finish").wait_for()
     click("go stats")
     has("未来复习")
     click("theme")

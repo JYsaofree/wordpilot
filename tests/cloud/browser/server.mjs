@@ -1,3 +1,4 @@
+import { setupAccess } from '../access-fixture.mjs'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
@@ -5,6 +6,12 @@ import { PGlite } from '@electric-sql/pglite'
 import { pathToFileURL } from 'node:url'
 if (!process.argv[2]) throw Error('Use the isolated browser runner')
 const root = pathToFileURL(process.argv[2] + '/')
+// The session preview uses an empty in-memory database and omits fixture controls.
+const preview = process.env.YAJI_PREVIEW_ORIGIN
+const origin = preview || 'http://127.0.0.1:8571'
+const port = preview ? Number(process.env.YAJI_PREVIEW_PORT || 8174) : 8571
+if (preview && !/^https:\/\/preview-[\w-]+\.preview\.devinapps\.com$/.test(preview))
+  throw Error('Invalid Devin preview origin')
 const db = new PGlite()
 const file = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const users = new Map()
@@ -21,8 +28,10 @@ await db.exec(
     file('db/atomic.sql'),
   ].join('\n'),
 )
+const access = await setupAccess(db, users, origin)
 const sql = {
-  yaji_commit_v2: 'select public.yaji_commit_v2($1::uuid,$2::bigint,$3::jsonb,$4::boolean,$5::jsonb) as r',
+  yaji_commit_v2:
+    'select public.yaji_commit_v2($1::uuid,$2::bigint,$3::jsonb,$4::boolean,$5::jsonb) as r',
   yaji_push: 'select public.yaji_push($1::uuid,$2::bigint,$3::jsonb) as r',
   yaji_pull: 'select public.yaji_pull($1::bigint,$2::integer) as r',
   yaji_checkpoint: 'select public.yaji_checkpoint() as r',
@@ -30,12 +39,12 @@ const sql = {
   yaji_read_backup: 'select public.yaji_read_backup($1::bigint) as r',
 }
 const server = createServer(async (req, res) => {
-  if (req.headers.host !== '127.0.0.1:8571') {
+  if (!preview && req.headers.host !== '127.0.0.1:8571') {
     res.writeHead(403)
     res.end()
     return
   }
-  const path = new URL(req.url, 'http://127.0.0.1').pathname
+  const path = new URL(req.url, origin).pathname
   const send = (v, code = 200) => {
     res.writeHead(code, { 'content-type': 'application/json' })
     res.end(JSON.stringify(v))
@@ -43,12 +52,19 @@ const server = createServer(async (req, res) => {
   try {
     if (path.startsWith('/wordpilot/yaji/')) {
       const part = path.slice(16) || 'index.html'
-      if (!/^[a-zA-Z0-9._/-]+$/.test(part) || part.includes('..') || part.startsWith('.'))
+      if (!/^[a-zA-Z0-9._/-]+$/.test(part) || part.includes('..') || part.startsWith('.') || part.startsWith('/'))
         return send({}, 400)
       let buf = readFileSync(new URL(part, root))
       if (part === 'cloud/project.mjs')
         buf =
           "export const projectUrl=location.origin; export const publishableKey='mock_for_local_test'"
+      if (part === 'index.html') {
+        buf = buf.toString().replace(/connect-src 'self' https:[^;]+/g, "connect-src 'self'")
+        if (preview) buf = buf.replace(
+          '<body>',
+          '<body><div class="previewNotice">隔离测试 · 请勿输入真实密码 · 服务重启后测试数据重置</div>',
+        )
+      }
       const ext = extname(part)
       res.writeHead(200, {
         'content-type':
@@ -69,29 +85,62 @@ const server = createServer(async (req, res) => {
       res.end(buf)
       return
     }
+    if (preview && ['/seed-original', '/fill-local-seats', '/simulate-loss'].includes(path))
+      return send({}, 404)
     let body = ''
     for await (const chunk of req) body += chunk
     const p = JSON.parse(body || '{}')
+    if (path === '/rest/v1/rpc/yaji_capacity')
+      return send((await access.admin.rpc('yaji_capacity')).data)
+    if (path === '/functions/v1/yaji-access') {
+      const r = await access.handle(
+        new Request(origin + path, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: req.headers.origin || '' },
+          body,
+        }),
+      )
+      return send(await r.json(), r.status)
+    }
+    if (path === '/seed-original') {
+      if (!/^[a-z][a-z0-9_]{1,23}$/.test(p.handle)) return send({}, 400)
+      const email = p.handle + '@example.invalid'
+      if (!users.has(email)) {
+        const id = crypto.randomUUID()
+        await db.query('insert into auth.users(id,email) values($1,$2)', [id, email])
+        await db.query(
+          'insert into yaji_gate.recovery(owner_id,handle) values($1,$2)',
+          [id, p.label || p.handle],
+        )
+        access.secrets.set(email, p.secret)
+        users.set(email, {
+          id,
+          email,
+          role: 'authenticated',
+          aud: 'authenticated',
+          app_metadata: {},
+          user_metadata: {},
+          is_anonymous: false,
+        })
+      }
+      return send({})
+    }
+    if (path === '/fill-local-seats') {
+      const { remaining } = (await access.admin.rpc('yaji_capacity')).data
+      await db.query(
+        'insert into auth.users(id) select gen_random_uuid() from generate_series(1,$1::int)',
+        [remaining],
+      )
+      return send({})
+    }
     if (path === '/simulate-loss') {
       lost = true
       return send({})
     }
     if (path === '/auth/v1/settings') return send({ external: { email: true, github: false } })
-    if (path === '/auth/v1/token') {
-      if (!p.email.endsWith('@example.invalid')) return send({}, 400)
-      if (!users.has(p.email)) {
-        const id = crypto.randomUUID()
-        await db.query('insert into auth.users values($1)', [id])
-        users.set(p.email, {
-          id,
-          email: p.email,
-          role: 'authenticated',
-          aud: 'authenticated',
-          is_anonymous: false,
-          app_metadata: {},
-          user_metadata: {},
-        })
-      }
+    if (!preview && path === '/auth/v1/token') {
+      if (!users.has(p.email) || access.secrets.get(p.email) !== p.password)
+        return send({ message: 'invalid' }, 400)
       const user = users.get(p.email)
       return send({
         access_token: 'local-' + user.id,
@@ -102,16 +151,43 @@ const server = createServer(async (req, res) => {
         user,
       })
     }
-    const u = [...users.values()].find((x) => 'Bearer local-' + x.id === req.headers.authorization)
+    const u =
+      access.tokens.get(req.headers.authorization) ||
+      (!preview && [...users.values()].find((x) => 'Bearer local-' + x.id === req.headers.authorization))
     if (!u) return send({}, 401)
-    if (path === '/auth/v1/user') return send(u)
-    if (path === '/auth/v1/logout') return send({})
+    if (path === '/rest/v1/rpc/yaji_my_name') {
+      const name = await db.transaction(async (tx) => {
+        await tx.query("select set_config('request.jwt.claims',$1,true)", [
+          JSON.stringify({ sub: u.id, is_anonymous: false }),
+        ])
+        await tx.exec('set local role authenticated')
+        return (await tx.query('select public.yaji_my_name() n')).rows[0].n
+      })
+      return send(name)
+    }
+    if (path === '/auth/v1/user') {
+      if (req.method === 'PUT') {
+        if (p.current_password !== access.secrets.get(u.email)) return send({}, 400)
+        access.secrets.set(u.email, p.password)
+      }
+      return send(u)
+    }
+    if (path === '/auth/v1/logout') {
+      access.tokens.delete(req.headers.authorization)
+      return send({})
+    }
     if (path.startsWith('/rest/v1/rpc/')) {
       const name = path.split('/').pop()
       if (!Object.hasOwn(sql, name)) return send({}, 403)
       const args = {
-        yaji_commit_v2: [p.p_device,p.p_seq,JSON.stringify(p.p_batches),p.p_import,JSON.stringify(p.p_refs)],
-          yaji_push: [p.p_device, p.p_seq, JSON.stringify(p.p_changes)],
+        yaji_commit_v2: [
+          p.p_device,
+          p.p_seq,
+          JSON.stringify(p.p_batches),
+          p.p_import,
+          JSON.stringify(p.p_refs),
+        ],
+        yaji_push: [p.p_device, p.p_seq, JSON.stringify(p.p_changes)],
         yaji_pull: [p.p_after, p.p_limit],
         yaji_read_backup: [p.p_rev],
       }
@@ -135,4 +211,4 @@ const server = createServer(async (req, res) => {
     send({}, e.code === 'ENOENT' ? 404 : 500)
   }
 })
-server.listen(8571, '127.0.0.1', () => console.log('QA only ready'))
+server.listen(port, preview ? '0.0.0.0' : '127.0.0.1', () => console.log('QA only ready'))

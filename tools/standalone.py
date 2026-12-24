@@ -21,6 +21,8 @@ def encoded(file):
 
 
 html = read("index.html")
+# The self-contained, guest-only file inlines its local assets and scripts.
+html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", html)
 html = re.sub(r"<link[^>]+(?:manifest|preload|apple-touch-icon)[^>]+>", "", html)
 html = re.sub(
     r"<link[^>]+stylesheet[^>]+>",
@@ -40,7 +42,11 @@ code = re.sub(r"^import .*?from [^\n]+", "", code, flags=re.M | re.S)
 code = code.replace("guest.load()", "load()").replace("guest.save", "save").replace("guest.flushPending", "flushPending")
 code = code.replace("./assets/icons.svg#", "#symbol-")
 code = code.replace("fetch(", "readAsset(")
-files = {f"./data/{f.name}": encoded(f) for f in (root / "data").glob("*")}
+files = [
+    f'<script type="application/octet-stream" id="asset-./data/{f.name}">{encoded(f)}</script>'
+    for f in sorted((root / "data").iterdir())
+    if f.is_file()
+]
 license_text = (
     read("SOURCES.md")
     + "\n\n"
@@ -56,10 +62,10 @@ code = code.replace(
 )
 code = code.replace("./assets/${m}.png", "${illustrations[m]}")
 start = """
-const dataFiles=DATA
 const illustrations=IMAGES
 async function readAsset(path) {
-    const data = dataFiles[path]
+    const data = document.getElementById('asset-' + path)?.textContent
+    if (!data) return new Response('', { status: 404 })
     if (Uint8Array.fromBase64) return new Response(Uint8Array.fromBase64(data))
     const binary = atob(data)
     const bytes = new Uint8Array(binary.length)
@@ -70,7 +76,7 @@ async function readAsset(path) {
 images = {
     n: f"./assets/{n}.png" for n in ("spell", "listen", "blank", "errors", "random")
 }
-start = start.replace("IMAGES", json.dumps(images)).replace("DATA", json.dumps(files))
+start = start.replace("IMAGES", json.dumps(images))
 html = re.sub(
     r"<script[^>]+app.js[^>]*></script>",
     lambda m: '<script type="module">' + start + code + "</script>",
@@ -82,4 +88,5 @@ for f in (root / "assets").iterdir():
         mime = mimetypes.guess_type(f.name)[0]
         html = html.replace(ref, "data:" + mime + ";base64," + encoded(f))
 assert "./assets/" not in html
+html = html.replace("</body>", "\n".join(files) + "\n</body>")
 Path(sys.argv[1]).write_text(html)

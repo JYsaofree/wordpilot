@@ -12,7 +12,8 @@ const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const user = crypto.randomUUID(),
   other = crypto.randomUUID()
 const sql = {
-  yaji_commit_v2: 'select public.yaji_commit_v2($1::uuid,$2::bigint,$3::jsonb,$4::boolean,$5::jsonb) as r',
+  yaji_commit_v2:
+    'select public.yaji_commit_v2($1::uuid,$2::bigint,$3::jsonb,$4::boolean,$5::jsonb) as r',
   yaji_push: 'select public.yaji_push($1::uuid,$2::bigint,$3::jsonb) as r',
   yaji_pull: 'select public.yaji_pull($1::bigint,$2::integer) as r',
   yaji_checkpoint: 'select public.yaji_checkpoint() as r',
@@ -37,7 +38,13 @@ function as(owner) {
         ])
         await tx.exec('set local role authenticated')
         const args = {
-          yaji_commit_v2: [p.p_device,p.p_seq,JSON.stringify(p.p_batches),p.p_import,JSON.stringify(p.p_refs)],
+          yaji_commit_v2: [
+            p.p_device,
+            p.p_seq,
+            JSON.stringify(p.p_batches),
+            p.p_import,
+            JSON.stringify(p.p_refs),
+          ],
           yaji_push: [p.p_device, p.p_seq, JSON.stringify(p.p_changes)],
           yaji_pull: [p.p_after, p.p_limit],
           yaji_read_backup: [p.p_rev],
@@ -334,7 +341,7 @@ test('Yaji / Supabase-compatible offline integration', async (t) => {
           return {
             auth: {
               getSession: async () => ({ data: { session: signedOut ? null : session } }),
-              signInWithPassword: async () => ({ data: { session } }),
+              setSession: async () => ({ data: { session } }),
               signInWithOAuth: async () => {
                 oauth = true
               },
@@ -346,11 +353,11 @@ test('Yaji / Supabase-compatible offline integration', async (t) => {
             },
           }
         },
-        async () => Response.json({ external: { github: false } }),
+        async () => Response.json({ session: { access_token: 'qa', refresh_token: 'qa-only' } }),
       )
-      const who = await adapter.login(session.user.email, 'dummy-for-test')
-      assert.deepEqual(who, session.user)
-      await assert.rejects(adapter.github(), /GitHub/)
+      const who = await adapter.login('reader', 'dummy-for-test')
+      assert.deepEqual(who, { id: other, handle: 'reader' })
+      await assert.rejects(adapter.login(session.user.email, 'dummy-for-test'), /用户名/)
       assert.equal(oauth, false)
       await adapter.logout()
       assert.equal(await adapter.identity(), null)

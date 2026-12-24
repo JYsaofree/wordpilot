@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v19-atomic1'
+const cacheName = prefix + 'app-v21-orchard4'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -13,6 +13,7 @@ const shell = [
   'cloud/panel.mjs',
   'cloud/profile.mjs',
   'cloud/auth.mjs',
+  'cloud/access.mjs',
   'cloud/project.mjs',
   'cloud/rpc.mjs',
   'cloud/sync.mjs',
@@ -21,6 +22,10 @@ const shell = [
   'data/words.json',
   'data/uk.tsv',
   'data/audio.json',
+  'data/voice-us.json',
+  'data/voice-gb.json',
+  'data/lines-us.json',
+  'data/lines-gb.json',
   'assets/meadow.webp',
   'assets/night.webp',
   'assets/Nunito.woff2',
@@ -77,6 +82,11 @@ async function refreshSpeech() {
       added.map((name) => new Request('data/' + name + '.bin', { cache: 'reload' })),
     )
   }
+  for (const accent of ['us', 'gb']) {
+    const voice = await (await current.match('data/voice-' + accent + '.json')).json()
+    const lines = await (await current.match('data/lines-' + accent + '.json')).json()
+    for (const name of [voice.pack, ...Object.keys(lines.packs)]) packs.add(name.slice(0, -4))
+  }
   for (const request of oldFiles) {
     if (!packs.has(request.url.split('/').pop().split('.')[0])) await audio.delete(request)
   }
@@ -104,7 +114,13 @@ self.addEventListener('fetch', (event) => {
       const hit = await cache.match(request, { ignoreSearch: true })
       if (hit) return hit
       const response = await fetch(request, speech ? { cache: 'reload' } : {})
-      if (speech && response.status === 200) await cache.put(request, response.clone())
+      if (speech && response.status === 200) {
+        try {
+          await cache.put(request, response.clone())
+        } catch {
+          // A full device can still play the live response.
+        }
+      }
       return response
     })(),
   )
