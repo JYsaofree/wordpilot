@@ -1,55 +1,104 @@
-const CACHE_NAME = 'wordpilot-v27-dev-shell';
-const ASSETS = [
+const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
+const cacheName = prefix + 'app-v16'
+// A changed pack must receive a new filename. The other downloads stay valid.
+const audioCache = prefix + 'audio-v1'
+const shell = [
   './',
-  './index.html',
-  './styles.css',
-  './gold-lexicon.json',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './sample-words.txt'
-];
-
-self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const results = await Promise.allSettled(ASSETS.map(url => cache.add(new Request(url, { cache: 'reload' }))));
-    const failed = results.filter(r => r.status === 'rejected');
-    if (failed.length) console.warn('WordPilot dev SW skipped some optional assets', failed);
-    await self.skipWaiting();
-  })());
-});
-
-self.addEventListener('activate', event => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k.startsWith('wordpilot-') && k !== CACHE_NAME).map(k => caches.delete(k)));
-    await self.clients.claim();
-  })());
-});
-
-async function networkFirst(request) {
-  try {
-    const response = await fetch(request);
-    if (response && response.ok) {
-      const cache = await caches.open(CACHE_NAME);
-      cache.put(request, response.clone());
+  'index.html',
+  'style.css',
+  'app.js',
+  'engine.js',
+  'sound.js',
+  'storage.js',
+  'manifest.webmanifest',
+  'data/words.json',
+  'data/uk.tsv',
+  'data/audio.json',
+  'assets/meadow.webp',
+  'assets/night.webp',
+  'assets/Nunito.woff2',
+  'assets/bud.png',
+  'assets/covers.webp',
+  'assets/mark.png',
+  'assets/pwa192.png',
+  'assets/pwa512.png',
+  'assets/icons.svg',
+  'assets/budRegular.woff2',
+  'assets/budBold.woff2',
+  'assets/spell.png',
+  'assets/listen.png',
+  'assets/random.png',
+  'assets/errors.png',
+  'assets/blank.png',
+  'SOURCES.md',
+]
+self.addEventListener('install', (event) => {
+  const requests = shell.map((path) => new Request(path, { cache: 'reload' }))
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)))
+})
+async function migrateSpeech() {
+  // The v2 preview stored the same packs in a single, unscoped cache.
+  const legacy = 'vocabulary-garden-20261224-v5'
+  if (!(await caches.has(legacy))) return
+  const old = await caches.open(legacy)
+  const audio = await caches.open(audioCache)
+  for (const request of await old.keys()) {
+    if (!request.url.startsWith(self.registration.scope)) continue
+    if (request.url.endsWith('.bin')) {
+      const response = await old.match(request)
+      if (response) await audio.put(request, response)
     }
-    return response;
-  } catch (err) {
-    return (await caches.match(request)) || (await caches.match('./index.html'));
+    await old.delete(request)
+  }
+  if (!(await old.keys()).length) await caches.delete(legacy)
+}
+async function refreshSpeech() {
+  if (!(await caches.has(audioCache))) return
+  const audio = await caches.open(audioCache)
+  const oldFiles = await audio.keys()
+  const current = await caches.open(cacheName)
+  const index = await (await current.match('data/audio.json')).json()
+  const packs = new Set(Object.values(index).flatMap((entry) => [entry.us[0], entry.gb[0]]))
+  const available = new Set(oldFiles.map((request) => request.url.split('/').pop().split('.')[0]))
+  // Only extend a complete v2 download. Other users fetch new packs on demand.
+  const complete = ['us', 'gb'].every((locale) =>
+    Array.from({ length: 28 }, (_, i) => locale + i).every((name) => available.has(name)),
+  )
+  if (complete) {
+    const added = [...packs].filter((name) => !available.has(name))
+    await audio.addAll(
+      added.map((name) => new Request('data/' + name + '.bin', { cache: 'reload' })),
+    )
+  }
+  for (const request of oldFiles) {
+    if (!packs.has(request.url.split('/').pop().split('.')[0])) await audio.delete(request)
   }
 }
-
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  if (event.request.mode === 'navigate' || /\.(js|css|html|json|png|txt)$/.test(url.pathname)) {
-    event.respondWith(networkFirst(event.request));
-  }
-});
-
-self.addEventListener('message', event => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
-});
+self.addEventListener('activate', (event) =>
+  event.waitUntil(
+    (async () => {
+      await migrateSpeech().catch(() => console.warn('旧版离线语音未能全部迁移，请重新下载'))
+      await refreshSpeech().catch(() => console.warn('新增语音包稍后可在设置中下载'))
+      for (const key of await caches.keys()) {
+        if (key.startsWith(prefix) && key !== cacheName && key !== audioCache)
+          await caches.delete(key)
+      }
+      await self.clients.claim()
+    })(),
+  ),
+)
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return
+  event.respondWith(
+    (async () => {
+      const speech = new URL(request.url).pathname.endsWith('.bin')
+      const cache = await caches.open(speech ? audioCache : cacheName)
+      const hit = await cache.match(request, { ignoreSearch: true })
+      if (hit) return hit
+      const response = await fetch(request, speech ? { cache: 'reload' } : {})
+      if (speech && response.status === 200) await cache.put(request, response.clone())
+      return response
+    })(),
+  )
+})

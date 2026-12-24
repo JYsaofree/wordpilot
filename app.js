@@ -1,1 +1,1558 @@
-import './src/main.js';
+import {
+  books,
+  modes,
+  day,
+  record,
+  nextCard,
+  adjustBatch,
+  addStudyTime,
+  newWords,
+  spellingDiff,
+  mastered,
+  dueList,
+  shuffle,
+  streak,
+  validate,
+  canonical,
+} from './engine.js'
+import { load, save, flushPending } from './storage.js'
+import { speak, silence, audioIndex } from './sound.js'
+
+const $ = (q) => document.querySelector(q)
+const main = $('main'),
+  modal = $('dialog')
+const esc = (s) =>
+  String(s)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const icon = (name, size = 20) =>
+  `<svg width="${size}" height="${size}" aria-hidden="true"><use href="./assets/icons.svg#${name}"/></svg>`
+const btn = (action, label, cls = '', title = '') =>
+  `<button class="${cls}" data-act="${esc(action)}" ${title ? `aria-label="${title}" title="${title}"` : ''}>${label}</button>`
+const ib = (a, i, t, cls = '') => btn(a, icon(i), 'icon ' + cls, t)
+const fmt = (n) => n.toLocaleString('en-US')
+const percent = (a, b) => (b ? Math.round((a / b) * 100) : 0)
+const bar = (a, b) => `<div class="bar"><i style="width:${b ? (a * 100) / b : 0}%"></i></div>`
+const nav = {
+  home: ['今日学习', 'house'],
+  library: ['我的词库', 'library-big'],
+  practice: ['专项练习', 'dumbbell'],
+  stats: ['学习统计', 'chart-no-axes-combined'],
+}
+const shortcuts = ['spell', 'listen', 'blank', 'errors', 'random']
+const labels = {
+  learn: '根据每日计划学习',
+  review: '按到期时间安排',
+  recall: '看单词，回忆释义',
+  reverse: '看释义，回想单词',
+  spell: '看中文写英文',
+  listen: '听发音选单词',
+  blank: '在语境中回忆单词',
+  errors: '集中复习易错词',
+  random: '随机抽取本书单词',
+  stage: '测验本书已学词汇',
+  stars: '回顾已收藏的单词',
+}
+const accents = { us: '美', gb: '英' }
+let s,
+  dict,
+  uk,
+  lists,
+  page = 'home',
+  selected = 'all',
+  limit = 40,
+  filter = '',
+  answer = null,
+  report
+let toastTimer,
+  failed = false,
+  lastActive = Date.now(),
+  lastTick = Date.now(),
+  lastDate = day()
+let offline = '',
+  downloading = false,
+  resumePage = 'home'
+const word = (k) => (Object.hasOwn(dict, k) ? dict[k] : s.custom[k])
+const keys = (b) => (b === 'custom' ? Object.keys(s.custom) : lists[b])
+const errors = () => Object.keys(s.cards).filter((k) => s.cards[k].error)
+const plan = () => Math.max(0, s.goal - (s.days[day()]?.new || 0))
+const fresh = () => keys(s.book).filter((k) => !Object.hasOwn(s.cards, k))
+const studied = (b) => keys(b).filter((k) => Object.hasOwn(s.cards, k))
+const name = (b) => books[b][0]
+const short = (k) => word(k).zh.split('\n')[0].slice(0, 48)
+function notify(text) {
+  modal.dataset.msg = text
+  $('#toast').textContent = text
+  $('#toast').classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3000)
+}
+// Save personal notes and spelling drafts after a short pause, and synchronously journal any
+// outstanding change when leaving the document.
+let draftTimer
+function persist() {
+  clearTimeout(draftTimer)
+  draftTimer = undefined
+  if (failed) return
+  save(s, (msg) => {
+    failed = true
+    modal.close()
+    main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
+    $('header').innerHTML = ''
+  })
+}
+function focusReadingStart(container) {
+  container.tabIndex = -1
+  container.focus({ preventScroll: true })
+}
+function head() {
+  document.documentElement.dataset.theme = s.theme
+  $('header').innerHTML = `<div class="top wrap">
+    ${btn('go home', '<img src="./assets/mark.png" alt="">芽记单词', 'brand')}
+    <nav>${Object.entries(nav)
+      .map(([id, [text, i]]) => btn('go ' + id, icon(i, 19) + text, page === id ? 'current' : ''))
+      .join('')}</nav>
+    <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
+    ${ib('theme', s.theme === 'light' ? 'moon' : 'sun', '切换主题')}${ib('settings', 'settings', '设置')}</div></div>`
+  $('nav .current')?.setAttribute('aria-current', 'page')
+  document.querySelector('meta[name="theme-color"]').content =
+    s.theme === 'dark' ? '#1c312b' : '#ffffff'
+}
+function show(title, body, cls = '') {
+  $('#toast').classList.remove('show')
+  if (!modal.open) tick()
+  modal.className = cls
+  modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}</div>${body}`
+  if (!modal.open) modal.showModal()
+  else focusReadingStart($('#title'))
+  modal.scrollTop = 0
+}
+function go(to) {
+  silence()
+  modal.close()
+  if (failed) return
+  if (page === 'study') tick()
+  if (page !== 'stats') monthOffset = 0
+  page = to
+  document.body.dataset.page = page
+  answer = page === 'study' ? s.session.feedback || null : null
+  head()
+  document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
+  main.innerHTML = { home, library, practice, stats, study, finish }[page]()
+  window.scrollTo(0, 0)
+  if (page === 'study') readyQuestion()
+  else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
+  if (page !== 'study' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    main
+      .querySelector('h1')
+      ?.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
+}
+function shortcut(m) {
+  return btn(
+    'start ' + m,
+    `<img src="./assets/${m}.png" alt=""><div>${modes[m]}<small>${m === 'errors' ? errors().length + ' 个错词' : labels[m]}</small></div>`,
+    'shortcut panel',
+  )
+}
+function week() {
+  const offset = (new Date().getDay() + 6) % 7
+  return Array.from('一二三四五六日', (label, index) => {
+    const date = day(index - offset)
+    const done = s.days[date]?.answers || s.days[date]?.new
+    return btn(
+      'day ' + date,
+      `<small>${label}</small><b class="${done ? 'done' : ''}">${done ? icon('check', 17) : Number(date.slice(-2))}</b>`,
+      index === offset ? 'today' : '',
+      date + (done ? ' 已打卡' : ''),
+    )
+  }).join('')
+}
+function dayDetail(date) {
+  const d = s.days[date]
+  const future = date > day()
+  const now = Date.now()
+  const due = Object.values(s.cards).filter(
+    (c) => !c.skipped && c.due > now && day(0, c.due) === date,
+  ).length
+  const content = d
+    ? `<div class="dayReport"><b>新学 ${d.new} 词 · 到期复习 ${d.review} 词</b>
+        <p>练习 ${d.answers} 次，正确 ${d.correct} 次</p>
+        <p>学习 ${Math.floor(d.seconds / 60)} 分 ${d.seconds % 60} 秒</p></div>`
+    : `<p>${future ? '预计有 ' + due + ' 个单词到期复习' : '这一天没有学习记录'}</p>`
+  const remaining = date === day() && due ? '<p>今天稍后还有 ' + due + ' 词到期</p>' : ''
+  const action =
+    page === 'stats'
+      ? btn('close', '知道了', 'sub wide')
+      : btn('go stats', '查看学习统计' + icon('arrow-right', 17), 'sub wide')
+  show(date, content + remaining + action)
+}
+function home() {
+  const now = new Date()
+  const today = s.days[day()] || {}
+  const due = dueList(s).length
+  const learned = studied(s.book).length
+  const total = keys(s.book).length
+  const remaining = Math.min(plan(), total - learned)
+  const session = s.session
+  const progress = percent(learned, total)
+  let title = '今天的计划已完成'
+  let action = '自由练习'
+  let hint = '可以试试下方的专项练习'
+  if (session) {
+    title = `还剩 <em>${session.items.length - session.index}</em> 个单词`
+    action = '继续学习'
+    const bookLabel =
+      session.book && session.book !== s.book && session.mode === 'learn'
+        ? name(session.book) + ' · '
+        : ''
+    hint =
+      bookLabel +
+      modes[session.mode] +
+      ' · 已完成 ' +
+      session.index +
+      ' / ' +
+      session.items.length +
+      ' 词'
+  } else if (due) {
+    title = `先复习 <em>${due}</em> 个单词`
+    action = '开始复习'
+    hint = '全部词书 · 本组 ' + Math.min(due, s.batch) + ' 词'
+  } else if (!total) {
+    title = '建立自己的词书'
+    action = '添加单词'
+    hint = '支持批量粘贴单词和释义'
+  } else if (remaining) {
+    title = `今天学 <em>${remaining}</em> 个新词`
+    action = '开始学习'
+    hint = '本组 ' + Math.min(remaining, s.batch) + ' 词'
+  } else if (learned === total) {
+    title = '这本词书学完了'
+    hint = '切换词书或巩固已学单词'
+  }
+  const metrics = [
+    ['sprout', '今日新学', today.new || 0, ' / ' + s.goal, 'start learn'],
+    ['refresh-cw', '待复习', due, ' 词', 'start review'],
+    ['clock-3', '学习时长', Math.floor((today.seconds || 0) / 60), ' 分钟', 'go stats'],
+  ]
+  const streakDays = streak(s.days)
+  return `<section class="hero">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="heroText">
+      ${btn('switch', icon('book-open', 17) + name(s.book) + '<span>' + books[s.book][1] + '</span>' + icon('chevron-down', 16), 'switch', '切换词书')}
+      <h1>${title}</h1>
+      <div class="heroNote">${hint}${!session && !due && remaining ? '<span>共 ' + Math.ceil(remaining / s.batch) + ' 组</span>' : ''}</div>
+      <div class="inline">${btn('daily', action + icon('arrow-right', 22), 'primary big')}
+      ${btn('settings', icon('sliders-horizontal', 16) + '调整计划', 'link')}</div>
+    </div>
+  </section>
+  <div class="summary panel">
+    <section>
+      <div class="row"><h2>今日学习</h2><span class="date">${now.getMonth() + 1} 月 ${now.getDate()} 日 · 星期${'日一二三四五六'[now.getDay()]}</span></div>
+      <div class="metrics">${metrics
+        .map(([i, t, n, u, a], j) =>
+          btn(
+            a,
+            `<span class="badge tone${j}">${icon(i, 23)}</span><div><small>${t}</small><b>${n}</b><span>${u}</span></div>`,
+          ),
+        )
+        .join('')}
+      </div>
+    </section>
+    <section>
+      <div class="row"><h2>本周打卡</h2>${btn('go stats', icon('flame', 17) + '连续 ' + streakDays + ' 天' + icon('chevron-right', 14), 'streak')}</div>
+      <div class="week">${week()}</div>
+    </section>
+  </div>
+  <div class="row section"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
+  <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
+  <div class="bookProgress">
+    ${btn('go library', icon('library', 17) + name(s.book) + icon('chevron-right', 14), 'link')}
+    ${bar(learned, total)}<span>${fmt(learned)} / ${fmt(total)} 词</span><b>${progress}%</b>
+  </div>`
+}
+function bookRow(b) {
+  return `<div class="row bookrow"><div class="inline"><span class="cover ${b}">${books[b][1]}</span><div><b>${name(b)}</b><small>${fmt(keys(b).length)} 词 · 已学 ${studied(b).length}</small></div></div>
+  ${btn('setbook ' + b, b === s.book ? icon('check', 16) + '学习中' : '选择', b === s.book ? 'textGreen' : 'sub')}</div>`
+}
+function library() {
+  return `<div class="row title"><h1>我的词库</h1>${btn('add', icon('plus', 17) + '添加单词', 'primary')}</div>
+  <div class="books">${Object.keys(books)
+    .map(
+      (b) => `<section class="panel">${bookRow(b)}
+    ${bar(studied(b).length, keys(b).length)}
+    <div class="row"><small>${b === 'custom' ? '添加或导入自己的词汇' : b === 'mix' ? '80 组常见辨析' : b === 'core' ? '按当代语料词频筛选' : 'ECDICT 考试标签'}</small>${btn('list ' + b, '查看单词' + icon('chevron-right', 15), 'link')}</div></section>`,
+    )
+    .join('')}</div>
+    <div class="row section"><h2>个人词夹</h2>${btn('sources', '词库来源与许可', 'link')}</div>
+    <div class="books">${btn('list stars', icon('star') + '我的收藏 · ' + s.stars.length + icon('chevron-right'), 'panel personal')}${btn('list errors', icon('notebook-pen') + '我的错词 · ' + errors().length + icon('chevron-right'), 'panel personal')}${btn('list notes', icon('book-open') + '我的笔记 · <span class="noteCount">' + Object.keys(s.notes).length + '</span>' + icon('chevron-right'), 'panel personal')}</div>`
+}
+function list(b) {
+  selected = b
+  limit = 40
+  filter = ''
+  const t =
+    { all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
+  show(
+    t,
+    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="英文、中文、搭配或笔记" aria-label="搜索关键词"></div><div id="results"></div>`,
+    'long',
+  )
+  results()
+  if (b === 'all') $('#query').focus()
+}
+let formsIndex
+function inflectedKeys(query) {
+  if (!formsIndex) {
+    formsIndex = new Map()
+    for (const [key, entry] of Object.entries(dict)) {
+      for (const form of entry.forms?.split('/') || []) {
+        const [type, surface] = form.split(':')
+        if (!surface || !['p', 'd', 'i', '3', 'r', 't', 's'].includes(type)) continue
+        if (!formsIndex.has(surface)) formsIndex.set(surface, new Set())
+        formsIndex.get(surface).add(key)
+      }
+    }
+  }
+  return formsIndex.get(query)
+}
+function searchWords(source, query) {
+  if (!query) return source
+  const variants = /^[a-z-]+$/.test(query) ? inflectedKeys(query) : null
+  const matches = [[], [], [], [], []]
+  const phrase = query.includes(' ') || /[一-龥]/.test(query)
+  for (const k of source) {
+    if (k === canonical(query)) matches[0].push(k)
+    else if (variants?.has(k)) matches[1].push(k)
+    else if (k.startsWith(query)) matches[2].push(k)
+    else if (k.includes(query) || word(k).zh.includes(query)) matches[3].push(k)
+    else if (s.notes[k]?.toLowerCase().includes(query)) matches[4].push(k)
+    else if (phrase) {
+      const w = word(k)
+      if (
+        w.phrase?.some((p) => p.includes(query)) ||
+        w.usage?.[0].toLowerCase().includes(query) ||
+        w.pair?.[2].includes(query)
+      )
+        matches[4].push(k)
+    }
+  }
+  for (const group of matches) group.sort((a, b) => a.length - b.length)
+  return matches.flat()
+}
+function emptyList() {
+  if (filter)
+    return (
+      '<div class="empty"><h2>没找到这个词</h2><small>试试更短的拼写、中文释义或搭配。</small>' +
+      btn('clearQuery', '清除搜索', 'sub') +
+      '</div>'
+    )
+  const text = {
+    stars: ['还没有收藏', '学习或查词时点亮星标，方便以后集中回顾。'],
+    errors: ['暂时没有错词', '答错的单词会在这里等你复习。'],
+    notes: ['记下自己的联想', '在单词详情或查看答案后，展开「记笔记」就能写下记忆提示。'],
+    custom: ['收录你的第一个词', '可以一次粘贴多行英文单词和释义。'],
+  }[selected]
+  if (!text) return ''
+  return `<div class="empty"><img src="./assets/bud.png" width="92" alt="">
+    <h2>${text[0]}</h2><small>${text[1]}</small>
+    ${selected === 'custom' ? btn('add', '添加单词', 'primary') : btn(['stars', 'notes'].includes(selected) ? 'search' : 'go practice', ['stars', 'notes'].includes(selected) ? '搜索单词' : '专项练习', 'sub')}</div>`
+}
+
+function results() {
+  const source =
+    selected === 'all'
+      ? [...new Set([...Object.keys(dict), ...keys('custom')])]
+      : selected === 'stars'
+        ? s.stars
+        : selected === 'errors'
+          ? errors()
+          : selected === 'notes'
+            ? Object.keys(s.notes).reverse()
+            : keys(selected)
+  const matches = searchWords(source, filter)
+  if (!matches.length) {
+    $('#results').innerHTML = emptyList()
+    return
+  }
+  $('#results').innerHTML =
+    `<small>共 ${matches.length} 词</small>` +
+    matches
+      .slice(0, limit)
+      .map(
+        (
+          k,
+        ) => `<div class="row result">${btn('detail ' + k, `<div>${esc(word(k).w)}<small>${esc(selected === 'notes' ? s.notes[k].slice(0, 70) : short(k))}</small></div>`)}
+    ${ib('play ' + k, 'volume-2', '播放发音')}${star(k)}${selected === 'custom' ? ib('remove ' + k, 'trash-2', '移出单词本') : ''}</div>`,
+      )
+      .join('') +
+    (matches.length > limit ? btn('more', '加载更多', 'sub wide') : '')
+}
+function star(k) {
+  return ib(
+    'star ' + k,
+    'star',
+    s.stars.includes(k) ? '取消收藏' : '收藏',
+    s.stars.includes(k) ? 'gold' : '',
+  )
+}
+function pronunciation(k) {
+  const w = word(k)
+  return `<div class="pron">${['gb', 'us'].map((l) => btn('sound ' + l + ' ' + k, accents[l] + ' ' + esc((l === 'gb' ? uk[k] : w.us) || '') + icon('volume-2', 17))).join('')}</div>`
+}
+function sentence(k) {
+  const example = word(k).ex
+  const target = example[3] || k
+  const match = example[0].match(new RegExp('\\b' + target + '\\b', 'i'))
+  const before = esc(example[0].slice(0, match.index))
+  const after = esc(example[0].slice(match.index + match[0].length))
+  return { before, after, original: esc(match[0]), target }
+}
+function exampleText(k) {
+  const [, chinese, credit] = word(k).ex
+  const { before, original, after } = sentence(k)
+  const via = credit.includes('Attribution:') ? ' · ManyThings' : ''
+  return `<div class="example">
+    <span lang="en">${before}<strong class="plain">${original}</strong>${after}</span>
+    <small>${esc(chinese)}</small>
+    <details><summary>例句署名</summary>${esc(credit)}${via} · 简体转换</details>
+  </div>`
+}
+function wordLinks(keys) {
+  return keys?.map((k) => btn('related ' + k, esc(word(k).w), 'wordLink')).join(' ')
+}
+function noteEditor(k) {
+  const note = s.notes[k] || ''
+  return `<details class="note">
+    <summary>${icon('notebook-pen', 16)}<span>${esc(note || '记笔记')}</span><b>我的笔记</b>${icon('chevron-down', 16)}</summary>
+    <textarea data-note="${esc(k)}" maxlength="400" aria-label="我的笔记" placeholder="记下易错拼写、联想或自己的例句">${esc(note)}</textarea>
+    <small>自动保存到本机 · 清空即可删除</small>
+  </details>`
+}
+function updateNote(input) {
+  const k = input.dataset.note
+  if (input.value.trim()) s.notes[k] = input.value
+  else delete s.notes[k]
+  // A detail dialog can show the same word as the card underneath.
+  for (const field of document.querySelectorAll('textarea[data-note]')) {
+    if (field.dataset.note !== k) continue
+    if (field !== input) field.value = input.value
+    field.closest('.note').querySelector('span').textContent = s.notes[k] || '记笔记'
+  }
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(persist, 400)
+}
+
+function info(k) {
+  const w = word(k)
+  const forms = {
+    p: '过去式',
+    d: '过去分词',
+    i: '现在分词',
+    3: '第三人称单数',
+    r: '比较级',
+    t: '最高级',
+    s: '复数',
+    0: '原形',
+  }
+  const changes = (w.forms || '')
+    .split('/')
+    .map((x) => x.split(':'))
+    .filter(([t, v]) => forms[t] && v)
+    .map(([t, v]) => `<span>${forms[t]} <b lang="en">${esc(v)}</b></span>`)
+    .join('')
+  const collocations = [...new Set([w.pair?.[2], ...(w.phrase || [])])].filter(
+    (text) => text && text.split(' · ')[0] !== w.usage?.[0],
+  )
+  const more = [
+    [
+      '英英释义',
+      w.en &&
+        `<div class="gloss" lang="en"><b>${esc(w.en[0])}</b> ${esc(w.en[1])}<small>WordNet 3.0 · 其中一个义项</small></div>`,
+    ],
+    ['词形', changes && `<div class="wordForms">${changes}</div>`],
+    ['派生关联', wordLinks(w.related)],
+    ['近义', wordLinks(w.syn)],
+    ['反义', wordLinks(w.ant)],
+  ].filter(([, value]) => value)
+  const detailTitle = more.map(([title]) => title).join(' · ')
+  return `<div class="detail">
+    <div class="meaning">${esc(w.zh)}</div>
+    ${w.ex ? exampleText(k) : ''}
+    ${w.usage ? `<div class="usage"><strong>${esc(w.usage[0])}</strong><br>${esc(w.usage[1])}</div>` : ''}
+    ${w.pair ? `<p><b>辨析</b>${wordLinks([w.pair[0]])} ${esc(w.pair[1])}</p>` : ''}
+    ${collocations.length ? `<p><b>搭配</b>${collocations.map(esc).join('　')}</p>` : ''}
+    ${w.hint ? `<p><b>助记</b>${esc(w.hint)}</p>` : ''}
+    ${noteEditor(k)}
+    ${
+      more.length
+        ? `<details class="details" ${page === 'study' && current().type !== 'definition' ? '' : 'open'}>
+      <summary>${detailTitle}</summary>
+      <div>${more.map(([title, content]) => `<div class="termRow"><small>${title}</small>${content}</div>`).join('')}
+        ${w.syn || w.ant ? '<small>近反义词对应部分义项，点按可查看释义。</small>' : ''}
+      </div></details>`
+        : ''
+    }
+  </div>`
+}
+let listScroll = 0
+let detailFromList = false
+let detailKey = null
+let detailTrail = []
+function detail(k) {
+  detailKey = k
+  const c = s.cards[k]
+  show(
+    '单词详情',
+    `<div class="row"><h1 lang="en">${esc(word(k).w)}</h1>${star(k)}</div>${pronunciation(k)}${info(k)}
+    <div class="row section wordActions"><small>${!c ? '未学' : c.skipped ? '已标熟词' : '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')}</small>
+    ${c?.skipped ? btn('restore ' + k, '重新学习', 'sub') : ''}
+    ${!Object.hasOwn(s.custom, k) ? btn('collect ' + k, '加入自定义本', 'sub') : ''}</div>
+    ${
+      detailTrail.length
+        ? btn(
+            'backWord',
+            icon('arrow-left', 16) + '返回 ' + esc(word(detailTrail.at(-1)).w),
+            'link wide',
+          )
+        : detailFromList
+          ? btn('backList', '返回列表', 'link wide')
+          : btn('close', '返回练习', 'link wide')
+    }`,
+  )
+}
+function practice() {
+  return `<div class="row title"><h1>专项练习</h1>${btn('switch', name(s.book) + icon('chevron-down', 16), 'sub')}</div>
+    ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide') : ''}
+    <div class="section row"><h2>巩固与测验</h2>${btn('settings', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
+    <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
+    <div class="two challenges">
+      ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>${keys('mix').length / 2} 组搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
+      ${btn('start definition', `<span class="compareSample" lang="en">English <i>→</i> EN</span><div>英英释义<small>读英文解释，选单词</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
+    </div>
+    <h2 class="section">单词卡片</h2><div class="books">${[
+      ['learn', 'sprout'],
+      ['review', 'repeat'],
+      ['recall', 'book-open'],
+      ['reverse', 'languages'],
+      ['stars', 'star'],
+      ['stage', 'clipboard-check'],
+    ]
+      .map(([m, i], j) =>
+        btn(
+          'start ' + m,
+          `<span class="badge tone${j % 3}">${icon(i, 23)}</span><div>${modes[m]}<small>${labels[m]}</small></div>${icon('chevron-right', 18)}`,
+          'panel shortcut',
+        ),
+      )
+      .join('')}</div>`
+}
+
+function answerChoices(key, type, book) {
+  const target = word(key)
+  const options = [key]
+  const meanings = new Set([short(key)])
+  function collect(candidates) {
+    for (const k of shuffle(candidates)) {
+      if (options.length === 4) break
+      if (meanings.has(short(k))) continue
+      const candidate = word(k)
+      if (target.syn?.includes(k) || candidate.syn?.includes(key)) continue
+      if (
+        type === 'definition' &&
+        (candidate.en?.[0] !== target.en[0] ||
+          candidate.en[1] === target.en[1] ||
+          target.en[1].toLowerCase().includes(k))
+      )
+        continue
+      if (
+        type === 'listen' &&
+        ((target.us && target.us === candidate.us) || (uk[key] && uk[key] === uk[k]))
+      )
+        continue
+      options.push(k)
+      meanings.add(short(k))
+    }
+  }
+  collect(book)
+  if (options.length < 4) collect(Object.keys(dict))
+  return shuffle(options)
+}
+
+function start(mode, replace = false) {
+  if (s.session && !replace) {
+    show(
+      '有一组尚未完成',
+      `<p>${modes[s.session.mode]} · 已完成 ${s.session.index} / ${s.session.items.length}。已作答的记录会保留。</p>${btn('resume', '继续原来的练习', 'primary wide')}${btn('replace ' + mode, '另开一组 · ' + modes[mode], 'sub wide')}`,
+    )
+    return
+  }
+  const book = keys(s.book)
+  let pool = book,
+    size = s.batch
+  if (mode === 'learn') {
+    size = Math.min(plan(), size)
+    pool = newWords(s, book, dict)
+  }
+  if (mode === 'review') pool = dueList(s)
+  if (mode === 'errors')
+    pool = shuffle(errors()).sort((a, b) => s.cards[b].misses - s.cards[a].misses)
+  if (mode === 'contrast') {
+    const used = new Set()
+    pool = shuffle(keys('mix')).filter((k) => {
+      if (used.has(k)) return false
+      used.add(dict[k].pair[0])
+      return true
+    })
+  }
+  if (mode === 'stars') pool = shuffle(s.stars)
+  if (mode === 'stage') pool = studied(s.book).filter((k) => !s.cards[k].skipped)
+  if (mode === 'blank') pool = pool.filter((k) => word(k).ex)
+  if (mode === 'definition') pool = pool.filter((k) => word(k).en)
+  if (mode === 'listen') pool = pool.filter((k) => Object.hasOwn(dict, k))
+  if (
+    ['recall', 'reverse', 'stage', 'listen', 'spell', 'random', 'blank', 'definition'].includes(
+      mode,
+    )
+  )
+    pool = shuffle(pool.filter((k) => !s.cards[k]?.skipped))
+  if (!pool.length || !size) {
+    const msg = {
+      learn: !size ? '今天的新词计划已完成，可以自由练习。' : '这本词书没有未学单词。',
+      review: '目前没有到期单词。可在学习统计中查看未来安排。',
+      stage: '先学习本书的单词，再进行阶段测验。',
+      blank: '本书没有可用的双语例句。',
+      definition: '本书暂无可练习的英英释义，请切换词书。',
+      listen: '听音练习需要词库中有内置语音的单词。',
+      stars: '在单词旁点亮星标，加入收藏。',
+      errors: '暂时没有待强化的错词。',
+    }
+    notify(msg[mode] || '请先添加单词或切换词书。')
+    return
+  }
+  const types = {
+    spell: 'spell',
+    listen: 'listen',
+    blank: 'blank',
+    reverse: 'back',
+    random: 'meaning',
+    stage: 'choose',
+    contrast: 'contrast',
+    definition: 'definition',
+  }
+  const items = pool.slice(0, size).map((k, i) => {
+    const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
+    const item = { k, type }
+    if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
+    if (['listen', 'choose', 'meaning', 'definition'].includes(type))
+      item.choices = answerChoices(k, type, book)
+    return item
+  })
+  begin(mode, items)
+}
+function begin(mode, items) {
+  s.session = { mode, items, index: 0, results: [], book: s.book }
+  persist()
+  resume()
+}
+function resume() {
+  if (page === 'home' || page === 'practice') resumePage = page
+  lastTick = lastActive = Date.now()
+  go('study')
+}
+function current() {
+  return s.session.items[s.session.index]
+}
+function front(item) {
+  const { k, type, choices } = item,
+    w = word(k)
+  const heading = `<h1 lang="en">${esc(w.w)}</h1>${pronunciation(k)}`
+  if (type === 'card' || type === 'back') {
+    return `<div class="question">${type === 'card' ? heading : `<h2>${esc(w.zh)}</h2>`}</div>
+      ${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}${btn('grade skip', '已熟悉，跳过' + icon('skip-forward', 16), 'link wide')}`
+  }
+  if (choices) {
+    const content =
+      type === 'definition'
+        ? `<small>根据英文释义选择单词 · WordNet</small><h2 class="definitionPrompt" lang="en"><em>${esc(w.en[0])}</em> ${esc(w.en[1])}</h2>`
+        : type === 'contrast'
+          ? `<small>选出符合搭配和释义的一项</small><h2 class="pairPrompt" lang="en">${esc(w.pair[2].replace(k, '______'))}</h2><p>${esc(short(k))}</p>`
+          : type === 'listen'
+            ? btn('play ' + k, icon('volume-2', 42), 'speaker', '播放发音')
+            : type === 'choose'
+              ? `<h2>${esc(short(k))}</h2>`
+              : heading
+    return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? short(v) : word(v).w)}`, 'choice')).join('')}</div>`
+  }
+  const cloze = type === 'blank' ? sentence(k) : null
+  const prompt = cloze
+    ? `<h2 lang="en">${cloze.before}<span class="plain">______</span>${cloze.after}</h2>
+          <p>${esc(w.ex[1])}</p><small>还原原句 · ${cloze.target.length} 个字符${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
+    : `<h2>${esc(w.zh)}</h2>`
+  return `<div class="question">${prompt}</div>
+    <form id="test" class="inline"><input id="spelling" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
+    <button class="primary">提交</button></form>${btn('unknown', '想不起来，查看答案', 'link wide')}`
+}
+function gradeButtons(k) {
+  return `<div class="actions">${['不认识', '模糊', '认识']
+    .map((v, i) => {
+      const old = s.cards[k]
+      const now = Date.now()
+      const next = nextCard(old, i, now)
+      const early = old && next.due === old.due && old.due > now
+      const delay = Math.ceil((next.due - now) / 60000)
+      return btn(
+        'grade ' + i,
+        `<span>${i + 1}　${v}</span><small>${next.skipped ? '保持熟词' : early ? '保持原计划' : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
+        'grade grade' + i,
+      )
+    })
+    .join('')}</div>`
+}
+function expectedAnswer(item) {
+  return item.type === 'blank' ? sentence(item.k).target : item.k
+}
+function feedbackText(item) {
+  if (answer?.grade === undefined) return ''
+  if (answer.grade === 2)
+    return `<div role="status" class="feedback ok">${icon('check', 18)} 回答正确</div>`
+  if (!['spell', 'blank'].includes(item.type)) {
+    return `<div role="status" class="feedback bad">再记一次${answer.given ? ' · 你选了 ' + esc(answer.given) : ''}</div>`
+  }
+  const expected = expectedAnswer(item)
+  const parts = spellingDiff(answer.given, expected)
+  const render = (side) =>
+    parts
+      .map((pair) => {
+        const ch = esc(pair[side] || '·')
+        return pair[0] === pair[1] ? ch : `<mark>${ch}</mark>`
+      })
+      .join('')
+  return `<div class="feedback correction bad" role="status">
+    <b>再记一次</b>
+    ${answer.given ? `<div>你的拼写 <code>${render(0)}</code></div>` : ''}
+    <div>正确拼写 <code>${render(1)}</code></div>
+    <form id="retype"><input enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="再拼一次" aria-label="再拼一次" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button class="sub">核对</button></form><small id="retypeStatus" role="status">纠错练习不重复计分</small>
+  </div>`
+}
+
+function study() {
+  const a = s.session,
+    item = current(),
+    k = item.k
+  const feedback = feedbackText(item)
+  return `<div class="session">
+    <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${modes[a.mode]}</b><span>${a.index + 1} / ${a.items.length}</span></div>${bar(a.index, a.items.length)}
+    <section class="panel flash ${answer ? 'revealed' : 'questionSide'}"><div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>${star(k)}</div>
+    ${
+      answer
+        ? `${feedback}<h1 lang="en">${esc(word(k).w)}</h1>${pronunciation(k)}${info(k)}
+      ${answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`}`
+        : front(item)
+    }</section>
+    <div class="keyHelp">
+      ${answer && answer.grade === undefined ? '<span><kbd>1 / 2 / 3</kbd>评分</span>' : ''}
+      ${!answer && item.choices ? `<span><kbd>1–${item.choices.length}</kbd>选择</span>` : ''}
+      ${
+        !answer && ['blank', 'spell'].includes(item.type)
+          ? '<span><kbd>Enter</kbd>提交</span>'
+          : (answer || ['card', 'listen', 'meaning'].includes(item.type)
+              ? '<span><kbd>P</kbd>发音</span>'
+              : '') + '<span><kbd>F</kbd>收藏</span>'
+      }
+      <span><kbd>Esc</kbd>暂停</span>
+    </div></div>`
+}
+function readyQuestion() {
+  const { index, items } = s.session
+  if (!answer && index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $('.session > .bar i').animate(
+      [
+        { width: ((index - 1) * 100) / items.length + '%' },
+        { width: (index * 100) / items.length + '%' },
+      ],
+      { duration: 300, easing: 'ease-out' },
+    )
+  }
+  const input = $('#spelling')
+  if (input) {
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  } else focusReadingStart($('.flash'))
+  if (!answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
+    play(current().k)
+}
+function reveal(grade, given = '') {
+  if (answer) return
+  const k = current().k
+  answer = { grade, given, wasReview: Object.hasOwn(s.cards, k) }
+  delete s.session.draft
+  s.session.feedback = answer
+  if (grade !== undefined) record(s, k, grade)
+  persist()
+  main.innerHTML = study()
+  focusReadingStart($('.flash'))
+  if (s.autoplay && current().type !== 'card') play(k)
+  window.scrollTo(0, 0)
+}
+function advance(grade) {
+  const a = s.session,
+    { k } = current()
+  tick()
+  if (answer?.grade === undefined) record(s, k, grade)
+  delete a.feedback
+  a.results.push(grade)
+  a.index++
+  if (a.index === a.items.length) {
+    report = a
+    s.session = null
+    persist()
+    go('finish')
+  } else {
+    persist()
+    go('study')
+  }
+}
+function nextStep(mode, retryCount) {
+  if (retryCount) return ['retry', '回练这 ' + retryCount + ' 词']
+  const due = dueList(s).length
+  if (due) return ['start review', '继续复习 ' + Math.min(s.batch, due) + ' 词']
+  if (mode === 'learn' || mode === 'review' || mode === 'retry') {
+    const remain = Math.min(fresh().length, plan(), s.batch)
+    if (remain) return ['start learn', '再学 ' + remain + ' 词']
+    return ['go stats', '查看学习统计']
+  }
+  if (mode === 'errors' && errors().length === 0) return ['go practice', '选择其他练习']
+  return ['start ' + mode, '再练一组']
+}
+function reviewItems() {
+  return report.items.filter((_, i) => [0, 1].includes(report.results[i]))
+}
+function finish() {
+  const { mode, items, results } = report
+  const wrong = results.filter((x) => x === 0).length
+  const good = results.filter((x) => x === 2).length
+  const skips = results.filter((x) => x === 'skip').length
+  const unclear = items.length - good - skips - wrong
+  const retry = reviewItems()
+  const [action, label] = nextStep(mode, retry.length)
+  const learned = s.days[day()]?.new || 0
+  const goalMet = learned >= s.goal
+  const strip = [
+    ['答对', good],
+    ['模糊', unclear],
+    ['错词', wrong],
+    ['跳过', skips],
+  ]
+  const attempts = items.length - skips
+  return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
+    <div class="trophy"><img src="./assets/bud.png" width="108" alt=""></div>
+    <h1>完成了一组${modes[mode]}！</h1>
+    <p>${attempts ? '本组正确率 ' + percent(good, attempts) + '% · ' : ''}连续学习 ${streak(s.days)} 天</p>
+    <div class="scoreStrip">${strip.map(([name, value]) => `<div><b>${value}</b><small>${name}</small></div>`).join('')}</div>
+    <div class="row"><b>${goalMet ? '今日新词目标已达成' : '今日新学'}</b><span>${learned} / ${s.goal} 词</span></div>
+    ${bar(Math.min(s.goal, learned), s.goal)}
+    ${
+      retry.length
+        ? `<div class="reviewList"><h2>再看一眼</h2>${retry
+            .map((i) =>
+              btn(
+                'related ' + i.k,
+                `<span>${esc(word(i.k).w)}</span><small>${esc(short(i.k))}</small>${icon('chevron-right', 16)}`,
+              ),
+            )
+            .join('')}</div>`
+        : ''
+    }
+    <small>${wrong ? '错词已加入强化练习，10 分钟后到期。' : '本组记录已保存。'}${retry.length ? '提前回练答对会保留复习时间。' : ''}</small>
+    <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
+  </section>`
+}
+let monthOffset = 0
+let trend = 'answers'
+
+function monthGrid() {
+  const now = new Date()
+  const first = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
+  const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+  const offset = (first.getDay() + 6) % 7
+  const today = day()
+  let active = 0
+  const cells = Array.from({ length }, (_, i) => {
+    const date = day(i, first)
+    const d = s.days[date]
+    const count = d?.answers || d?.new || 0
+    if (count) active++
+    const shade = !count ? 0 : count < 10 ? 1 : count < 30 ? 2 : 3
+    const selected = date === today ? ' currentDay' : ''
+    return btn(
+      'day ' + date,
+      i + 1,
+      (date > today ? 'future' : 'heat' + shade) + selected,
+      date + (date > today ? ' 查看到期复习' : ' · ' + count + ' 次'),
+    )
+  }).join('')
+  return `<div class="row"><h2>学习日历</h2>
+    <div class="monthNav">${ib('month -1', 'arrow-left', '上个月')}
+    ${btn('month 0', first.getFullYear() + ' 年 ' + (first.getMonth() + 1) + ' 月', '', '返回本月')}
+    ${ib('month 1', 'arrow-right', '下个月')}</div></div>
+    <div class="heat">${Array.from('一二三四五六日', (label) => '<small>' + label + '</small>').join('')}${'<i></i>'.repeat(offset)}${cells}</div>
+    <div class="row"><small>当月打卡 ${active} 天</small><small class="scale">少 <i></i><i class="heat1"></i><i class="heat2"></i><i class="heat3"></i> 多</small></div>`
+}
+
+function graph(dates, values, unit, ceiling = Math.max(1, ...values)) {
+  return `<div class="graph">${dates
+    .map((date, i) => {
+      const value = values[i]
+      const label = value === null ? '—' : value + unit
+      const stamp = date === day() ? '今天' : date.slice(-5).replace('-', '/')
+      return btn(
+        'day ' + date,
+        `<b>${label}</b><i style="height:${(value / ceiling) * 93}px"></i><small>${stamp}</small>`,
+        value ? '' : 'noValue',
+        date + ' · ' + label,
+      )
+    })
+    .join('')}</div>`
+}
+
+function trendGraph() {
+  const dates = Array.from({ length: 7 }, (_, i) => day(i - 6))
+  const data = dates.map((d) => s.days[d])
+  const metrics = {
+    answers: ['练习次数', (d) => d?.answers || 0],
+    accuracy: ['正确率', (d) => (d?.answers ? percent(d.correct, d.answers) : null)],
+    minutes: ['时长', (d) => +(Number(d?.seconds || 0) / 60).toFixed(1)],
+  }
+  const values = data.map(metrics[trend][1])
+  const total = values.reduce((a, b) => a + b, 0)
+  const correct = data.reduce((a, d) => a + (d?.correct || 0), 0)
+  const answers = data.reduce((a, d) => a + (d?.answers || 0), 0)
+  const summary = {
+    answers: '共练习 ' + total + ' 次',
+    accuracy: answers ? '累计正确率 ' + percent(correct, answers) + '%' : '暂无作答',
+    minutes: '共学习 ' + total.toFixed(1) + ' 分钟',
+  }
+  return `<div class="row"><h2>近 7 天</h2><div class="trendTabs">${Object.entries(metrics)
+    .map(([key, [label]]) => btn('trend ' + key, label, key === trend ? 'chosen' : ''))
+    .join('')}</div></div>
+    ${graph(dates, values, trend === 'accuracy' ? '%' : '', trend === 'accuracy' ? 100 : undefined)}
+    <small>${summary[trend]} · 点日期查看明细</small>`
+}
+
+function forecast(cards) {
+  const now = Date.now()
+  const dates = Array.from({ length: 7 }, (_, i) => day(i, now))
+  const counts = new Map(dates.map((date) => [date, 0]))
+  let due = 0
+  let nearest = Infinity
+  const end = new Date(day(7, now) + 'T00:00').getTime()
+  for (const card of cards) {
+    if (card.skipped) continue
+    if (card.due <= now) due++
+    else if (card.due < end) {
+      nearest = Math.min(nearest, card.due)
+      const key = day(0, card.due)
+      counts.set(key, counts.get(key) + 1)
+    }
+  }
+  const hint =
+    nearest === Infinity
+      ? '未来一周暂无新增复习'
+      : '下次到期 ' +
+        new Date(nearest).toLocaleString('zh-CN', {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+  return `<div class="row"><h2>未来复习</h2>${due ? btn('start review', '现在复习 ' + due + ' 词 ' + icon('arrow-right', 16), 'link textGreen') : '<small>当前全部复习完毕</small>'}</div>
+    ${graph(dates, [...counts.values()], '')}
+    <small>${hint} · 图中仅含尚未到期的词</small>`
+}
+
+function stats() {
+  const cards = Object.values(s.cards)
+  const today = s.days[day()] || {}
+  const levels = [0, 0, 0]
+  for (const c of cards) levels[mastered(c) ? 0 : c.interval > 0 ? 1 : 2]++
+  const todayStats = [
+    ['sprout', '今日新学', today.new || 0],
+    ['repeat', '到期已复习', today.review || 0],
+    [
+      'clipboard-check',
+      '今日正确率',
+      today.answers ? percent(today.correct, today.answers) + '%' : '—',
+    ],
+    ['flame', '连续打卡', streak(s.days) + ' 天'],
+  ]
+  const total = cards.length || 1
+  return `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>
+    <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
+    ${cards.length ? '' : `<div class="panel firstStudy row"><img src="./assets/bud.png" width="60" alt=""><div><b>从第一组单词开始</b><small>完成评分后，这里会显示你的记忆和复习安排。</small></div>${btn('daily', s.session ? '继续学习' : '开始学习', 'primary')}</div>`}
+    <div class="two insights">
+    <section class="panel memory"><div class="row"><h2>记忆掌握程度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
+    <div class="balance">
+    <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${cards.length ? 100 : 0}%"><div><b>${fmt(cards.length)}</b><small>已学词汇</small></div></div>
+    <div class="legend">${['已掌握', '巩固中', '待强化'].map((label, i) => `<div><i></i>${label}<b>${fmt(levels[i])}</b></div>`).join('')}</div>
+    </div><small>间隔达到 21 天或标为熟词，计入已掌握。</small></section>
+    <section class="panel calendar">${monthGrid()}</section>
+    <section class="panel trends">${trendGraph()}</section>
+    <section class="panel futureReviews">${forecast(cards)}</section>
+    <section class="panel bookTotals"><h2>各词库进度</h2>${Object.keys(books)
+      .map((b) => {
+        const n = studied(b).length
+        const size = keys(b).length
+        return btn(
+          'list ' + b,
+          `<span>${name(b)}</span>${bar(n, size)}<small>${n} / ${size}</small>${icon('chevron-right', 14)}`,
+          'compact',
+        )
+      })
+      .join('')}</section></div>
+    <small>各词书共享记忆进度。认识或答对计为正确，模糊计入作答，跳过不计入正确率。学习页在前台且有操作时累计时长。</small>`
+}
+function settings() {
+  if (location.protocol !== 'file:') showDownloadStatus().catch(() => {})
+  const option = (value, title, current) =>
+    `<option value="${value}" ${value === current ? 'selected' : ''}>${title}</option>`
+  show(
+    '学习设置',
+    `<form id="settings">
+    <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
+    <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
+    <label>新词顺序<select name="order">${option('book', '词书顺序', s.order)}${option('exam', '进阶词优先', s.order)}${option('example', '例句优先', s.order)}${option('random', '随机抽取', s.order)}</select></label>
+    <small class="orderHint" ${s.order === 'exam' ? '' : 'hidden'}>与高频核心重合的词稍后学习。六级和考研还会优先安排四级以外的词。条件相同时优先有例句和英英释义的词。</small>
+    <label>听音口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
+    <label>发音方式<select name="voice">${option('auto', '优先设备本地语音', s.voice)}${option('offline', '内置合成语音', s.voice)}</select></label>
+    <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
+    <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
+    <button class="primary wide">保存设置</button></form>
+    <h2 class="section">离线与数据</h2>
+    <small>记录仅存在这个浏览器。换设备或网址前导出 JSON，再在新浏览器中导入。</small>
+    <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
+    <input id="backup" hidden type="file" accept=".json,application/json">
+    ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线语音包 · 约 33 MB', 'sub wide')}
+    ${btn('sources', '词库来源与许可', 'link wide')}`,
+  )
+}
+function sources() {
+  show(
+    '资料与许可',
+    `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(Object.keys(dict).length)} 词，覆盖以源库标签为准。</p>
+  <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。内置发音由 eSpeak NG 合成。</p>
+  <p>英英释义选自 Princeton WordNet 3.0 的部分义项，与中文例句的用法可能不同。</p>
+  <p>双语例句来自 ManyThings 与 Tatoeba（CC BY 2.0 FR，中文转简体），署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
+  <a href="./SOURCES.md" target="_blank" rel="noopener">完整来源、署名与许可文件</a></div>`,
+  )
+}
+function add() {
+  show(
+    '添加到自定义单词本',
+    `<form id="add"><small>每行一个英文单词。词库外的词请在英文和释义间加制表符或英文逗号。重复词会合并。</small>
+  <textarea aria-label="单词和释义" placeholder="achieve&#10;serendipity,意外的美好发现" required></textarea><button class="primary wide">添加单词</button></form>`,
+  )
+}
+function addWords(text) {
+  const rows = text
+    .trim()
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+  const entries = []
+  for (const line of rows) {
+    const [raw, ...rest] = line.split(/[,\t，]/)
+    const w = raw.trim(),
+      k = canonical(w.toLowerCase()),
+      zh = rest.join('，').trim()
+    if (
+      !/^[a-z][a-z .'-]{0,79}$/.test(k) ||
+      k === 'constructor' ||
+      (!Object.hasOwn(dict, k) && !zh) ||
+      zh.length > 500
+    ) {
+      notify('请检查拼写和释义：' + line.slice(0, 24))
+      return
+    }
+    entries.push([k, { w: dict[k]?.w || w, zh: dict[k]?.zh || zh }])
+  }
+  if (!entries.length) return notify('请填写英文单词')
+  Object.assign(s.custom, Object.fromEntries(entries))
+  persist()
+  go('library')
+  notify('已保存到自定义单词本')
+}
+function exportData() {
+  if (page === 'study') tick()
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }))
+  link.download = '芽记单词-' + day() + '.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+}
+let backup
+async function restore(file) {
+  if (!file) return
+  try {
+    backup = validate(JSON.parse(await file.text()), dict)
+    show(
+      '确认恢复',
+      `<p>备份内有 ${Object.keys(backup.cards).length} 个已学词、${Object.keys(backup.notes).length} 条笔记。恢复将替换当前浏览器内的全部学习记录、词夹与设置。</p>${btn('confirm', '确认替换', 'danger wide')}${btn('close', '取消', 'sub wide')}`,
+    )
+  } catch {
+    notify('备份格式或数据无效，未覆盖当前进度')
+  }
+}
+// Read the current registration's cache, including partial downloads from
+// listening drills. Verify pack lengths against the indexed MP3 boundaries.
+async function speechPacks() {
+  const registration = await navigator.serviceWorker.getRegistration()
+  if (!registration?.active || registration.scope !== new URL('./', location.href).href) return
+  const name = 'vocabulary-garden:' + registration.scope + ':audio-v1'
+  const cache = await caches.open(name)
+  const paths = new Set((await cache.keys()).map((request) => request.url))
+  const packs = new Map()
+  for (const entry of Object.values(await audioIndex())) {
+    for (const [pack, , end] of [entry.us, entry.gb]) {
+      const path = new URL('./data/' + pack + '.bin', registration.scope).href
+      packs.set(path, Math.max(packs.get(path) || 0, end))
+    }
+  }
+  return { cache, packs, paths }
+}
+function offlineStatus(value) {
+  offline = value
+  const target = $('[data-act="offline"]')
+  if (target) target.textContent = value
+}
+async function showDownloadStatus() {
+  if (downloading || !navigator.serviceWorker?.controller) return
+  const data = await speechPacks()
+  if (!data || downloading) return
+  const { packs, paths } = data
+  const count = [...packs.keys()].filter((path) => paths.has(path)).length
+  const total = packs.size
+  if (count === total) offlineStatus('语音包已就绪 · 检查完整性')
+  else if (count) offlineStatus('补齐离线语音包 · 已缓存 ' + count + ' / ' + total)
+  else offlineStatus('下载离线语音包 · 约 33 MB')
+}
+async function download() {
+  if (downloading) return
+  if (location.protocol === 'file:') return notify('离线版已包含全部内置语音')
+  if (!navigator.serviceWorker?.controller) return notify('离线功能尚未就绪，请联网刷新后重试')
+  downloading = true
+  offlineStatus('正在检查语音包…')
+  try {
+    const data = await speechPacks()
+    if (!data) {
+      downloading = false
+      offlineStatus('下载离线语音包 · 约 33 MB')
+      return notify('离线功能尚未就绪，请联网刷新后重试')
+    }
+    const { cache, packs } = data
+    const queue = [...packs.entries()]
+    let completed = 0
+    async function processNext() {
+      while (queue.length) {
+        const [path, size] = queue.shift()
+        const cached = await cache.match(path)
+        if (!cached || (await cached.arrayBuffer()).byteLength !== size) {
+          if (cached) await cache.delete(path)
+          const response = await fetch(path)
+          if (!response.ok || (await response.arrayBuffer()).byteLength !== size) {
+            await cache.delete(path)
+            throw Error()
+          }
+        }
+        offlineStatus('检查与下载 ' + ++completed + ' / ' + packs.size)
+      }
+    }
+    const results = await Promise.allSettled([processNext(), processNext(), processNext()])
+    if (results.some((result) => result.status === 'rejected')) throw Error()
+    offlineStatus('语音包已就绪 · 检查完整性')
+  } catch {
+    offlineStatus('下载中断 · 继续下载')
+  }
+  downloading = false
+  notify(offline)
+}
+function play(k, accent = s.accent) {
+  speak(k, word(k).w, { ...s, accent }, notify)
+}
+function act(action, button) {
+  const [cmd, ...parts] = action.split(' '),
+    k = parts.join(' ')
+  switch (cmd) {
+    case 'go':
+      go(k)
+      break
+    case 'reload':
+      location.reload()
+      break
+    case 'close':
+      modal.close()
+      break
+    case 'settings':
+      settings()
+      break
+    case 'theme':
+      s.theme = s.theme === 'dark' ? 'light' : 'dark'
+      head()
+      persist()
+      break
+    case 'switch':
+      show('切换词书', Object.keys(books).map(bookRow).join(''))
+      break
+    case 'setbook':
+      s.book = k
+      persist()
+      go(page === 'library' ? 'home' : page)
+      if (s.session) notify('已切换词书，未完成的一组仍可继续')
+      break
+    case 'month':
+      monthOffset = k === '0' ? 0 : monthOffset + Number(k)
+      $('.calendar').innerHTML = monthGrid()
+      $('.calendar [data-act="month ' + k + '"]').focus({ preventScroll: true })
+      break
+    case 'trend':
+      trend = k
+      $('.trends').innerHTML = trendGraph()
+      $('.trendTabs .chosen').focus({ preventScroll: true })
+      break
+    case 'day':
+      dayDetail(k)
+      break
+    case 'daily':
+      if (s.session) resume()
+      else if (dueList(s).length) start('review')
+      else if (!keys(s.book).length) add()
+      else if (plan() && fresh().length) start('learn')
+      else go('practice')
+      break
+    case 'retry':
+      begin('retry', shuffle(reviewItems()))
+      break
+    case 'resume':
+      resume()
+      break
+    case 'start':
+      start(k)
+      break
+    case 'replace':
+      start(k, true)
+      break
+    case 'reveal':
+      reveal()
+      break
+    case 'unknown':
+      reveal(0)
+      break
+    case 'grade':
+      advance(k === 'skip' ? 'skip' : Number(k))
+      break
+    case 'choice': {
+      const i = current(),
+        choice = i.choices[Number(k)]
+      reveal(
+        choice === i.k ? 2 : 0,
+        choice === i.k ? '' : i.type === 'meaning' ? short(choice) : word(choice).w,
+      )
+      break
+    }
+    case 'advance':
+      advance(answer.grade)
+      break
+    case 'star': {
+      const focused = document.activeElement === button
+      const parent = button.parentElement
+      s.stars = s.stars.includes(k) ? s.stars.filter((v) => v !== k) : [...s.stars, k]
+      persist()
+      button.outerHTML = star(k)
+      if (page === 'library') main.innerHTML = library()
+      if (selected === 'stars' && $('#results')) results()
+      if (focused) parent.querySelector('[data-act^="star "]')?.focus({ preventScroll: true })
+      break
+    }
+    case 'search':
+      list('all')
+      break
+    case 'list':
+      list(k)
+      break
+    case 'related':
+      if (!modal.open) {
+        detailFromList = false
+        detailTrail = []
+      } else {
+        detailTrail.push(detailKey)
+      }
+      detail(k)
+      break
+    case 'backWord':
+      detail(detailTrail.pop())
+      break
+    case 'detail':
+      listScroll = modal.scrollTop
+      detailTrail = []
+      detailFromList = true
+      detail(k)
+      break
+    case 'backList': {
+      const scroll = listScroll
+      const old = filter,
+        n = limit
+      list(selected)
+      filter = old
+      limit = n
+      $('#query').value = old
+      results()
+      modal.scrollTop = scroll
+      break
+    }
+    case 'clearQuery':
+      filter = $('#query').value = ''
+      results()
+      $('#query').focus()
+      break
+    case 'more':
+      limit += 40
+      results()
+      break
+    case 'add':
+      add()
+      break
+    case 'collect':
+      s.custom[k] = { w: word(k).w, zh: word(k).zh }
+      persist()
+      detail(k)
+      if (page === 'library') main.innerHTML = library()
+      break
+    case 'remove':
+      if (
+        !Object.hasOwn(dict, k) &&
+        (s.cards[k] ||
+          s.notes[k] ||
+          s.stars.includes(k) ||
+          s.session?.items.some((i) => i.k === k || i.choices?.includes(k)))
+      ) {
+        notify('这个词仍有关联记录、笔记或练习，已保留')
+        break
+      }
+      delete s.custom[k]
+      persist()
+      results()
+      main.innerHTML = library()
+      break
+    case 'restore':
+      s.cards[k].skipped = false
+      s.cards[k].due = Date.now()
+      persist()
+      detail(k)
+      notify('已加入到期复习')
+      break
+    case 'play':
+      play(k)
+      break
+    case 'sound':
+      play(parts.slice(1).join(' '), parts[0])
+      break
+    case 'sources':
+      sources()
+      break
+    case 'export':
+      exportData()
+      break
+    case 'import':
+      $('#backup').click()
+      break
+    case 'confirm':
+      backup.revision = s.revision
+      s = backup
+      backup = null
+      persist()
+      go('home')
+      notify('已恢复学习进度')
+      break
+    case 'offline':
+      download()
+      break
+  }
+}
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('button[data-act]')
+  if (button) act(button.dataset.act, button)
+  if (e.target === modal) {
+    const r = modal.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      modal.close()
+  }
+})
+document.addEventListener('input', (e) => {
+  if (e.target.matches('textarea[data-note]')) updateNote(e.target)
+  if (e.target.id === 'spelling') {
+    s.session.draft = e.target.value
+    clearTimeout(draftTimer)
+    draftTimer = setTimeout(persist, 400)
+  }
+  if (e.target.id === 'query') {
+    filter = e.target.value.trim().toLowerCase()
+    limit = 40
+    results()
+  }
+})
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'backup') restore(e.target.files[0])
+  if (e.target.name === 'order') $('.orderHint').hidden = e.target.value !== 'exam'
+})
+document.addEventListener('submit', (e) => {
+  e.preventDefault()
+  if (e.target.id === 'settings') {
+    const data = new FormData(e.target)
+    s.goal = Number(data.get('goal'))
+    s.batch = Number(data.get('batch'))
+    s.accent = data.get('accent')
+    s.voice = data.get('voice')
+    s.order = data.get('order')
+    s.autoplay = data.has('autoplay')
+    adjustBatch(s)
+    persist()
+    modal.close()
+    if (page === 'study' && !s.session) go('home')
+    else go(page)
+    notify('设置已保存')
+  } else if (e.target.id === 'retype') {
+    const input = e.target.querySelector('input')
+    if (input.value.trim().toLowerCase() === expectedAnswer(current())) {
+      e.target.hidden = true
+      $('#retypeStatus').textContent = '这次拼对了！'
+      $('#retypeStatus').classList.add('textGreen')
+      $('[data-act="advance"]').focus()
+    } else {
+      $('#retypeStatus').textContent = '再看看标出的字母'
+      input.select()
+    }
+  } else if (e.target.id === 'add') addWords($('#add textarea').value)
+  else if (e.target.id === 'test') {
+    const v = $('#spelling').value.trim()
+    const item = current()
+    const target = expectedAnswer(item)
+    if (v) reveal(v.toLowerCase() === target ? 2 : 0, v)
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || modal.open || !s) return
+  if (e.key === 'Escape' && page === 'study') return go(resumePage)
+  if (e.target.matches('input,select,textarea,summary,a')) return
+  if (e.key === '/') {
+    e.preventDefault()
+    list('all')
+    return
+  }
+  if (page !== 'study') return
+  if (e.key === 'p' && (answer || ['card', 'listen', 'meaning'].includes(current().type)))
+    return play(current().k)
+  if (e.key === 'f') return main.querySelector('[data-act^="star "]')?.click()
+  let action
+  if ([' ', 'Enter'].includes(e.key) && !e.target.closest('button'))
+    action = answer ? 'advance' : 'reveal'
+  if (/^[1-4]$/.test(e.key)) action = (answer ? 'grade ' : 'choice ') + (Number(e.key) - 1)
+  if (action) {
+    const control = main.querySelector('[data-act="' + action + '"]')
+    if (control) {
+      e.preventDefault()
+      control.click()
+    }
+  }
+})
+function tick() {
+  const now = Date.now()
+  if (page === 'study' && !modal.open && s?.session && !failed) {
+    const elapsed = Math.floor((Math.min(now, lastActive + 45000) - lastTick) / 1000)
+    if (elapsed > 0) {
+      lastTick = addStudyTime(s, lastTick, lastTick + elapsed * 1000)
+      persist()
+    }
+  } else lastTick = now
+  if (draftTimer !== undefined) persist()
+}
+for (const type of ['pointerdown', 'keydown', 'scroll']) {
+  document.addEventListener(
+    type,
+    () => {
+      if (Date.now() - lastActive > 45000) lastTick = Date.now()
+      lastActive = Date.now()
+    },
+    { passive: true },
+  )
+}
+modal.addEventListener('close', () => {
+  if (draftTimer !== undefined) persist()
+  const count = $('.noteCount')
+  if (count) count.textContent = Object.keys(s.notes).length
+  lastTick = lastActive = Date.now()
+})
+function suspendStudy() {
+  tick()
+  flushPending()
+  silence()
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspendStudy()
+  else lastTick = lastActive = Date.now()
+})
+window.addEventListener('pagehide', suspendStudy)
+async function enableOffline() {
+  const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+  const ready = () => notify('新版已就绪，关闭所有芽记标签页后重新打开即可更新')
+  if (registration.waiting) ready()
+  registration.addEventListener('updatefound', () => {
+    const worker = registration.installing
+    worker?.addEventListener('statechange', () => {
+      if (worker.state === 'installed' && registration.active) ready()
+    })
+  })
+}
+async function boot() {
+  try {
+    const [stored, words, ipa] = await Promise.all([
+      load(),
+      fetch('./data/words.json').then((r) => r.json()),
+      fetch('./data/uk.tsv').then((r) => r.text()),
+    ])
+    dict = words
+    uk = Object.fromEntries(
+      ipa
+        .trim()
+        .split('\n')
+        .map((line) => line.split('\t')),
+    )
+    lists = Object.fromEntries(Object.keys(books).map((b) => [b, []]))
+    for (const [key, entry] of Object.entries(dict)) {
+      for (const book of entry.b) lists[book].push(key)
+    }
+    s = validate(stored, dict)
+    go('home')
+    window.speechSynthesis?.getVoices()
+    if (location.protocol !== 'file:' && 'serviceWorker' in navigator)
+      enableOffline().catch(() => notify('离线缓存未启用'))
+    setInterval(() => {
+      if (document.hidden || failed) return
+      tick()
+      if (
+        !modal.open &&
+        page === 'home' &&
+        (lastDate !== day() ||
+          dueList(s).length !== Number($('.metrics button:nth-child(2) b')?.textContent))
+      ) {
+        main.innerHTML = home()
+        lastDate = day()
+      }
+    }, 10000)
+  } catch (e) {
+    console.error(e)
+    main.innerHTML = `<div class="empty panel"><h2>无法打开词书</h2><p>请检查网络和浏览器存储权限，再重新载入。</p>${btn('reload', '重新载入', 'primary')}</div>`
+  }
+}
+boot()
