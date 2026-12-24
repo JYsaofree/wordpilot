@@ -305,6 +305,14 @@ export function validate(s, dict) {
         a.results.length === a.index,
     )
     check(a.results.every((v) => [0, 1, 2, 'skip'].includes(v)))
+    if (a.draft !== undefined) {
+      check(
+        typeof a.draft === 'string' &&
+          a.draft.length <= 80 &&
+          ['spell', 'blank'].includes(a.items[a.index]?.type) &&
+          !a.feedback,
+      )
+    }
     if (a.feedback) {
       const f = a.feedback
       check(
