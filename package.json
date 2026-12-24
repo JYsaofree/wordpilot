@@ -1,0 +1,8 @@
+{
+  "name": "yaji",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify:complete": "node tests/schedule.mjs && node tools/pages.mjs"
+  }
+}

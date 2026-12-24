@@ -14,6 +14,8 @@
 
 ## 静态部署
 
+正式入口为 https://jysaofree.github.io/wordpilot/yaji/ 。推送到 main 后，现有 GitHub Pages 工作流运行 `npm ci` 和 `npm run verify:complete`，校验调度、离线资源与语音分包，再发布 dist。应用文件位于 dist/yaji/，站点根目录保留跳转和注销旧版缓存服务的脚本。可在本机用 Node.js 20 以上执行相同命令后，通过 `python3 -m http.server 8000 --directory dist` 预览。
+
 发布目录包含 index.html、根目录下的 JS 与 CSS、manifest.webmanifest、assets、data、licenses 和 SOURCES.md。使用 HTTPS 提供缓存与离线安装能力。个人 JSON 备份请保存在私有位置。
 
 ## 开发与验证
