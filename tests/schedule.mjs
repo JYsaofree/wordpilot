@@ -114,7 +114,16 @@ delete legacy.autoplay
 record(legacy, 'reservior', 0, time)
 record(legacy, 'reservoir', 2, time)
 legacy.stars = ['reservior', 'reservoir']
+legacy.session = {
+  mode: 'blank',
+  index: 0,
+  items: [{ k: 'reservior', type: 'blank' }],
+  results: [],
+  draft: 'res',
+}
 const migrated = validate(legacy, { reservoir: {} })
+assert.deepEqual(migrated.session.items, [{ k: 'reservoir', type: 'spell' }])
+assert.equal(migrated.session.draft, 'res')
 assert.deepEqual(migrated.stars, ['reservoir'])
 assert.equal(migrated.cards.reservoir.misses, 1)
 assert.equal(migrated.cards.reservoir.due, tomorrow)

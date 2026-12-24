@@ -17,6 +17,15 @@ parts = {
 }
 
 
+# WordNet 3.0 offsets for the matching everyday noun sense when the
+# first sense refers to an uncommon object or a form of address.
+preferred_nouns = {
+    "lorry": "03690473",
+    "junior": "10227266",
+    "cock": "01792158",
+}
+
+
 def definitions(entries):
     # Use index order (tagged senses first) rather than data-file order.
     # Do not substitute an obscure sense when the first one fails the checks.
@@ -35,6 +44,9 @@ def definitions(entries):
             key = fields[0]
             if targets.get(key) == part:
                 offset = fields[-int(fields[2])]
+                if part == "noun" and key in preferred_nouns:
+                    offset = preferred_nouns[key]
+                    assert offset in fields[-int(fields[2]):]
                 first.setdefault(offset, []).append(key)
 
         for line in Path("wordnet/data." + part).open():

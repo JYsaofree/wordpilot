@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from collections import defaultdict, Counter
 from examples import select
+from review import review
 from definitions import definitions
 from pronunciation import pronunciations
 
@@ -229,12 +230,49 @@ fix = {
     "an": "art. 一（个），用于元音音素前",
     "as": "prep. 作为\nconj. 当…时，因为\nadv. 同样地",
     "will": "aux. 将，会\nn. 意愿，意志，遗嘱",
-    "be": "v. 是，在，存在\naux. 构成进行时或被动语态",
+     "be": "v. 是，在，存在\naux. 构成进行时或被动语态",
     "ice-cream": "n. 冰淇淋",
     "it": "pron. 它，指代事物或作形式主语、形式宾语",
 }
 fix.update(
     {
+        "beat": "v. 打败，敲打，跳动，搅拌\nn. 节拍，心跳，巡逻区域",
+        "basic": "adj. 基本的，基础的，碱性的\nn. 基本原理，要素",
+        "moor": "n. 荒野，旷野\nv. 系泊，停泊",
+        "drunk": "adj. 喝醉的，陶醉的\nv. drink 的过去分词",
+        "crippling": "adj. 造成严重损害的，极其不利的，致残的",
+        "tv": "abbr. 电视，电视机",
+        "etc": "abbr. 等等，诸如此类",
+        "antisocial": "adj. 不爱交际的，危害社会的",
+        "b.c.": "abbr. 公元前",
+        "p.m.": "abbr. 下午，午后",
+        "given": "adj. 给定的，指定的\nprep. 考虑到，鉴于\nv. give 的过去分词",
+        "major": "adj. 主要的，重大的\nn. 专业，主修学生，少校\nv. 主修（常与 in 连用）",
+        "minor": "adj. 较小的，次要的，轻微的\nn. 未成年人，辅修科目\nv. 辅修",
+        "matter": "n. 事情，问题，物质\nv. 要紧，有关系",
+        "object": "n. 物体，目标，对象，宾语\nv. 反对，不赞成（常与 to 连用）",
+        "mean": "v. 意思是，意味着，打算\nadj. 吝啬的，刻薄的，平均的\nn. 平均数",
+        "due": "adj. 到期的，预定的，应得的，应支付的\nn. 应得之物，应付款",
+        "manage": "v. 设法做到，管理，经营，应付",
+        "charge": "n. 费用，指控，电荷，负责，冲锋\nv. 收费，指控，充电，冲向",
+        "account": "n. 账户，账目，描述，解释\nv. 解释，占（比例），通常与 for 连用",
+        "rate": "n. 比率，速率，费用，等级\nv. 评价，估价，给…评级",
+        "lead": "n. 领先地位，线索，主角，铅\nv. 带领，引导，导致，过（某种生活）",
+        "still": "adv. 仍然，还是，更\nadj. 静止的，平静的\nn. 剧照，蒸馏器",
+        "even": "adv. 甚至，连…都，更加\nadj. 平坦的，均匀的，相等的，偶数的",
+        "live": "v. 居住，生活，生存\nadj. 活的，现场直播的\nadv. 在现场，实时地",
+        "figure": "n. 数字，人物，身材，图表\nv. 认为，计算，出现",
+        "practice": "n. 实践，练习，惯例，执业\nv. 练习，实行，从事（美式拼写）",
+        "result": "n. 结果，后果，成绩\nv. 导致（与 in 连用），起因于（与 from 连用）",
+        "fair": "adj. 公平的，合理的，尚可的，晴朗的\nn. 集市，展览会",
+        "right": "n. 权利，右边，正义\nadj. 正确的，合适的，右边的\nadv. 正好，直接，向右",
+        "service": "n. 服务，公共事业，服役，维修\nv. 保养，维修",
+        "case": "n. 情况，实例，案件，病例，箱子，外壳",
+        "close": "v. 关闭，结束，缩小差距\nadj. 靠近的，亲密的，密切的\nn. 结束",
+        "power": "n. 能力，权力，力量，电力，功率，幂\nv. 为…提供动力",
+        "may": "aux. 可能，可以，祝愿\nn. 五月（首字母大写）",
+        "cock": "n. 公鸡，旋塞\nv. 翘起，歪向一边",
+        "perceived": "adj. 感知到的，认为的\nv. 感觉，理解（perceive 的过去式和过去分词）",
         "hardly": "adv. 几乎不，几乎没有",
         "sensible": "adj. 明智的，合理的",
         "economic": "adj. 经济的，经济学的",
@@ -298,8 +336,8 @@ for k in sorted(rows, key=order):
         "pair": pairs.get(k),
         "usage": usage_notes.get(k),
     }
-    if k == "gop":
-        entry["w"] = "GOP"
+    if k in {"gop", "ceo"}:
+        entry["w"] = k.upper()
     if k in common:
         phrases[k].insert(0, common[k])
     if k in notes:
@@ -393,6 +431,7 @@ for k in sorted(rows, key=order):
     result[k] = {f: v for f, v in entry.items() if v}
     assert re.search("[一-龥]", result[k]["zh"]), (k, lines)
 assert usage_notes.keys() <= result.keys()
+review(result)
 definitions(result)
 (data / "words.json").write_text(
     json.dumps(result, ensure_ascii=False, separators=(",", ":"))
