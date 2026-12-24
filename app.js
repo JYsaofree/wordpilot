@@ -9,6 +9,7 @@ import {
   shuffle,
   streak,
   validate,
+  canonical,
 } from './engine.js'
 import { load, save, flushPending } from './storage.js'
 import { speak, silence } from './sound.js'
@@ -125,7 +126,9 @@ function go(to) {
   window.scrollTo(0, 0)
   if (page === 'study') readyQuestion()
   else if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    main.querySelector('h1')?.animate([{ opacity: 0.65 }, { opacity: 1 }], {duration: 180, easing: 'ease-out'})
+    main
+      .querySelector('h1')
+      ?.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
 }
 function shortcut(m) {
   return btn(
@@ -201,28 +204,34 @@ function home() {
     <div class="heroText">
       ${btn('switch', icon('book-open', 17) + name(s.book) + '<span>' + books[s.book][1] + '</span>' + icon('chevron-down', 16), 'switch', '切换词书')}
       <h1>${title}</h1>
-      <div class="heroNote">${hint}${!session && !due && remaining ? '<span>共 ' + Math.ceil(remaining/s.batch) + ' 组</span>' : ''}</div>
+      <div class="heroNote">${hint}${!session && !due && remaining ? '<span>共 ' + Math.ceil(remaining / s.batch) + ' 组</span>' : ''}</div>
       <div class="inline">${btn('daily', action + icon('arrow-right', 22), 'primary big')}
-      ${btn('settings',icon('sliders-horizontal', 16) + '调整计划','link')}</div>
+      ${btn('settings', icon('sliders-horizontal', 16) + '调整计划', 'link')}</div>
     </div>
   </section>
   <div class="summary panel">
     <section>
-      <div class="row"><h2>今日学习</h2><span class="date">${now.getMonth()+1} 月 ${now.getDate()} 日 · 星期${'日一二三四五六'[now.getDay()]}</span></div>
-      <div class="metrics">${metrics.map(([i,t,n,u,a],j) => btn(a,
-        `<span class="badge tone${j}">${icon(i, 23)}</span><div><small>${t}</small><b>${n}</b><span>${u}</span></div>`)).join('')}
+      <div class="row"><h2>今日学习</h2><span class="date">${now.getMonth() + 1} 月 ${now.getDate()} 日 · 星期${'日一二三四五六'[now.getDay()]}</span></div>
+      <div class="metrics">${metrics
+        .map(([i, t, n, u, a], j) =>
+          btn(
+            a,
+            `<span class="badge tone${j}">${icon(i, 23)}</span><div><small>${t}</small><b>${n}</b><span>${u}</span></div>`,
+          ),
+        )
+        .join('')}
       </div>
     </section>
     <section>
-      <div class="row"><h2>本周打卡</h2>${btn('go stats',icon('flame', 17) + '连续 ' + streakDays + ' 天' + icon('chevron-right', 14), 'streak')}</div>
+      <div class="row"><h2>本周打卡</h2>${btn('go stats', icon('flame', 17) + '连续 ' + streakDays + ' 天' + icon('chevron-right', 14), 'streak')}</div>
       <div class="week">${week()}</div>
     </section>
   </div>
   <div class="row section"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
   <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
   <div class="bookProgress">
-    ${btn('go library',icon('library',17) + name(s.book) + icon('chevron-right',14),'link')}
-    ${bar(learned,total)}<span>${fmt(learned)} / ${fmt(total)} 词</span><b>${progress}%</b>
+    ${btn('go library', icon('library', 17) + name(s.book) + icon('chevron-right', 14), 'link')}
+    ${bar(learned, total)}<span>${fmt(learned)} / ${fmt(total)} 词</span><b>${progress}%</b>
   </div>`
 }
 function bookRow(b) {
@@ -235,7 +244,7 @@ function library() {
     .map(
       (b) => `<section class="panel">${bookRow(b)}
     ${bar(studied(b).length, keys(b).length)}
-    <div class="row"><small>${b === 'custom' ? '添加或导入自己的词汇' : b === 'mix' ? '40 组常见辨析' : b === 'core' ? '按当代语料词频筛选' : 'ECDICT 考试标签'}</small>${btn('list ' + b, '查看单词' + icon('chevron-right', 15), 'link')}</div></section>`,
+    <div class="row"><small>${b === 'custom' ? '添加或导入自己的词汇' : b === 'mix' ? '80 组常见辨析' : b === 'core' ? '按当代语料词频筛选' : 'ECDICT 考试标签'}</small>${btn('list ' + b, '查看单词' + icon('chevron-right', 15), 'link')}</div></section>`,
     )
     .join('')}</div>
     <div class="row section"><h2>个人词夹</h2>${btn('sources', '词库来源与许可', 'link')}</div>
@@ -248,12 +257,68 @@ function list(b) {
   const t = { all: '搜索单词', stars: '我的收藏', errors: '我的错词' }[b] || name(b)
   show(
     t,
-    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="输入英文或中文释义" aria-label="搜索关键词"></div><div id="results"></div>`,
+    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="英文、词形、搭配或中文释义" aria-label="搜索关键词"></div><div id="results"></div>`,
     'long',
   )
   results()
   if (b === 'all') $('#query').focus()
 }
+let formsIndex
+function inflectedKeys(query) {
+  if (!formsIndex) {
+    formsIndex = new Map()
+    for (const [key, entry] of Object.entries(dict)) {
+      for (const form of entry.forms?.split('/') || []) {
+        const [type, surface] = form.split(':')
+        if (!surface || !['p', 'd', 'i', '3', 'r', 't', 's'].includes(type)) continue
+        if (!formsIndex.has(surface)) formsIndex.set(surface, new Set())
+        formsIndex.get(surface).add(key)
+      }
+    }
+  }
+  return formsIndex.get(query)
+}
+function searchWords(source, query) {
+  if (!query) return source
+  const variants = /^[a-z-]+$/.test(query) ? inflectedKeys(query) : null
+  const matches = [[], [], [], [], []]
+  const phrase = query.includes(' ') || /[一-龥]/.test(query)
+  for (const k of source) {
+    if (k === canonical(query)) matches[0].push(k)
+    else if (variants?.has(k)) matches[1].push(k)
+    else if (k.startsWith(query)) matches[2].push(k)
+    else if (k.includes(query) || word(k).zh.includes(query)) matches[3].push(k)
+    else if (phrase) {
+      const w = word(k)
+      if (
+        w.phrase?.some((p) => p.includes(query)) ||
+        w.usage?.[0].toLowerCase().includes(query) ||
+        w.pair?.[2].includes(query)
+      )
+        matches[4].push(k)
+    }
+  }
+  for (const group of matches) group.sort((a, b) => a.length - b.length)
+  return matches.flat()
+}
+function emptyList() {
+  if (filter)
+    return (
+      '<div class="empty"><h2>没找到这个词</h2><small>试试更短的拼写、中文释义或搭配。</small>' +
+      btn('clearQuery', '清除搜索', 'sub') +
+      '</div>'
+    )
+  const text = {
+    stars: ['还没有收藏', '学习或查词时点亮星标，方便以后集中回顾。'],
+    errors: ['暂时没有错词', '答错的单词会在这里等你复习。'],
+    custom: ['收录你的第一个词', '可以一次粘贴多行英文单词和释义。'],
+  }[selected]
+  if (!text) return ''
+  return `<div class="empty"><img src="./assets/bud.png" width="92" alt="">
+    <h2>${text[0]}</h2><small>${text[1]}</small>
+    ${selected === 'custom' ? btn('add', '添加单词', 'primary') : btn(selected === 'stars' ? 'search' : 'go practice', selected === 'stars' ? '搜索单词' : '专项练习', 'sub')}</div>`
+}
+
 function results() {
   const source =
     selected === 'all'
@@ -263,14 +328,11 @@ function results() {
         : selected === 'errors'
           ? errors()
           : keys(selected)
-  const matches = filter
-    ? source
-        .filter((k) => k.includes(filter) || word(k).zh.includes(filter))
-        .sort(
-          (a, b) =>
-            Number(b.startsWith(filter)) - Number(a.startsWith(filter)) || a.length - b.length,
-        )
-    : source
+  const matches = searchWords(source, filter)
+  if (!matches.length) {
+    $('#results').innerHTML = emptyList()
+    return
+  }
   $('#results').innerHTML =
     `<small>共 ${matches.length} 词</small>` +
     matches
@@ -296,6 +358,27 @@ function pronunciation(k) {
   const w = word(k)
   return `<div class="pron">${['gb', 'us'].map((l) => btn('sound ' + l + ' ' + k, accents[l] + ' ' + esc((l === 'gb' ? uk[k] : w.us) || '') + icon('volume-2', 17))).join('')}</div>`
 }
+function sentence(k) {
+  const example = word(k).ex
+  const target = example[3] || k
+  const match = example[0].match(new RegExp('\\b' + target + '\\b', 'i'))
+  const before = esc(example[0].slice(0, match.index))
+  const after = esc(example[0].slice(match.index + match[0].length))
+  return { before, after, original: esc(match[0]), target }
+}
+function exampleText(k) {
+  const [, chinese, credit] = word(k).ex
+  const { before, original, after } = sentence(k)
+  const via = credit.includes('Attribution:') ? ' · ManyThings' : ''
+  return `<div class="example">
+    <span lang="en">${before}<strong class="plain">${original}</strong>${after}</span>
+    <small>${esc(chinese)}</small>
+    <details><summary>例句署名</summary>${esc(credit)}${via} · 简体转换</details>
+  </div>`
+}
+function wordLinks(keys) {
+  return keys?.map((k) => btn('related ' + k, esc(word(k).w), 'wordLink')).join(' ')
+}
 function info(k) {
   const w = word(k)
   const forms = {
@@ -312,24 +395,40 @@ function info(k) {
     .split('/')
     .map((x) => x.split(':'))
     .filter(([t, v]) => forms[t] && v)
-    .map(([t, v]) => forms[t] + ' ' + esc(v))
-    .join('　')
-  const details = [
-    ['辨析', w.pair?.[1]],
-    ['搭配与词组', [...new Set([w.pair?.[2], ...(w.phrase || [])].filter(Boolean))].join(' · ')],
-    ['助记', w.hint],
-    ['词形', changes],
-    ['近义（部分义项）', w.syn?.join(' · ')],
-    ['反义（部分义项）', w.ant?.join(' · ')],
-  ]
-  return `<div class="detail"><div class="meaning">${esc(w.zh)}</div>
-  ${w.ex ? `<div class="example">${esc(w.ex[0])}<small>${esc(w.ex[1])}</small><details><summary>例句署名</summary>${esc(w.ex[2])} · ManyThings · 简体转换</details></div>` : ''}
-  ${details
-    .filter(([, v]) => v)
-    .map(([t, v]) => `<p><b>${t}</b> ${esc(v)}</p>`)
-    .join('')}</div>`
+    .map(([t, v]) => `<span>${forms[t]} <b lang="en">${esc(v)}</b></span>`)
+    .join('')
+  const collocations = [...new Set([w.pair?.[2], ...(w.phrase || [])].filter(Boolean))]
+  const more = [
+    ['词形', changes && `<div class="wordForms">${changes}</div>`],
+    ['派生关联', wordLinks(w.related)],
+    ['近义', wordLinks(w.syn)],
+    ['反义', wordLinks(w.ant)],
+  ].filter(([, value]) => value)
+  const detailTitle = more.map(([title]) => title).join(' · ')
+  return `<div class="detail">
+    <div class="meaning">${esc(w.zh)}</div>
+    ${w.ex ? exampleText(k) : ''}
+    ${w.usage ? `<div class="usage"><strong>${esc(w.usage[0])}</strong><br>${esc(w.usage[1])}</div>` : ''}
+    ${w.pair ? `<p><b>辨析</b>${wordLinks([w.pair[0]])} ${esc(w.pair[1])}</p>` : ''}
+    ${collocations.length ? `<p><b>搭配</b>${collocations.map(esc).join('　')}</p>` : ''}
+    ${w.hint ? `<p><b>助记</b>${esc(w.hint)}</p>` : ''}
+    ${
+      more.length
+        ? `<details class="details" ${page === 'study' ? '' : 'open'}>
+      <summary>${detailTitle}</summary>
+      <div>${more.map(([title, content]) => `<div class="termRow"><small>${title}</small>${content}</div>`).join('')}
+        ${w.syn || w.ant ? '<small>近反义词对应部分义项，点按可查看释义。</small>' : ''}
+      </div></details>`
+        : ''
+    }
+  </div>`
 }
+let listScroll = 0
+let detailFromList = false
+let detailKey = null
+let detailTrail = []
 function detail(k) {
+  detailKey = k
   const c = s.cards[k]
   show(
     '单词详情',
@@ -337,7 +436,17 @@ function detail(k) {
     <div class="row section"><small>${!c ? '未学' : c.skipped ? '已标熟词' : '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')}</small>
     ${c?.skipped ? btn('restore ' + k, '重新学习', 'sub') : ''}
     ${!Object.hasOwn(s.custom, k) ? btn('collect ' + k, '加入自定义本', 'sub') : ''}</div>
-    ${btn('backList', '返回列表', 'link wide')}`,
+    ${
+      detailTrail.length
+        ? btn(
+            'backWord',
+            icon('arrow-left', 16) + '返回 ' + esc(word(detailTrail.at(-1)).w),
+            'link wide',
+          )
+        : detailFromList
+          ? btn('backList', '返回列表', 'link wide')
+          : btn('close', '返回练习', 'link wide')
+    }`,
   )
 }
 function practice() {
@@ -450,10 +559,11 @@ function front(item) {
           : heading
     return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? short(v) : word(v).w)}`, 'choice')).join('')}</div>`
   }
-  const prompt =
-    type === 'blank'
-      ? `<h2>${esc(w.ex[0].replace(new RegExp('\\b' + k + '\\b', 'ig'), '______'))}</h2><p>${esc(w.ex[1])}</p>`
-      : `<h2>${esc(w.zh)}</h2>`
+  const cloze = type === 'blank' ? sentence(k) : null
+  const prompt = cloze
+    ? `<h2 lang="en">${cloze.before}<span class="plain">______</span>${cloze.after}</h2>
+          <p>${esc(w.ex[1])}</p><small>还原原句 · ${cloze.target.length} 个字符${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
+    : `<h2>${esc(w.zh)}</h2>`
   return `<div class="question">${prompt}</div>
     <form id="test" class="inline"><input id="spelling" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
     <button class="primary">提交</button></form>${btn('unknown', '想不起来，查看答案', 'link wide')}`
@@ -492,8 +602,12 @@ function study() {
     <div class="keyHelp">
       ${answer && answer.grade === undefined ? '<span><kbd>1 / 2 / 3</kbd>评分</span>' : ''}
       ${!answer && item.choices ? '<span><kbd>1–4</kbd>选择</span>' : ''}
-      ${!answer && ['blank','spell'].includes(item.type) ? '<span><kbd>Enter</kbd>提交</span>' :
-        (answer || item.type !== 'back' ? '<span><kbd>P</kbd>发音</span>' : '') + '<span><kbd>F</kbd>收藏</span>'}
+      ${
+        !answer && ['blank', 'spell'].includes(item.type)
+          ? '<span><kbd>Enter</kbd>提交</span>'
+          : (answer || item.type !== 'back' ? '<span><kbd>P</kbd>发音</span>' : '') +
+            '<span><kbd>F</kbd>收藏</span>'
+      }
       <span><kbd>Esc</kbd>暂停</span>
     </div></div>`
 }
@@ -501,8 +615,11 @@ function readyQuestion() {
   const { index, items } = s.session
   if (!answer && index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     $('.session > .bar i').animate(
-      [{ width: ((index - 1) * 100 / items.length) + '%' }, { width: (index * 100 / items.length) + '%' }],
-      {duration: 300, easing: 'ease-out'},
+      [
+        { width: ((index - 1) * 100) / items.length + '%' },
+        { width: (index * 100) / items.length + '%' },
+      ],
+      { duration: 300, easing: 'ease-out' },
     )
   }
   $('#spelling')?.focus()
@@ -619,15 +736,15 @@ function settings() {
     <small>记录仅存在这个浏览器。换设备或网址前导出 JSON，再在新浏览器中导入。</small>
     <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
     <input id="backup" hidden type="file" accept=".json,application/json">
-    ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线语音包 · 约 30 MB', 'sub wide')}
+    ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线语音包 · 约 33 MB', 'sub wide')}
     ${btn('sources', '词库来源与许可', 'link wide')}`,
   )
 }
 function sources() {
   show(
     '资料与许可',
-    `<div class="detail"><p>ECDICT（MIT）考试标签，四级 3,849，六级 5,407，考研 4,801。另有当代词频高频词 2,000、原创辨析 80 词。跨书去重共 6,937 词，覆盖以源库标签为准。</p>
-  <p>英美音标来自 ipa-dict，英音数据沿用 GPLv3，美音沿用 MIT 与 CMU 条款。内置发音由 eSpeak NG 合成。</p>
+    `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(Object.keys(dict).length)} 词，覆盖以源库标签为准。</p>
+  <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。内置发音由 eSpeak NG 合成。</p>
   <p>双语例句来自 ManyThings 与 Tatoeba（CC BY 2.0 FR，中文转简体），署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
   <a href="./SOURCES.md" target="_blank" rel="noopener">完整来源、署名与许可文件</a></div>`,
   )
@@ -648,7 +765,7 @@ function addWords(text) {
   for (const line of rows) {
     const [raw, ...rest] = line.split(/[,\t，]/)
     const w = raw.trim(),
-      k = w.toLowerCase(),
+      k = canonical(w.toLowerCase()),
       zh = rest.join('，').trim()
     if (
       !/^[a-z][a-z .'-]{0,79}$/.test(k) ||
@@ -659,7 +776,7 @@ function addWords(text) {
       notify('请检查拼写和释义：' + line.slice(0, 24))
       return
     }
-    entries.push([k, { w, zh: dict[k]?.zh || zh }])
+    entries.push([k, { w: dict[k]?.w || w, zh: dict[k]?.zh || zh }])
   }
   if (!entries.length) return notify('请填写英文单词')
   Object.assign(s.custom, Object.fromEntries(entries))
@@ -799,10 +916,26 @@ function act(action, button) {
     case 'list':
       list(k)
       break
+    case 'related':
+      if (!modal.open) {
+        detailFromList = false
+        detailTrail = []
+      } else {
+        detailTrail.push(detailKey)
+      }
+      detail(k)
+      break
+    case 'backWord':
+      detail(detailTrail.pop())
+      break
     case 'detail':
+      listScroll = modal.scrollTop
+      detailTrail = []
+      detailFromList = true
       detail(k)
       break
     case 'backList': {
+      const scroll = listScroll
       const old = filter,
         n = limit
       list(selected)
@@ -810,8 +943,14 @@ function act(action, button) {
       limit = n
       $('#query').value = old
       results()
+      modal.scrollTop = scroll
       break
     }
+    case 'clearQuery':
+      filter = $('#query').value = ''
+      results()
+      $('#query').focus()
+      break
     case 'more':
       limit += 40
       results()
@@ -909,7 +1048,9 @@ document.addEventListener('submit', (e) => {
   } else if (e.target.id === 'add') addWords($('textarea').value)
   else if (e.target.id === 'test') {
     const v = $('#spelling').value.trim()
-    if (v) reveal(v.toLowerCase() === current().k ? 2 : 0, v)
+    const item = current()
+    const target = item.type === 'blank' ? sentence(item.k).target : item.k
+    if (v) reveal(v.toLowerCase() === target ? 2 : 0, v)
   }
 })
 document.addEventListener('keydown', (e) => {
@@ -992,7 +1133,7 @@ async function boot() {
     lists = Object.fromEntries(
       Object.keys(books).map((b) => [b, Object.keys(dict).filter((k) => dict[k].b.includes(b))]),
     )
-    s = stored
+    s = validate(stored, dict)
     go('home')
     window.speechSynthesis?.getVoices()
     if (location.protocol !== 'file:' && 'serviceWorker' in navigator)

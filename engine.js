@@ -111,6 +111,44 @@ export function streak(days) {
   return i - start
 }
 
+// An early CET list used two alternate keys. Preserve the earlier review
+// deadline and practice history when both spellings were studied.
+const aliases = { reservior: 'reservoir', uptodate: 'up-to-date' }
+export function canonical(key) {
+  return Object.hasOwn(aliases, key) ? aliases[key] : key
+}
+function migrateKeys(s, dict) {
+  for (const [old, key] of Object.entries(aliases)) {
+    if (!Object.hasOwn(dict, key)) continue
+    const previous = s.cards[old]
+    if (previous) {
+      const other = s.cards[key]
+      let card = previous
+      if (other) {
+        const firstDue = (previous.due ?? Infinity) < (other.due ?? Infinity) ? previous : other
+        card = {
+          ...firstDue,
+          first: previous.first < other.first ? previous.first : other.first,
+          misses: previous.misses + other.misses,
+          error: previous.error || other.error,
+        }
+      }
+      s.cards[key] = card
+      delete s.cards[old]
+    }
+    if (s.custom[old]) {
+      s.custom[key] ||= { w: dict[key].w, zh: dict[key].zh }
+      delete s.custom[old]
+    }
+  }
+  s.stars = [...new Set(s.stars.map(canonical))]
+  for (const item of s.session?.items || []) {
+    item.k = canonical(item.k)
+    if (item.choices) item.choices = [...new Set(item.choices.map(canonical))]
+  }
+  return s
+}
+
 export function validate(s, dict) {
   const check = (ok) => {
     if (!ok) throw Error('备份格式或数据无效，未覆盖当前进度')
@@ -135,7 +173,7 @@ export function validate(s, dict) {
   )
   check(obj(s.custom) && obj(s.days) && obj(s.cards) && Array.isArray(s.stars))
   const valid = (k) =>
-    typeof k === 'string' && (Object.hasOwn(dict, k) || Object.hasOwn(s.custom, k))
+    typeof k === 'string' && (Object.hasOwn(dict, canonical(k)) || Object.hasOwn(s.custom, k))
   for (const [k, w] of Object.entries(s.custom)) {
     check(
       obj(w) &&
@@ -210,5 +248,5 @@ export function validate(s, dict) {
         check(Array.isArray(i.choices) && i.choices.includes(i.k) && i.choices.every(valid))
     }
   }
-  return s
+  return migrateKeys(s, dict)
 }
