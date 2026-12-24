@@ -1109,7 +1109,7 @@ async function restore(file) {
 // listening drills. Verify pack lengths against the indexed MP3 boundaries.
 async function speechPacks() {
   const registration = await navigator.serviceWorker.getRegistration()
-  if (!registration?.active) return
+  if (!registration?.active || registration.scope !== new URL('./', location.href).href) return
   const name = 'vocabulary-garden:' + registration.scope + ':audio-v1'
   const cache = await caches.open(name)
   const paths = new Set((await cache.keys()).map((request) => request.url))
@@ -1145,7 +1145,13 @@ async function download() {
   downloading = true
   offlineStatus('正在检查语音包…')
   try {
-    const { cache, packs } = await speechPacks()
+    const data = await speechPacks()
+    if (!data) {
+      downloading = false
+      offlineStatus('下载离线语音包 · 约 33 MB')
+      return notify('离线功能尚未就绪，请联网刷新后重试')
+    }
+    const { cache, packs } = data
     const queue = [...packs.entries()]
     let completed = 0
     async function processNext() {
