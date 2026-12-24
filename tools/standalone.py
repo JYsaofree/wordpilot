@@ -56,7 +56,11 @@ start = """
 const dataFiles=DATA
 const illustrations=IMAGES
 async function readAsset(path) {
-    const bytes = Uint8Array.from(atob(dataFiles[path]),ch=>ch.charCodeAt(0))
+    const data = dataFiles[path]
+    if (Uint8Array.fromBase64) return new Response(Uint8Array.fromBase64(data))
+    const binary = atob(data)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
     return new Response(bytes)
 }
 """

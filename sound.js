@@ -11,6 +11,10 @@ export function silence() {
 function speechSynthesisSafe() {
   return window.speechSynthesis
 }
+export async function audioIndex() {
+  ranges ||= await fetch('./data/audio.json').then((r) => r.json())
+  return ranges
+}
 export async function speak(k, w, s, notify) {
   silence()
   const id = token
@@ -31,7 +35,7 @@ export async function speak(k, w, s, notify) {
   } else await bundled()
   async function bundled() {
     try {
-      ranges ||= await fetch('./data/audio.json').then((r) => r.json())
+      await audioIndex()
       if (!Object.hasOwn(ranges, k)) {
         if (id === token) notify('自定义词需要设备安装对应的英语语音，并选择自动发音')
         return

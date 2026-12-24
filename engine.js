@@ -128,9 +128,28 @@ export function shuffle(list) {
   }
   return copy
 }
+function totals(s, date) {
+  return (s.days[date] ||= { new: 0, review: 0, correct: 0, answers: 0, seconds: 0 })
+}
+
+// Assign active seconds to the local day they start in, including sessions
+// that span midnight. The caller caps idle time before passing the range.
+export function addStudyTime(s, start, end) {
+  let cursor = start
+  while (cursor + 1000 <= end) {
+    const midnight = new Date(day(1, cursor) + 'T00:00').getTime()
+    const elapsed = Math.min(
+      Math.floor((end - cursor) / 1000),
+      Math.ceil((midnight - cursor) / 1000),
+    )
+    totals(s, day(0, cursor)).seconds += elapsed
+    cursor += elapsed * 1000
+  }
+  return cursor
+}
+
 export function record(s, key, grade, now = Date.now()) {
-  const d = day(0, now)
-  const stats = (s.days[d] ||= { new: 0, review: 0, correct: 0, answers: 0, seconds: 0 })
+  const stats = totals(s, day(0, now))
   const old = s.cards[key]
   if (grade === 'skip') stats.skips = (stats.skips || 0) + 1
   else if (!old) stats.new++
@@ -265,6 +284,7 @@ export function validate(s, dict) {
         a.items.length > 0 &&
         a.items.length <= 500,
     )
+    check(a.book === undefined || Object.hasOwn(books, a.book))
     check(
       count(a.index) &&
         a.index < a.items.length &&
@@ -290,7 +310,7 @@ export function validate(s, dict) {
             i.type,
           ),
       )
-      if (i.type === 'blank') check(dict[i.k]?.ex)
+      if (i.type === 'blank') check(dict[canonical(i.k)]?.ex)
       if (i.type === 'contrast') check(dict[i.k]?.pair)
       if (['listen', 'choose', 'meaning', 'contrast'].includes(i.type))
         check(Array.isArray(i.choices) && i.choices.includes(i.k) && i.choices.every(valid))
