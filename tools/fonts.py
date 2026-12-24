@@ -7,6 +7,7 @@ from fontTools.ttLib import TTFont
 root = Path(__file__).resolve().parents[1]
 ui = (
     "".join(p.read_text() for p in root.glob("*.js"))
+    + "".join(p.read_text() for p in (root / "cloud").glob("*.mjs"))
     + (root / "index.html").read_text()
 )
 for weight, text in [

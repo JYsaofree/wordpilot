@@ -1,0 +1,239 @@
+// Public contract for the offline-first Yaji v1 engine. Use one serialized queue per account and device.
+const settings = ['book', 'goal', 'batch', 'theme', 'accent', 'voice', 'order', 'autoplay']
+const maps = { custom: 'custom', card: 'cards', note: 'notes', day: 'days' }
+const counters = ['new', 'review', 'correct', 'answers', 'seconds', 'skips']
+const own = (o, k) => Object.hasOwn(o, k)
+const copy = structuredClone
+const slot = (k, id) => JSON.stringify([k, id])
+const bytes = (x) => new TextEncoder().encode(JSON.stringify(x)).length
+function canonical(x) {
+  if (Array.isArray(x)) return x.map(canonical)
+  if (x && typeof x === 'object')
+    return Object.fromEntries(
+      Object.keys(x)
+        .sort()
+        .map((k) => [k, canonical(x[k])]),
+    )
+  return x
+}
+const equal = (x, y) => JSON.stringify(canonical(x)) === JSON.stringify(canonical(y))
+
+// The v1 RPC reserves "prototype", a real CET word. Use a namespaced
+// wire key. Custom book membership for this built-in word is boolean.
+const prototypeKey = 'word:prototype'
+const membershipKey = 'book:prototype'
+function flatten(s) {
+  const r = new Map()
+  const put = (kind, key, value) => {
+    if (key === 'prototype') {
+      if (kind === 'custom') return put('star', membershipKey, true)
+      key = prototypeKey
+    }
+    r.set(slot(kind, key), { kind, key, value: copy(value) })
+  }
+  for (const key of settings) put('setting', key, s[key])
+  for (const [kind, field] of Object.entries(maps)) {
+    for (const [key, v] of Object.entries(s[field])) put(kind, key, v)
+  }
+  for (const key of s.stars) put('star', key, true)
+  if (s.session) put('session', 'current', s.session)
+  return r
+}
+
+// No credentials, writer token or local IndexedDB revision goes into the upload.
+export function createBridge({ initial, validate }, dictionary) {
+  const check = (s) => validate(copy(s), dictionary)
+  function restore(items) {
+    const s = initial()
+    for (const { kind, key: wireKey, value } of items) {
+      let key = wireKey
+      if (value === null) continue
+      if (typeof key !== 'string' || ['constructor', 'prototype', '__proto__'].includes(key))
+        throw Error('Invalid item key')
+      if (kind === 'star' && key === membershipKey && value === true) {
+        const { w, zh } = dictionary.prototype
+        s.custom.prototype = { w, zh }
+        continue
+      }
+      if (key === prototypeKey && ['star', 'note', 'card'].includes(kind)) key = 'prototype'
+      if (kind === 'setting' && settings.includes(key)) s[key] = copy(value)
+      else if (kind === 'star' && value === true) s.stars.push(key)
+      else if (kind === 'session' && key === 'current') s.session = copy(value)
+      else if (own(maps, kind)) s[maps[kind]][key] = copy(value)
+      else throw Error('Unsupported item')
+    }
+    return check(s)
+  }
+  function current(rep) {
+    return restore(Object.values(rep.rows))
+  }
+  function stage(rep, local, { mode = 'edit', since = null } = {}) {
+    if (!rep.ready || rep.pending.length || rep.conflict)
+      throw Error('Pull or flush the existing queue first')
+    if (!['edit', 'import', 'restore'].includes(mode)) throw Error('Unsupported sync mode')
+    if (mode === 'import' && rep.cursor !== 0) throw Error('已有云端进度，必须先预览合并')
+    // Only edits made AFTER a queued upload belong to the next request. An
+    // interrupted push can have committed upstream even before its HTTP reply.
+    const remote = flatten(current(rep)),
+      before = since ? flatten(check(since)) : remote
+    const after = flatten(check(local))
+    const base = (id) => {
+      const rev = rep.rows[id]?.rev ?? 0
+      // A remote change during the previous upload must cause a normal CAS
+      // conflict rather than granting the local writer a version it never saw.
+      if (since && !equal(before.get(id)?.value, remote.get(id)?.value)) return rev ? 0 : 1
+      return rev
+    }
+    const ops = []
+    for (const [id, { kind, key, value }] of after) {
+      if (before.has(id) && equal(before.get(id).value, value)) continue
+      if (kind === 'day' && mode === 'edit') {
+        const prior = before.get(id)?.value || {}
+        const delta = Object.fromEntries(
+          counters.map((f) => [f, (value[f] ?? 0) - (prior[f] ?? 0)]),
+        )
+        if (Object.values(delta).some((n) => n < 0) || delta.correct > delta.answers)
+          throw Error('统计回退需先预览恢复')
+        if (Object.values(delta).some((n) => n > 0))
+          ops.push({ kind, key, op: 'add', value: delta })
+      } else if (!equal(remote.get(id)?.value, value))
+        ops.push({ kind, key, base: base(id), value })
+    }
+    for (const [id, { kind, key }] of before) {
+      if (!after.has(id)) {
+        if (kind === 'day' && mode === 'edit') throw Error('删除历史统计需先预览恢复')
+        if (remote.has(id)) ops.push({ kind, key, base: base(id), value: null })
+      }
+    }
+    // Leave headroom for JSONB whitespace and large practice sessions.
+    const groups = []
+    let group = [],
+      size = 0
+    for (const op of ops) {
+      const n = bytes(op)
+      if (group.length && (group.length >= 100 || size + n > 300000)) {
+        groups.push(group)
+        group = []
+        size = 0
+      }
+      group.push(op)
+      size += n
+    }
+    if (group.length) groups.push(group)
+    return { ...rep, pending: groups, ready: !groups.length }
+  }
+  return { stage, current, restore }
+}
+
+export function newReplica(owner, device = crypto.randomUUID()) {
+  if (!owner || !device) throw Error('Missing account/device')
+  return {
+    protocol: 1,
+    owner,
+    device,
+    seq: 1,
+    cursor: 0,
+    rows: {},
+    pending: [],
+    conflict: null,
+    ready: false,
+  }
+}
+
+// Save the staged replica in IndexedDB before calling exchange. Never pass a guest state implicitly.
+// persist() must durably store the replacement metadata for this account before resolving.
+export async function exchange(start, api, persist) {
+  if (!start.owner || api.owner !== start.owner || start.protocol !== 1)
+    throw Error('Account or protocol mismatch')
+  if (typeof persist !== 'function') throw Error('Durable storage required')
+  if (start.conflict) return start
+  let r = copy(start)
+  while (r.pending.length) {
+    const p = r.pending[0]
+    const a = await api.rpc('yaji_push', { p_device: r.device, p_seq: r.seq, p_changes: p })
+    if (!a?.ok) {
+      if (a?.error !== 'conflict') throw Error('拒绝写入 ' + (a?.error || 'unknown'))
+      const mine = p.find((x) => x.kind === a.kind && x.key === a.key)
+      if (!mine) throw Error('Invalid conflict response')
+      // Both learners answered, but only the first device introduced this
+      // word. The rejected batch has not committed and can still be changed.
+      if (
+        mine.kind === 'card' &&
+        mine.base === 0 &&
+        !r.rows[slot(mine.kind, mine.key)] &&
+        mine.value &&
+        !mine.value.skipped &&
+        a.value &&
+        !a.value.skipped
+      ) {
+        const day = r.pending
+          .flat()
+          .find((x) => x.kind === 'day' && x.op === 'add' && x.key === mine.value.first)
+        if (day?.value.new > 0) day.value.new--
+      }
+      // The two devices already agree. A stale revision alone needs no user choice.
+      if (equal(mine.value, a.value)) {
+        p.splice(p.indexOf(mine), 1)
+        if (!p.length) r.pending.shift()
+        await persist(copy(r))
+        continue
+      }
+      r.conflict = {
+        kind: a.kind,
+        key: a.key,
+        mine: copy(mine.value),
+        theirs: copy(a.value),
+        rev: a.rev,
+      }
+      await persist(copy(r))
+      return r
+    }
+    if (a.seq !== r.seq || a.last - a.first + 1 !== p.length) throw Error('Invalid receipt')
+    r.pending.shift()
+    r.seq++
+    r.ready = false
+    await persist(copy(r))
+  }
+  // A push receipt is not a read cursor. Other devices may have written in between.
+  for (let page = 0; page < 500; page++) {
+    const a = await api.rpc('yaji_pull', { p_after: r.cursor, p_limit: 200 })
+    if (
+      !a?.ok ||
+      !Number.isSafeInteger(a.next) ||
+      a.next < r.cursor ||
+      (a.more && a.next === r.cursor)
+    )
+      throw Error('同步游标异常，请保留本地记录')
+    let last = r.cursor
+    for (const item of a.items) {
+      if (!Number.isSafeInteger(item.rev) || item.rev <= last) throw Error('Invalid item order')
+      r.rows[slot(item.kind, item.key)] = item
+      last = item.rev
+    }
+    if (last !== a.next) throw Error('Invalid read cursor')
+    r.cursor = a.next
+    r.ready = !a.more
+    if (r.ready) {
+      await persist(copy(r))
+      return r
+    }
+    if (page % 25 === 24) await persist(copy(r))
+  }
+  throw Error('同步未完成，等待下一次重试')
+}
+
+// Require an explicit decision. Rebase only the selected record, never a whole profile.
+export function resolveConflict(rep, choice) {
+  if (!rep.conflict || !['mine', 'theirs'].includes(choice)) throw Error('请选择保留哪一项')
+  const r = copy(rep),
+    c = r.conflict
+  const p = r.pending[0],
+    idx = p.findIndex((x) => x.kind === c.kind && x.key === c.key)
+  if (idx < 0) throw Error('Missing conflicted operation')
+  if (choice === 'mine') p[idx].base = c.rev
+  else p.splice(idx, 1)
+  if (!p.length) r.pending.shift()
+  r.conflict = null
+  r.ready = false
+  return r
+}

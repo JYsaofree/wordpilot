@@ -35,6 +35,9 @@ icons = (
 html = html.replace("<body>", "<body>" + icons)
 code = "\n".join(read(f + ".js") for f in ("engine", "storage", "sound", "app"))
 code = re.sub(r"^import .*?from [^\n]+", "", code, flags=re.M | re.S)
+# The web entry uses namespaces. The standalone bundle already inlines
+# storage.js and never evaluates the web-only branch.
+code = code.replace("guest.load()", "load()").replace("guest.save", "save").replace("guest.flushPending", "flushPending")
 code = code.replace("./assets/icons.svg#", "#symbol-")
 code = code.replace("fetch(", "readAsset(")
 files = {f"./data/{f.name}": encoded(f) for f in (root / "data").glob("*")}

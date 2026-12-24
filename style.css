@@ -2469,3 +2469,150 @@ dialog h1 {
 .wordActions small {
   flex: 1 1 120px;
 }
+
+/* Account controls share the settings palette, including night mode. */
+.accountBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.accountBadge:is([data-status='有冲突'], [data-status='待重试'], [data-status='需登录']) {
+  color: var(--red);
+  outline: 1px solid currentColor;
+}
+.accountBadge[data-status='离线'] {
+  color: var(--muted);
+  background: var(--gray);
+}
+.accountDialog {
+  width: min(480px, 94%);
+}
+.syncBanner {
+  background: var(--soft);
+  border-radius: 17px;
+  padding: 16px 18px;
+  margin: 18px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.syncBanner img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.syncBanner b {
+  font-size: 17px;
+  color: var(--accent);
+}
+.syncBanner p,
+.syncLesson,
+#syncPanel [role='status'] {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 5px 0 0;
+}
+#syncPanel [role='status'] {
+  color: var(--accent);
+  text-align: center;
+}
+#syncPanel [role='status']:empty {
+  display: none;
+}
+#yajiLogin label {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 14px;
+  font-weight: 600;
+}
+#yajiLogin input {
+  width: 100%;
+  padding: 12px;
+  font-weight: 400;
+}
+#yajiLogin {
+  margin-bottom: 16px;
+}
+.syncStats,
+.versions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  margin: 20px 0;
+  text-align: center;
+}
+.syncStats b {
+  font: 750 23px Nunito, sans-serif;
+  display: block;
+}
+.syncStats div + div {
+  border-left: 1px solid var(--line);
+}
+.syncStats small {
+  font-size: 12px;
+}
+.syncLesson {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 10px 12px;
+  margin-bottom: 15px;
+  border-radius: 10px;
+  background: var(--gray);
+}
+.versions {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
+  text-align: left;
+}
+.versions > div {
+  display: flex;
+  flex-direction: column;
+  background: var(--gray);
+  padding: 12px;
+  border-radius: 14px;
+}
+.versions .choiceText,
+.versions pre {
+  margin: 8px 0 auto;
+  white-space: pre-wrap;
+  max-height: 10em;
+  overflow: auto;
+}
+@media (min-width: 701px) and (max-width: 1050px), (max-width: 430px) {
+  .accountBadge {
+    width: 36px;
+    padding: 0;
+  }
+  .accountBadge span {
+    display: none;
+  }
+  .accountBadge:is([data-status='待同步'], [data-status='待载入'], [data-status='同步中']) {
+    box-shadow: inset 0 -3px 0 #d49c36;
+  }
+}
+@media (max-width: 380px) {
+  .accountDialog .two, .versions {
+    grid-template-columns: 1fr;
+  }
+  .accountDialog .syncBanner img {
+    width: 46px;
+  }
+  .top {
+    gap: 4px;
+  }
+  .top .tools {
+    gap: 2px;
+  }
+}
