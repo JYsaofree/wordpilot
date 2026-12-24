@@ -1,6 +1,6 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v6'
-// Keep downloaded speech across UI releases. Bump only when rebuilding the packs.
+const cacheName = prefix + 'app-v7'
+// A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
   './',
@@ -52,10 +52,33 @@ async function migrateSpeech() {
   }
   if (!(await old.keys()).length) await caches.delete(legacy)
 }
+async function refreshSpeech() {
+  if (!(await caches.has(audioCache))) return
+  const audio = await caches.open(audioCache)
+  const oldFiles = await audio.keys()
+  const current = await caches.open(cacheName)
+  const index = await (await current.match('data/audio.json')).json()
+  const packs = new Set(Object.values(index).flatMap((entry) => [entry.us[0], entry.gb[0]]))
+  const available = new Set(oldFiles.map((request) => request.url.split('/').pop().split('.')[0]))
+  // Only extend a complete v2 download. Other users fetch new packs on demand.
+  const complete = ['us', 'gb'].every((locale) =>
+    Array.from({ length: 28 }, (_, i) => locale + i).every((name) => available.has(name)),
+  )
+  if (complete) {
+    const added = [...packs].filter((name) => !available.has(name))
+    await audio.addAll(
+      added.map((name) => new Request('data/' + name + '.bin', { cache: 'reload' })),
+    )
+  }
+  for (const request of oldFiles) {
+    if (!packs.has(request.url.split('/').pop().split('.')[0])) await audio.delete(request)
+  }
+}
 self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
       await migrateSpeech().catch(() => console.warn('旧版离线语音未能全部迁移，请重新下载'))
+      await refreshSpeech().catch(() => console.warn('新增语音包稍后可在设置中下载'))
       for (const key of await caches.keys()) {
         if (key.startsWith(prefix) && key !== cacheName && key !== audioCache)
           await caches.delete(key)

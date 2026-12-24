@@ -9,25 +9,52 @@ root = Path(__file__).resolve().parents[1]
 words = json.loads((root / "data/words.json").read_text())
 audio = json.loads((root / "data/audio.json").read_text())
 assert words.keys() == audio.keys()
-assert len(words) == 6937
+assert len(words) == 7341
+assert not {"reservior", "uptodate"} & words.keys()
+assert sum("ex" in w for w in words.values()) == 5664
+assert sum("usage" in w for w in words.values()) == 130
+assert all(
+    key in words
+    for key in dict(
+        line.strip().split("\t")
+        for line in (root / "data/uk.tsv").read_text().splitlines()
+    )
+)
+pack_names = set()
 for lang in ("gb", "us"):
     prev = {}
-    for k, v in words.items():
+    for k in audio:
+        v = words[k]
         assert k == v["w"].lower() and re.search("[一-龥]", v["zh"])
         if "pair" in v:
             assert words[v["pair"][0]]["pair"][0] == k
         if "ex" in v:
-            assert re.search(r"\b" + re.escape(k) + r"\b", v["ex"][0], re.I)
+            en, zh, credit, *variant = v["ex"]
+            target = variant[0] if variant else k
+            assert re.fullmatch("[a-z]+(?:-[a-z]+)*", target)
+            assert len(re.findall(r"\b" + re.escape(target) + r"\b", en, re.I)) == 1, (
+                k,
+                en,
+            )
+            assert re.search("[一-龥]", zh)
+            assert len(re.findall("#[0-9]+", credit)) == 2
+            if variant:
+                assert ":" + target in v["forms"]
+        for field in ("syn", "ant", "related"):
+            assert all(item in words for item in v.get(field, []))
+        if "ex" in v:
             assert "tatoeba" in v["ex"][2]
         pack, a, b = audio[k][lang]
         assert pack.startswith(lang) and a == prev.get(pack, 0) and a < b
         prev[pack] = b
+        pack_names.add(pack + ".bin")
         with (root / "data" / (pack + ".bin")).open("rb") as f:
             f.seek(a)
             assert f.read(1) == b"\xff"
     assert all(
         (root / "data" / (p + ".bin")).stat().st_size == n for p, n in prev.items()
     )
+assert {file.name for file in (root / "data").glob("*.bin")} == pack_names
 print("Data and audio offsets OK", len(words), len(audio) * 2, flush=True)
 base = sys.argv[1]
 browser = sys.argv[2] if len(sys.argv) > 2 else "chrome"
@@ -47,7 +74,10 @@ with sync_playwright() as pw:
     page.set_default_timeout(15000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    page.on("response", lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None)
+    page.on(
+        "response",
+        lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None,
+    )
     page.add_init_script(
         """window.played=0; document.addEventListener('playing',()=>window.played++,true);
     const nativePlay=HTMLMediaElement.prototype.play;
@@ -97,7 +127,10 @@ with sync_playwright() as pw:
             else:
                 if i["type"] == "blank":
                     has("______")
-                page.fill("#spelling", i["k"].upper())
+                target = i["k"]
+                if i["type"] == "blank" and len(words[target]["ex"]) == 4:
+                    target = words[target]["ex"][3]
+                page.fill("#spelling", target.upper())
                 page.press("#spelling", "Enter")
             has("回答正确")
             click("advance")
@@ -267,13 +300,17 @@ with sync_playwright() as pw:
             "document.querySelector('[data-act=offline]').innerText.includes('已就绪')",
             timeout=120000,
         )
-        assert page.evaluate(
+        cached = page.evaluate(
             """async () => {
               const names = await caches.keys()
               const audio = names.find(name => name.includes(':audio-'))
-              return (await (await caches.open(audio)).keys()).length
+              return (await (await caches.open(audio)).keys()).map(r=>r.url.split("/").pop())
             }"""
-        ) == len(prev) * 2
+        )
+        assert set(cached) == pack_names, (
+            pack_names - set(cached),
+            set(cached) - pack_names,
+        )
         ctx.set_offline(True)
         page.reload()
         page.wait_for_selector(".hero")

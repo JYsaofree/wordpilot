@@ -5,25 +5,28 @@ import json
 import re
 from pathlib import Path
 from collections import defaultdict, Counter
-from opencc import OpenCC
+from examples import select
+from pronunciation import pronunciations
 
 root = Path(__file__).resolve().parents[1]
 data = root / "data"
+usage_notes = {}
+for line in (root / "tools/usage.txt").read_text().splitlines():
+    key, phrase, note = line.split("|")
+    assert key not in usage_notes
+    usage_notes[key] = [phrase, note]
 pairs = {}
 for line in (root / "tools/pairs.txt").read_text().splitlines():
     a, b, note, one, two = line.split("|")
+    assert a not in pairs and b not in pairs
     pairs[a] = [b, note, one]
     pairs[b] = [a, note, two]
 
 
-def ipa(file):
-    return dict(line.rstrip().split("\t") for line in open(file) if "\t" in line)
-
-
-us = ipa("us.txt")
-uk = ipa("uk.txt")
+us, uk = pronunciations()
 rows = {}
 rank = []
+collocations = {}
 for r in csv.DictReader(open("ecdict.csv")):
     w = r["word"]
     k = w.lower()
@@ -31,13 +34,21 @@ for r in csv.DictReader(open("ecdict.csv")):
     freq = int(r["frq"] or 0)
     if not re.search("[一-龥]", r["translation"]):
         continue
-    if 0 < freq < 4000 and re.fullmatch("[a-z]+", w):
+    if re.fullmatch("[a-z]+ [a-z]+", w) and not r["translation"].lstrip().startswith(
+        "["
+    ):
+        collocations[w] = r["translation"].split(r"\n")[0].strip()
+    if k in {"reservior", "uptodate"}:
+        continue
+    if k == "reservoir":
+        tags.insert(0, "cet4")
+    if 0 < freq < 6000 and re.fullmatch("[a-z]+", w):
         rank.append((freq, k))
     elif not tags and k not in pairs:
         continue
     r["books"] = tags
     rows[k] = r
-for _, k in sorted(rank)[:2000]:
+for _, k in sorted(rank)[:4000]:
     rows[k]["books"].append("core")
 for k in pairs:
     rows[k]["books"].append("mix")
@@ -46,6 +57,7 @@ rows = {k: r for k, r in rows.items() if r["books"]}
 # WordNet pointer indices are hexadecimal and start at 1.
 senses = {}
 antonyms = defaultdict(list)
+derived = defaultdict(list)
 synonyms = defaultdict(list)
 phrases = defaultdict(list)
 for pos in ["noun", "verb", "adj", "adv"]:
@@ -65,29 +77,79 @@ for pos in ["noun", "verb", "adj", "adv"]:
                     phrases[first].append(w.replace("_", " "))
                     phrases[last].append(w.replace("_", " "))
         for i in range(end + 1, end + 1 + 4 * int(parts[end]), 4):
-            if parts[i] == "!":
+            if parts[i] in ("!", "+"):
                 source = int(parts[i + 3][:2], 16) - 1
                 target = int(parts[i + 3][2:], 16) - 1
-                antonyms[words[source]].append((pos, parts[i + 1], target))
+                target_pos = {
+                    "n": "noun",
+                    "v": "verb",
+                    "a": "adj",
+                    "s": "adj",
+                    "r": "adv",
+                }[parts[i + 2]]
+                pointers = antonyms if parts[i] == "!" else derived
+                if source >= 0 and target >= 0:
+                    pointers[words[source]].append((target_pos, parts[i + 1], target))
 
-examples = {}
-converter = OpenCC("t2s")
-for line in open("cmn.txt"):
-    en, zh, by = line.rstrip().split("\t")
-    if not 22 <= len(en) <= 95 or not 5 <= len(zh) <= 52:
-        continue
-    if not re.match("[A-Z]", en) or re.search(
-        r"\b(kill|rape|suicide|fuck|sex|shit|murder|naked|drunk|gun)\b", en, re.I
-    ):
-        continue
-    for k, count in Counter(re.findall(r"[a-z]+(?:-[a-z]+)*", en.lower())).items():
-        if count != 1 or k not in rows or k in examples:
-            continue
-        if re.search(r"\b" + re.escape(k) + r"['’]", en, re.I):
-            continue
-        examples[k] = [en, converter.convert(zh), by]
+examples, usage = select(rows)
+# Keep dictionary phrases observed in the sentence corpus ahead of rarer compounds.
+for first, last in sorted(usage, key=usage.get, reverse=True):
+    phrase = first + " " + last
+    if phrase in collocations and usage[first, last] >= 2:
+        for key in (first, last):
+            if key in rows and len(key) > 2:
+                phrases[key].append(phrase)
+for key, values in phrases.items():
+    values.sort(key=lambda p: (p not in collocations, -usage[tuple(p.split())]))
 
 fix = {
+    "internet": "n. 互联网，因特网",
+    "funding": "n. 资金，资助，经费",
+    "remaining": "adj. 剩余的，留下的",
+    "increasing": "adj. 越来越多的，不断增长的",
+    "depending": "v. 依赖，取决于（depend 的现在分词）",
+    "trading": "n. 交易，贸易",
+    "processing": "n. 加工，处理",
+    "emerging": "adj. 新兴的，逐渐出现的",
+    "faster": "adj. 更快的\nadv. 更快地（fast 的比较级）",
+    "laptop": "n. 笔记本电脑",
+    "rainforest": "n. 雨林",
+    "cyberspace": "n. 网络空间",
+    "bipedal": "adj. 两足的，用两足行走的",
+    "grants": "n. 助学金，拨款（grant 的复数）\nv. 批准，授予（grant 的第三人称单数）",
+    "reflexion": "n. 反射，倒影，思考（亦作 reflection）",
+    "pro": "n. 专业人士，赞成的理由\nadj. 专业的\nprep. 支持，赞成",
+    "re": "prep. 关于（常见于信件或邮件主题）",
+    "gop": "abbr. 美国共和党（Grand Old Party）",
+    "record": "n. 记录，纪录，唱片\nv. 录制，记录",
+    "conduct": "v. 进行，实施，指挥，传导\nn. 行为，举止",
+    "increase": "v. 增长，增加\nn. 增加，增幅",
+    "provide": "v. 提供，供应，规定",
+    "develop": "v. 发展，开发，培养，逐渐形成",
+    "discover": "v. 发现，发觉，找到",
+    "support": "v. 支持，支撑，赡养\nn. 支持，帮助，支撑物",
+    "credit": "n. 信用，学分，赞扬，信贷\nv. 归功于，认可",
+    "present": "adj. 现在的，出席的\nn. 礼物，目前\nv. 展示，提出，颁发",
+    "address": "n. 地址，演讲\nv. 处理，向…讲话，称呼",
+    "issue": "n. 议题，问题，期号\nv. 发布，发行",
+    "subject": "n. 主题，学科，主语，实验对象\nadj. 受…支配的\nv. 使遭受",
+    "vitamine": "n. 维生素（旧拼法，现多写 vitamin）",
+    "cigaret": "n. 香烟（亦作 cigarette）",
+    "gramme": "n. 克（亦作 gram）",
+    "equipe": "n. 运动队（源自法语）",
+    "attent": "adj. 留心的（古语，今常用 attentive）",
+    "up-to-date": "adj. 最新的，跟上时代的",
+    "online": "adj. 在线的，联网的\nadv. 在线地",
+    "greatest": "adj. 最伟大的，最大的（great 的最高级）",
+    "benefit": "n. 益处，好处，福利\nv. 使受益，得益",
+    "opportunity": "n. 机会，时机",
+    "challenge": "n. 挑战，质疑\nvt. 向…挑战，质疑",
+    "explore": "v. 探索，探究，探讨",
+    "adapt": "v. 适应，改编，改造",
+    "focus": "n. 焦点，重点\nv. 集中，聚焦",
+    "influence": "n. 影响，影响力\nvt. 影响",
+    "experience": "n. 经验，经历\nvt. 经历，体验",
+    "environment": "n. 环境，周围状况",
     "the": "art. 定冠词，指特定的人或事物",
     "a": "art. 一（个），某一",
     "can": "aux. 能，会，可以\nn. 罐头，金属罐",
@@ -161,7 +223,10 @@ for k in sorted(rows, key=order):
         "forms": r["exchange"] if k != "equipe" else None,
         "ex": examples.get(k),
         "pair": pairs.get(k),
+        "usage": usage_notes.get(k),
     }
+    if k == "gop":
+        entry["w"] = "GOP"
     if k in common:
         phrases[k].insert(0, common[k])
     if k in notes:
@@ -223,6 +288,14 @@ for k in sorted(rows, key=order):
             )
     for field, items in [
         ("syn", synonyms[k]),
+        (
+            "related",
+            [
+                senses[p, j][i]
+                for p, j, i in derived[k]
+                if senses[p, j][i] in rows and senses[p, j][i] != k
+            ],
+        ),
         ("phrase", phrases[k]),
         (
             "ant",
@@ -230,6 +303,16 @@ for k in sorted(rows, key=order):
         ),
     ]:
         entry[field] = list(dict.fromkeys(items))[:3]
+    entry["phrase"] = [
+        (
+            p + " · " + collocations[p].replace(", ", "，")
+            if p in collocations
+            and len(collocations[p]) <= 22
+            and re.search("[一-龥]", collocations[p])
+            else p
+        )
+        for p in entry["phrase"]
+    ]
     result[k] = {f: v for f, v in entry.items() if v}
     assert re.search("[一-龥]", result[k]["zh"]), (k, lines)
 (data / "words.json").write_text(

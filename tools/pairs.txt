@@ -38,3 +38,43 @@ valuable|invaluable|invaluable 表示极其宝贵，程度强于 valuable。|val
 lately|late|lately 表示最近，late 可表示迟到。|have you seen her lately|arrive late
 hard|hardly|hard 作副词可指努力地，hardly 表示几乎不。|work hard|hardly ever
 wander|wonder|wander 表示漫步或走神，wonder 表示想知道或惊叹。|wander around|no wonder
+acquire|require|acquire 表示获得或学会，require 表示需要或要求。|acquire knowledge|require attention
+arise|arouse|arise 多指问题出现，arouse 指引起某种反应，后接宾语。|problems arise|arouse curiosity
+board|broad|board 可指木板或董事会，broad 表示宽广的。|board of directors|a broad range
+breath|breathe|breath 是名词，breathe 是动词，注意词尾发音不同。|take a deep breath|breathe deeply
+career|carrier|career 表示职业生涯，carrier 指运输者或携带者。|a career in law|an air carrier
+cite|quote|cite 强调援引作证，quote 常指逐字引述。|cite evidence|quote a passage
+climate|climax|climate 表示气候或氛围，climax 是高潮。|climate change|reach a climax
+cooperate|coordinate|cooperate 是合作，coordinate 强调协调各方的行动。|cooperate with others|coordinate efforts
+crash|crush|crash 指碰撞或崩溃，crush 强调挤压或压碎。|a car crash|crush ice
+decline|decrease|都可表示减少。decline 还可以表示婉拒，decrease 着重数量下降。|decline an invitation|a decrease in costs
+device|devise|device 是装置或手段，devise 是想出或设计。|a mobile device|devise a plan
+distinct|distinctive|distinct 强调明显或不同，distinctive 强调有辨识度。|two distinct groups|a distinctive style
+domestic|dominant|domestic 可表示国内的或家庭的，dominant 表示占主导地位的。|domestic demand|a dominant role
+draft|drift|draft 可指草稿，drift 可指漂流或逐渐偏离。|a first draft|drift away
+eligible|illegible|eligible 表示符合条件，illegible 表示字迹难辨。|eligible for a grant|illegible handwriting
+eminent|imminent|eminent 形容人杰出，imminent 指事情即将发生。|an eminent scientist|an imminent threat
+eventually|possibly|eventually 表示最终，possibly 表示可能。|eventually succeed|could possibly happen
+expect|anticipate|expect 表示预料或期待，anticipate 还可强调预见后提前行动。|expect a reply|anticipate problems
+faculty|facility|faculty 可指全体教员或能力，facility 可指设施。|faculty members|a research facility
+farther|further|farther 常谈实际距离，further 也能指抽象程度或额外内容。|walk farther|further research
+former|formal|former 表示先前的或前者，formal 指正式的。|a former student|formal education
+industrial|industrious|industrial 与工业有关，industrious 指人勤奋。|industrial production|an industrious student
+intense|intensive|intense 强调程度强烈，intensive 强调集中投入。|intense pressure|intensive training
+internal|international|internal 是内部的，international 是国际的。|internal affairs|international trade
+literary|literal|literary 表示文学的，literal 表示字面上的。|a literary work|a literal translation
+moral|morale|moral 与道德有关，morale 是士气。|a moral duty|boost morale
+permission|admission|permission 是许可，admission 可指准入、入学或承认。|ask for permission|university admission
+precede|proceed|precede 表示在…之前，proceed 表示继续进行。|precede a meeting|proceed with the project
+preserve|reserve|preserve 强调保护或保存，reserve 强调留作后用或预订。|preserve traditions|reserve a seat
+quantity|quality|quantity 指数量，quality 指质量或品质。|a large quantity|air quality
+recent|resent|recent 是形容词，指最近的。resent 是动词，表示愤恨或介意。|a recent study|resent criticism
+reduce|deduce|reduce 表示减少，deduce 表示由证据推断。|reduce waste|deduce from the facts
+respond|response|respond 是动词，response 是名词，都可与 to 搭配。|respond to a request|in response to
+scene|scenery|scene 可指某个场景，scenery 泛指自然风景，通常不可数。|the opening scene|beautiful scenery
+secure|security|secure 可作形容词或动词，security 表示安全或保障。|secure a job|job security
+simulate|stimulate|simulate 指模拟，stimulate 指刺激或促进。|simulate a flight|stimulate growth
+source|resource|source 是来源，resource 是可供利用的资源。|a source of income|a natural resource
+statue|status|statue 是雕像，status 是地位或状态。|a bronze statue|social status
+supply|suppose|supply 表示供应，suppose 表示假定或认为。|water supply|suppose that
+vacation|vocation|vacation 是假期，vocation 指职业或使命感。|summer vacation|find a vocation
