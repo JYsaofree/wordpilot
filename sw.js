@@ -1,55 +1,55 @@
-const CACHE_NAME = 'wordpilot-v27-dev-shell';
-const ASSETS = [
+const cacheName = 'vocabulary-garden-20261224-v5'
+const shell = [
   './',
-  './index.html',
-  './styles.css',
-  './gold-lexicon.json',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './sample-words.txt'
-];
-
-self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const results = await Promise.allSettled(ASSETS.map(url => cache.add(new Request(url, { cache: 'reload' }))));
-    const failed = results.filter(r => r.status === 'rejected');
-    if (failed.length) console.warn('WordPilot dev SW skipped some optional assets', failed);
-    await self.skipWaiting();
-  })());
-});
-
-self.addEventListener('activate', event => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k.startsWith('wordpilot-') && k !== CACHE_NAME).map(k => caches.delete(k)));
-    await self.clients.claim();
-  })());
-});
-
-async function networkFirst(request) {
-  try {
-    const response = await fetch(request);
-    if (response && response.ok) {
-      const cache = await caches.open(CACHE_NAME);
-      cache.put(request, response.clone());
-    }
-    return response;
-  } catch (err) {
-    return (await caches.match(request)) || (await caches.match('./index.html'));
-  }
-}
-
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  if (event.request.mode === 'navigate' || /\.(js|css|html|json|png|txt)$/.test(url.pathname)) {
-    event.respondWith(networkFirst(event.request));
-  }
-});
-
-self.addEventListener('message', event => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
-});
+  'index.html',
+  'style.css',
+  'app.js',
+  'engine.js',
+  'sound.js',
+  'storage.js',
+  'manifest.webmanifest',
+  'data/words.json',
+  'data/uk.tsv',
+  'data/audio.json',
+  'assets/meadow.webp',
+  'assets/bud.png',
+  'assets/mark.png',
+  'assets/pwa192.png',
+  'assets/pwa512.png',
+  'assets/icons.svg',
+  'assets/budRegular.woff2',
+  'assets/budBold.woff2',
+  'assets/spell.png',
+  'assets/listen.png',
+  'assets/random.png',
+  'assets/errors.png',
+  'assets/blank.png',
+  'SOURCES.md',
+]
+self.addEventListener('install', (event) =>
+  event.waitUntil(caches.open(cacheName).then((c) => c.addAll(shell))),
+)
+self.addEventListener('activate', (event) =>
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) {
+        if (key.startsWith('vocabulary-garden-') && key !== cacheName) await caches.delete(key)
+      }
+      await self.clients.claim()
+    })(),
+  ),
+)
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(cacheName)
+      const hit = await cache.match(request, { ignoreSearch: true })
+      if (hit) return hit
+      const response = await fetch(request)
+      if (response.ok && request.url.endsWith('.bin')) await cache.put(request, response.clone())
+      return response
+    })(),
+  )
+})

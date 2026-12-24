@@ -1,0 +1,40 @@
+affect|effect|affect 通常作动词，表示影响。effect 常作名词，表示结果。|affect sleep|take effect
+accept|except|accept 是接受，except 表示排除在外。|accept an offer|except for
+adapt|adopt|adapt 可表示适应或改编，adopt 表示采用或收养。|adapt to change|adopt a policy
+advice|advise|advice 是不可数名词，advise 是动词。|a piece of advice|advise someone to do something
+economic|economical|economic 与经济有关，economical 强调节省。|economic growth|an economical car
+rise|raise|表示上升时 rise 不及物，raise 需要宾语。|rise sharply|raise prices
+lie|lay|lie 表示躺下时过去式为 lay，lay 表示放置时过去式为 laid。|lie down|lay the table
+borrow|lend|以说话人为中心，borrow 是借入，lend 是借出。|borrow from|lend a hand
+emigrate|immigrate|emigrate 着眼于离开的国家，immigrate 着眼于迁入的国家。|emigrate from|immigrate to
+personal|personnel|personal 指个人的，personnel 作名词指人员。|personal information|medical personnel
+principal|principle|principal 可指校长或主要的，principle 是原则。|school principal|in principle
+desert|dessert|dessert 多一个 s，指餐后甜点。desert 作名词指沙漠。|a desert island|have dessert
+ensure|insure|ensure 指确保，insure 常指投保。|ensure safety|insure a car
+compliment|complement|compliment 表示称赞，complement 表示补充或相配。|pay a compliment|a perfect complement
+historic|historical|historic 强调有历史意义，historical 表示与历史有关。|a historic event|historical research
+sensitive|sensible|sensitive 描述敏感，sensible 表示明智。|sensitive to light|a sensible choice
+loose|lose|loose 常作形容词，指松的。lose 是失去。|loose clothing|lose weight
+classic|classical|classic 强调典型或经典，classical 多指古典风格。|a classic example|classical music
+quiet|quite|quiet 描述安静，quite 是程度副词。|keep quiet|quite different
+access|assess|access 指接触或使用的机会，也可作动词。assess 指评估。|access to education|assess the risk
+beside|besides|beside 强调在旁边，besides 表示除此之外还有。|beside the river|besides English
+continual|continuous|continual 强调反复发生，continuous 强调持续不断。|continual interruptions|continuous improvement
+later|latter|later 表示时间较晚，latter 表示两者中的后者。|see you later|the latter half
+stationary|stationery|stationary 指静止的，stationery 是文具。|remain stationary|office stationery
+weather|whether|weather 是天气，whether 引导是否的选择。|weather forecast|whether or not
+sight|site|sight 与看见有关，site 表示地点或网站。|at first sight|construction site
+efficient|effective|efficient 强调投入少、效率高，effective 强调能达到预期效果。|efficient use|effective treatment
+respectful|respective|respectful 是恭敬的，respective 表示各自的。|a respectful tone|their respective roles
+expand|extend|expand 偏重规模或体积扩大，extend 可表示长度或时间延长。|expand a business|extend a deadline
+imply|infer|imply 是表达者暗示，infer 是接收者推断。|imply consent|infer from evidence
+conscious|conscience|conscious 是有意识的，conscience 表示良心。|a conscious decision|a clear conscience
+costume|custom|costume 指服装，custom 指习俗。|traditional costume|local custom
+through|thorough|through 表示穿过，thorough 是彻底的。|go through|a thorough check
+dairy|diary|dairy 与乳制品有关，diary 是日记。|dairy products|keep a diary
+assume|consume|assume 可表示假定，consume 表示消耗。|assume responsibility|consume energy
+reward|award|reward 偏重付出后的回报，award 常指正式颁发的奖。|a cash reward|win an award
+valuable|invaluable|invaluable 表示极其宝贵，程度强于 valuable。|valuable experience|invaluable support
+lately|late|lately 表示最近，late 可表示迟到。|have you seen her lately|arrive late
+hard|hardly|hard 作副词可指努力地，hardly 表示几乎不。|work hard|hardly ever
+wander|wonder|wander 表示漫步或走神，wonder 表示想知道或惊叹。|wander around|no wonder
