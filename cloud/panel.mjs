@@ -70,7 +70,9 @@ export function createPanel({
       badge.dataset.status = label
     }
     const reminder = document.querySelector('.homeReminder')
-    if (reminder && short !== '同步中') reminder.innerHTML = nudge()
+    // A background sync can finish between pointerdown and click.
+    if (reminder && short !== '同步中' && reminder.hasChildNodes() !== showGuestPrompt())
+      reminder.innerHTML = nudge()
     const el = open()?.querySelector('[role=status]')
     if (el && !open()?.querySelector('.accessForm')) el.textContent = msg
   }
@@ -129,8 +131,8 @@ export function createPanel({
           false: '关闭',
           gb: '英音',
           us: '美音',
-          auto: '设备优先',
-          offline: '内置语音',
+          auto: '自动 · 优先神经合成',
+          offline: '仅基础合成',
         }[value] ?? String(value)
       )
     return String(value)
@@ -175,8 +177,11 @@ export function createPanel({
     if (previous) previous.replaceChildren()
   })
   let guestProgress = false
+  function showGuestPrompt() {
+    return Boolean(profile && guestProgress && profile.canImport)
+  }
   function nudge() {
-    if (!profile || !guestProgress || !profile.canImport) return ''
+    if (!showGuestPrompt()) return ''
     return (
       '<button class="copyNudge" data-act="guestPreview">' +
       icon('book-open', 22) +
