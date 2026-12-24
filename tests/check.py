@@ -12,7 +12,13 @@ assert words.keys() == audio.keys()
 assert len(words) == 7341
 assert not {"reservior", "uptodate"} & words.keys()
 assert sum("ex" in w for w in words.values()) == 5664
-assert sum("usage" in w for w in words.values()) == 130
+assert sum("en" in w for w in words.values()) == 5702
+assert all(
+    w["en"][0] in ("n.", "v.", "adj.", "adv.") and k not in w["en"][1].lower()
+    for k, w in words.items()
+    if "en" in w
+)
+assert sum("usage" in w for w in words.values()) == 230
 assert all(
     key in words
     for key in dict(
@@ -26,6 +32,7 @@ for lang in ("gb", "us"):
     for k in audio:
         v = words[k]
         assert k == v["w"].lower() and re.search("[一-龥]", v["zh"])
+        assert all(not re.search(r"[<>\[\]]", text) for text in v.get("phrase", []))
         if "pair" in v:
             assert words[v["pair"][0]]["pair"][0] == k
         if "ex" in v:
@@ -119,6 +126,10 @@ with sync_playwright() as pw:
         while state()["session"]:
             i = item()
             if i.get("choices"):
+                if i["type"] == "definition":
+                    assert len(set(i["choices"])) == 4
+                    assert len({words[k]["en"][0] for k in i["choices"]}) == 1
+                    has(words[i["k"]]["en"][1])
                 click("choice " + str(i["choices"].index(i["k"])))
             elif i["type"] in ("card", "back"):
                 click("reveal")
@@ -264,7 +275,17 @@ with sync_playwright() as pw:
     click("switch")
     click("setbook cet4")
     click("go practice")
-    for m in ("stars", "blank", "listen", "recall", "reverse", "random", "contrast", "stage"):
+    for m in (
+        "stars",
+        "blank",
+        "listen",
+        "recall",
+        "reverse",
+        "random",
+        "contrast",
+        "definition",
+        "stage",
+    ):
         complete(m)
     click("start spell")
     click("unknown")

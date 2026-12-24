@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from collections import defaultdict, Counter
 from examples import select
+from definitions import definitions
 from pronunciation import pronunciations
 
 root = Path(__file__).resolve().parents[1]
@@ -53,6 +54,65 @@ for _, k in sorted(rank)[:4000]:
 for k in pairs:
     rows[k]["books"].append("mix")
 rows = {k: r for k, r in rows.items() if r["books"]}
+
+# Exclude proper names, duplicated glosses and accidental dictionary matches.
+collocations.pop("a snake", None)
+collocations.update(
+    {
+        "miracle play": "中世纪宗教奇迹剧",
+        "live in": "住在；寄宿在",
+        "come to": "达到；苏醒；谈到",
+        "on it": "正在处理此事",
+        "make it": "成功做到；及时赶到",
+        "put on": "穿上；上演；增加（体重）",
+        "go on": "继续；发生",
+        "have to": "不得不；必须",
+        "must have": "一定有；接过去分词时表示对过去的肯定推测",
+        "waiting list": "等候名单",
+        "long time": "很长时间；很久",
+        "gas pedal": "油门踏板",
+        "bird cage": "鸟笼",
+        "cream puff": "奶油泡芙",
+        "fresh fish": "鲜鱼",
+        "gift horse": "受赠的马，喻免费得到的东西",
+        "do with": "处理；将就使用",
+        "in that": "因为；在于",
+        "thank you": "谢谢你",
+        "up with": "支持；拥护",
+        "direct support": "直接支持",
+        "close support": "近距离支援",
+        "work experience": "工作经验",
+        "sense experience": "感官经验",
+        "the world": "世界",
+        "the same": "相同的事物；相同的",
+        "all the": "更加",
+        "be on": "正在进行；正在播出",
+        "be sick": "生病；呕吐",
+        "go and": "去做…",
+        "a lot": "很多；非常",
+        "a few": "几个；一些",
+        "a little": "一点儿；少许",
+        "kind of": "有几分；有点儿",
+        "out of": "从…中出来；用完",
+        "think of": "想到；认为",
+        "for example": "例如",
+        "equal opportunity": "平等的机会",
+        "photo opportunity": "拍照机会",
+        "benefit from": "从…中受益",
+        "focus on": "集中于；专注于",
+    }
+)
+
+
+def phrase_text(phrase):
+    meaning = collocations.get(phrase, "")
+    if not meaning or len(meaning) > 22 or not re.search("[一-龥]", meaning):
+        return phrase
+    meaning = re.sub(r"^(?:un|n|vi|vt|v|a|adj|adv|prep|conj)\.\s*", "", meaning)
+    meaning = re.sub(r"[<\[]([^<>\[\]]+)[>\]]", r"（\1）", meaning)
+    meaning = re.sub(r"[,;]\s*", lambda m: "；" if m[0][0] == ";" else "，", meaning)
+    return phrase + " · " + meaning.replace("...", "…")
+
 
 # WordNet pointer indices are hexadecimal and start at 1.
 senses = {}
@@ -103,6 +163,19 @@ for key, values in phrases.items():
     values.sort(key=lambda p: (p not in collocations, -usage[tuple(p.split())]))
 
 fix = {
+    "separately": "adv. 分别地，单独地",
+    "steal": "v. 偷窃，窃取，悄悄移动\nn. 偷窃；便宜货",
+    "bit": "n. 一点，少量，比特，钻头\nv. bite 的过去式",
+    "run": "v. 奔跑，经营，运转，流动\nn. 跑步，一段行程，连续的一段时间",
+    "crew": "n. 全体船员，机组人员，工作队\nv. 当船员",
+    "go": "v. 去，离开，进行，变得，运转\nn. 尝试，轮次",
+    "like": "v. 喜欢，想要\nprep. 像，如同\nadj. 相似的",
+    "just": "adv. 刚刚，正好，仅仅\nadj. 公正的，正当的",
+    "my": "det. 我的",
+    "admit": "v. 承认，准许进入，接收（入学、入院等）",
+    "state": "n. 状态，情况，国家，州\nv. 陈述，说明",
+    "against": "prep. 反对，靠着，抵御，以…为背景",
+    "point": "n. 要点，观点，分数，点\nv. 指向，指出",
     "internet": "n. 互联网，因特网",
     "funding": "n. 资金，资助，经费",
     "remaining": "adj. 剩余的，留下的",
@@ -303,18 +376,24 @@ for k in sorted(rows, key=order):
         ),
     ]:
         entry[field] = list(dict.fromkeys(items))[:3]
-    entry["phrase"] = [
-        (
-            p + " · " + collocations[p].replace(", ", "，")
-            if p in collocations
-            and len(collocations[p]) <= 22
-            and re.search("[一-龥]", collocations[p])
-            else p
-        )
-        for p in entry["phrase"]
-    ]
+    entry["phrase"] = [phrase_text(p) for p in entry["phrase"]]
+    if k in common:
+        entry["phrase"] = [
+            p
+            for p in entry["phrase"]
+            if p.split(" · ")[0]
+            not in {
+                "direct support",
+                "close support",
+                "photo opportunity",
+                "benefit album",
+                "supplementary benefit",
+            }
+        ]
     result[k] = {f: v for f, v in entry.items() if v}
     assert re.search("[一-龥]", result[k]["zh"]), (k, lines)
+assert usage_notes.keys() <= result.keys()
+definitions(result)
 (data / "words.json").write_text(
     json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 )

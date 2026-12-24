@@ -45,6 +45,20 @@ assert.equal(state.days['2026-02-28'].new, 2)
 assert.equal(state.days['2026-02-28'].skips, 1)
 assert.deepEqual(dueList(state, new Date(2027, 0, 1).getTime()), ['improve', 'focus'])
 assert.deepEqual(newWords(state, ['known', 'focus', 'achieve'], {}), ['achieve'])
+state.order = 'exam'
+state.book = 'cet6'
+const sample = {
+  test: { b: ['cet6', 'core', 'cet4'] },
+  ability: { b: ['cet6', 'cet4'] },
+  elastic: { b: ['cet6'] },
+  comply: { b: ['cet6'], ex: [], en: [] },
+}
+assert.deepEqual(newWords(state, Object.keys(sample), sample), [
+  'comply',
+  'elastic',
+  'ability',
+  'test',
+])
 state.order = 'example'
 assert.deepEqual(newWords(state, ['a', 'b', 'c'], { b: { ex: [] } }), ['b', 'a', 'c'])
 state.session = {

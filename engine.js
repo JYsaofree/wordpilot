@@ -19,6 +19,7 @@ export const modes = {
   stage: '阶段测验',
   stars: '收藏复习',
   contrast: '易混辨析',
+  definition: '英英释义',
   retry: '本组回练',
 }
 
@@ -96,6 +97,18 @@ export function newWords(s, keys, dict) {
   if (s.order === 'example') {
     const inContext = (k) => !!dict[k]?.ex
     return [...unseen.filter(inContext), ...unseen.filter((k) => !inContext(k))]
+  }
+  if (s.order === 'exam') {
+    const groups = Array.from({ length: 6 }, () => [])
+    for (const k of unseen) {
+      const tags = dict[k]?.b || []
+      const overlaps = ['cet6', 'ky'].includes(s.book) && tags.includes('cet4')
+      const basic = tags.includes('core') && s.book !== 'core'
+      const overlapCount = Number(overlaps) + Number(basic)
+      const hasContext = dict[k]?.ex && dict[k].en
+      groups[2 * overlapCount + (hasContext ? 0 : 1)].push(k)
+    }
+    return groups.flat()
   }
   if (s.order === 'random') return shuffle(unseen)
   return unseen
@@ -233,7 +246,7 @@ export function validate(s, dict) {
   )
   s.order ??= 'book'
   s.autoplay ??= false
-  check(['book', 'example', 'random'].includes(s.order) && typeof s.autoplay === 'boolean')
+  check(['book', 'example', 'random', 'exam'].includes(s.order) && typeof s.autoplay === 'boolean')
   check(obj(s.custom) && obj(s.days) && obj(s.cards) && Array.isArray(s.stars))
   const valid = (k) =>
     typeof k === 'string' && (Object.hasOwn(dict, canonical(k)) || Object.hasOwn(s.custom, k))
@@ -306,13 +319,22 @@ export function validate(s, dict) {
       check(
         obj(i) &&
           valid(i.k) &&
-          ['card', 'back', 'spell', 'listen', 'blank', 'choose', 'meaning', 'contrast'].includes(
-            i.type,
-          ),
+          [
+            'card',
+            'back',
+            'spell',
+            'listen',
+            'blank',
+            'choose',
+            'meaning',
+            'contrast',
+            'definition',
+          ].includes(i.type),
       )
       if (i.type === 'blank') check(dict[canonical(i.k)]?.ex)
+      if (i.type === 'definition') check(dict[i.k]?.en)
       if (i.type === 'contrast') check(dict[i.k]?.pair)
-      if (['listen', 'choose', 'meaning', 'contrast'].includes(i.type))
+      if (['listen', 'choose', 'meaning', 'contrast', 'definition'].includes(i.type))
         check(Array.isArray(i.choices) && i.choices.includes(i.k) && i.choices.every(valid))
     }
   }

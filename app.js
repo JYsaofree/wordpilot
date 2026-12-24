@@ -421,8 +421,15 @@ function info(k) {
     .filter(([t, v]) => forms[t] && v)
     .map(([t, v]) => `<span>${forms[t]} <b lang="en">${esc(v)}</b></span>`)
     .join('')
-  const collocations = [...new Set([w.pair?.[2], ...(w.phrase || [])].filter(Boolean))]
+  const collocations = [...new Set([w.pair?.[2], ...(w.phrase || [])])].filter(
+    (text) => text && text.split(' · ')[0] !== w.usage?.[0],
+  )
   const more = [
+    [
+      '英英释义',
+      w.en &&
+        `<div class="gloss" lang="en"><b>${esc(w.en[0])}</b> ${esc(w.en[1])}<small>WordNet 3.0 · 其中一个义项</small></div>`,
+    ],
     ['词形', changes && `<div class="wordForms">${changes}</div>`],
     ['派生关联', wordLinks(w.related)],
     ['近义', wordLinks(w.syn)],
@@ -438,7 +445,7 @@ function info(k) {
     ${w.hint ? `<p><b>助记</b>${esc(w.hint)}</p>` : ''}
     ${
       more.length
-        ? `<details class="details" ${page === 'study' ? '' : 'open'}>
+        ? `<details class="details" ${page === 'study' && current().type !== 'definition' ? '' : 'open'}>
       <summary>${detailTitle}</summary>
       <div>${more.map(([title, content]) => `<div class="termRow"><small>${title}</small>${content}</div>`).join('')}
         ${w.syn || w.ant ? '<small>近反义词对应部分义项，点按可查看释义。</small>' : ''}
@@ -478,7 +485,10 @@ function practice() {
     ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide') : ''}
     <div class="section row"><h2>巩固与测验</h2>${btn('settings', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
     <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
-    ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>80 组词 · 根据搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
+    <div class="two challenges">
+      ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>${keys('mix').length / 2} 组搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
+      ${btn('start definition', `<span class="compareSample" lang="en">English <i>→</i> EN</span><div>英英释义<small>读英文解释，选单词</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
+    </div>
     <h2 class="section">单词卡片</h2><div class="books">${[
       ['learn', 'sprout'],
       ['review', 'repeat'],
@@ -495,6 +505,37 @@ function practice() {
         ),
       )
       .join('')}</div>`
+}
+
+function answerChoices(key, type, book) {
+  const target = word(key)
+  const options = [key]
+  const meanings = new Set([short(key)])
+  function collect(candidates) {
+    for (const k of shuffle(candidates)) {
+      if (options.length === 4) break
+      if (meanings.has(short(k))) continue
+      const candidate = word(k)
+      if (target.syn?.includes(k) || candidate.syn?.includes(key)) continue
+      if (
+        type === 'definition' &&
+        (candidate.en?.[0] !== target.en[0] ||
+          candidate.en[1] === target.en[1] ||
+          target.en[1].toLowerCase().includes(k))
+      )
+        continue
+      if (
+        type === 'listen' &&
+        ((target.us && target.us === candidate.us) || (uk[key] && uk[key] === uk[k]))
+      )
+        continue
+      options.push(k)
+      meanings.add(short(k))
+    }
+  }
+  collect(book)
+  if (options.length < 4) collect(Object.keys(dict))
+  return shuffle(options)
 }
 
 function start(mode, replace = false) {
@@ -526,8 +567,13 @@ function start(mode, replace = false) {
   if (mode === 'stars') pool = shuffle(s.stars)
   if (mode === 'stage') pool = studied(s.book).filter((k) => !s.cards[k].skipped)
   if (mode === 'blank') pool = pool.filter((k) => word(k).ex)
+  if (mode === 'definition') pool = pool.filter((k) => word(k).en)
   if (mode === 'listen') pool = pool.filter((k) => Object.hasOwn(dict, k))
-  if (['recall', 'reverse', 'stage', 'listen', 'spell', 'random', 'blank'].includes(mode))
+  if (
+    ['recall', 'reverse', 'stage', 'listen', 'spell', 'random', 'blank', 'definition'].includes(
+      mode,
+    )
+  )
     pool = shuffle(pool.filter((k) => !s.cards[k]?.skipped))
   if (!pool.length || !size) {
     const msg = {
@@ -535,6 +581,7 @@ function start(mode, replace = false) {
       review: '目前没有到期单词。可在学习统计中查看未来安排。',
       stage: '先学习本书的单词，再进行阶段测验。',
       blank: '本书没有可用的双语例句。',
+      definition: '本书暂无可练习的英英释义，请切换词书。',
       listen: '听音练习需要词库中有内置语音的单词。',
       stars: '在单词旁点亮星标，加入收藏。',
       errors: '暂时没有待强化的错词。',
@@ -550,21 +597,14 @@ function start(mode, replace = false) {
     random: 'meaning',
     stage: 'choose',
     contrast: 'contrast',
+    definition: 'definition',
   }
   const items = pool.slice(0, size).map((k, i) => {
     const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
     const item = { k, type }
     if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
-    if (['listen', 'choose', 'meaning'].includes(type)) {
-      const options = new Set([k])
-      const candidates = shuffle(book.length >= 8 ? book : Object.keys(dict))
-      for (const other of candidates) {
-        if (short(other) !== short(k) && ![...options].some((x) => short(x) === short(other)))
-          options.add(other)
-        if (options.size === 4) break
-      }
-      item.choices = shuffle([...options])
-    }
+    if (['listen', 'choose', 'meaning', 'definition'].includes(type))
+      item.choices = answerChoices(k, type, book)
     return item
   })
   begin(mode, items)
@@ -592,13 +632,15 @@ function front(item) {
   }
   if (choices) {
     const content =
-      type === 'contrast'
-        ? `<small>选出符合搭配和释义的一项</small><h2 class="pairPrompt" lang="en">${esc(w.pair[2].replace(k, '______'))}</h2><p>${esc(short(k))}</p>`
-        : type === 'listen'
-          ? btn('play ' + k, icon('volume-2', 42), 'speaker', '播放发音')
-          : type === 'choose'
-            ? `<h2>${esc(short(k))}</h2>`
-            : heading
+      type === 'definition'
+        ? `<small>根据英文释义选择单词 · WordNet</small><h2 class="definitionPrompt" lang="en"><em>${esc(w.en[0])}</em> ${esc(w.en[1])}</h2>`
+        : type === 'contrast'
+          ? `<small>选出符合搭配和释义的一项</small><h2 class="pairPrompt" lang="en">${esc(w.pair[2].replace(k, '______'))}</h2><p>${esc(short(k))}</p>`
+          : type === 'listen'
+            ? btn('play ' + k, icon('volume-2', 42), 'speaker', '播放发音')
+            : type === 'choose'
+              ? `<h2>${esc(short(k))}</h2>`
+              : heading
     return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? short(v) : word(v).w)}`, 'choice')).join('')}</div>`
   }
   const cloze = type === 'blank' ? sentence(k) : null
@@ -674,8 +716,9 @@ function study() {
       ${
         !answer && ['blank', 'spell'].includes(item.type)
           ? '<span><kbd>Enter</kbd>提交</span>'
-          : (answer || item.type !== 'back' ? '<span><kbd>P</kbd>发音</span>' : '') +
-            '<span><kbd>F</kbd>收藏</span>'
+          : (answer || ['card', 'listen', 'meaning'].includes(item.type)
+              ? '<span><kbd>P</kbd>发音</span>'
+              : '') + '<span><kbd>F</kbd>收藏</span>'
       }
       <span><kbd>Esc</kbd>暂停</span>
     </div></div>`
@@ -933,11 +976,12 @@ function settings() {
     `<form id="settings">
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
-    <label>新词顺序<select name="order">${option('book', '词书顺序', s.order)}${option('example', '例句优先', s.order)}${option('random', '随机抽取', s.order)}</select></label>
+    <label>新词顺序<select name="order">${option('book', '词书顺序', s.order)}${option('exam', '进阶词优先', s.order)}${option('example', '例句优先', s.order)}${option('random', '随机抽取', s.order)}</select></label>
+    <small class="orderHint" ${s.order === 'exam' ? '' : 'hidden'}>与高频核心重合的词稍后学习。六级和考研还会优先安排四级以外的词。条件相同时优先有例句和英英释义的词。</small>
     <label>听音口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
     <label>发音方式<select name="voice">${option('auto', '优先设备本地语音', s.voice)}${option('offline', '内置合成语音', s.voice)}</select></label>
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
-    <small>各模式的新词计入每日目标，跳过的熟词除外。顺序和组数从下一组生效。</small>
+    <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
     <button class="primary wide">保存设置</button></form>
     <h2 class="section">离线与数据</h2>
     <small>记录仅存在这个浏览器。换设备或网址前导出 JSON，再在新浏览器中导入。</small>
@@ -952,6 +996,7 @@ function sources() {
     '资料与许可',
     `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(Object.keys(dict).length)} 词，覆盖以源库标签为准。</p>
   <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。内置发音由 eSpeak NG 合成。</p>
+  <p>英英释义选自 Princeton WordNet 3.0 的部分义项，与中文例句的用法可能不同。</p>
   <p>双语例句来自 ManyThings 与 Tatoeba（CC BY 2.0 FR，中文转简体），署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
   <a href="./SOURCES.md" target="_blank" rel="noopener">完整来源、署名与许可文件</a></div>`,
   )
@@ -1292,6 +1337,7 @@ document.addEventListener('input', (e) => {
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'backup') restore(e.target.files[0])
+  if (e.target.name === 'order') $('.orderHint').hidden = e.target.value !== 'exam'
 })
 document.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -1338,7 +1384,8 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (page !== 'study') return
-  if (e.key === 'p' && (answer || current().type !== 'back')) return play(current().k)
+  if (e.key === 'p' && (answer || ['card', 'listen', 'meaning'].includes(current().type)))
+    return play(current().k)
   if (e.key === 'f') return main.querySelector('[data-act^="star "]')?.click()
   let action
   if ([' ', 'Enter'].includes(e.key) && !e.target.closest('button'))
