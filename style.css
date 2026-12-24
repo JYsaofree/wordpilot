@@ -1790,3 +1790,258 @@ dialog h1 {
 .wordLink:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+.contrastStart {
+  justify-content: flex-start;
+  padding: 17px 24px;
+  width: 100%;
+  margin-top: 16px;
+  text-align: left;
+  gap: 22px;
+}
+.contrastStart svg {
+  margin-left: auto;
+}
+.contrastStart:hover {
+  border-color: var(--accent);
+}
+.compareSample {
+  font: 800 21px var(--latin);
+  color: var(--accent);
+  border-right: 1px solid var(--line);
+  padding-right: 24px;
+}
+.compareSample i {
+  color: #db9e39;
+  margin: 0 4px;
+}
+.question .pairPrompt {
+  font: 800 30px var(--latin);
+}
+#settings [type='checkbox'] {
+  accent-color: var(--accent);
+  width: 21px;
+  height: 21px;
+  cursor: pointer;
+}
+.correction {
+  text-align: left;
+  padding: 14px 18px;
+  font-size: 14px;
+}
+.correction > div {
+  margin: 3px 0;
+  color: var(--muted);
+}
+.correction code {
+  font: 600 18px/1.4 monospace;
+  color: var(--ink);
+  white-space: pre-wrap;
+  padding-left: 8px;
+}
+.correction mark {
+  border-radius: 4px;
+  background: #ffd1c9;
+  color: #8b240a;
+}
+.correction > div:last-of-type mark {
+  background: #bcebcf;
+  color: #125e44;
+}
+#retype:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+#retype input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+}
+#retypeStatus {
+  font-size: 13px;
+}
+.feedback.ok {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.finish {
+  text-align: center;
+  padding: 32px 48px;
+}
+.finish .bar {
+  height: 9px;
+  margin: 10px auto 24px;
+}
+.finish .inline {
+  margin-top: 24px;
+  justify-content: center;
+}
+.finish h1 {
+  font-size: 28px;
+  margin: 12px 0 5px;
+}
+.finish p {
+  color: var(--muted);
+  margin: 0;
+}
+.scoreStrip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 16px 0;
+  border-radius: 18px;
+  background: var(--gray);
+  margin: 24px 0;
+}
+.scoreStrip b {
+  color: var(--accent);
+  font: 850 30px/1.3 var(--latin);
+}
+.scoreStrip > div + div {
+  border-left: 1px solid var(--line);
+}
+.scoreStrip > div:nth-child(2) b {
+  color: #b7792c;
+}
+.scoreStrip > div:nth-child(3) b {
+  color: var(--red);
+}
+.scoreStrip > div:last-child b {
+  color: var(--muted);
+}
+.reviewList {
+  text-align: left;
+  margin: 20px 0 12px;
+  max-height: 235px;
+  overflow: auto;
+}
+.reviewList h2 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+.reviewList button {
+  width: 100%;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  text-align: left;
+  font: 800 17px var(--latin);
+  border-bottom: 1px solid var(--line);
+}
+.reviewList button span {
+  overflow-wrap: anywhere;
+  max-width: 50%;
+}
+.reviewList button small {
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 400;
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reviewList button svg {
+  flex: none;
+}
+.reviewList button:hover {
+  color: var(--accent);
+}
+.trophy {
+  position: relative;
+  width: 132px;
+  margin: auto;
+}
+.trophy img {
+  display: block;
+  margin: auto;
+  animation: cheer 0.65s cubic-bezier(0.34, 1.65, 0.62, 1);
+}
+.celebrate .trophy:after,
+.celebrate .trophy:before {
+  content: '';
+  width: 8px;
+  height: 14px;
+  position: absolute;
+  border-radius: 4px;
+  background: #f6bc53;
+  top: 20%;
+  left: 0;
+  transform: rotate(-25deg);
+  box-shadow:
+    -30px 2px #84c790,
+    -18px 36px #f09578,
+    12px -24px #83bbde;
+  animation: confetti 0.8s ease-out;
+}
+.celebrate .trophy:after {
+  left: auto;
+  right: 0;
+  transform: scaleX(-1) rotate(-25deg);
+}
+@keyframes cheer {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.65) rotate(-12deg);
+  }
+  70% {
+    transform: translateY(-7px) rotate(5deg);
+  }
+}
+@keyframes confetti {
+  0% {
+    opacity: 0;
+    top: 65%;
+    scale: 0.25;
+  }
+  75% {
+    opacity: 1;
+    top: 12%;
+    scale: 1.16;
+  }
+}
+@media (max-width: 700px) {
+  .contrastStart {
+    padding: 15px 13px;
+    gap: 12px;
+  }
+  .compareSample {
+    font-size: 16px;
+    padding-right: 12px;
+  }
+  .contrastStart small {
+    font-size: 12px;
+  }
+  .finish {
+    padding: 24px 18px;
+  }
+  .finish h1 {
+    font-size: 22px;
+  }
+  .finish .inline {
+    gap: 8px;
+  }
+  .finish .primary,
+  .finish .sub {
+    font-size: 14px;
+    padding: 12px 15px;
+  }
+  .reviewList button {
+    gap: 8px;
+  }
+  .correction {
+    padding: 10px;
+  }
+}
+@media (max-width: 370px) {
+  .compareSample {
+    display: none;
+  }
+  .finish .inline {
+    flex-direction: column-reverse;
+  }
+  .finish .inline button {
+    width: 100%;
+  }
+}

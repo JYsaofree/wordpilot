@@ -18,6 +18,8 @@ export const modes = {
   random: '随机测试',
   stage: '阶段测验',
   stars: '收藏复习',
+  contrast: '易混辨析',
+  retry: '本组回练',
 }
 
 export function initial() {
@@ -30,6 +32,8 @@ export function initial() {
     theme: 'light',
     accent: 'us',
     voice: 'auto',
+    order: 'book',
+    autoplay: false,
     cards: {},
     stars: [],
     custom: {},
@@ -58,16 +62,54 @@ export function schedule(old, grade, now = Date.now()) {
   if (grade === 0) {
     return { ...next, streak: 0, misses: card.misses + 1, interval: 0, due: now + 600000 }
   }
-  const streak = grade === 1 ? 0 : card.streak + 1
-  const interval =
-    grade === 1
-      ? Math.max(1, Math.round(card.interval * 0.5))
-      : streak === 1
-        ? 1
-        : streak === 2
-          ? 6
-          : Math.min(365, Math.round(card.interval * ease))
-  return { ...next, streak, interval, due: new Date(day(interval, now) + 'T00:00:00').getTime() }
+  // Partial recall of a new word needs a shorter learning step. For
+  // established cards reduce the interval, keeping an earlier pending review.
+  if (grade === 1 && card.interval === 0) {
+    const due = now + 30 * 60000
+    return { ...next, streak: 0, interval: 0, due: card.due > now ? Math.min(card.due, due) : due }
+  }
+  let streak = card.streak + 1
+  let interval
+  if (grade === 1) {
+    streak = 1
+    interval = Math.max(1, Math.min(7, Math.round(card.interval / 2)))
+  } else if (streak === 1) interval = 1
+  else if (streak === 2) interval = Math.max(6, Math.round(card.interval * ease))
+  else interval = Math.min(365, Math.round(card.interval * ease))
+  const due = new Date(day(interval, now) + 'T00:00:00').getTime()
+  return {
+    ...next,
+    streak,
+    interval,
+    due: grade === 1 && card.due > now ? Math.min(card.due, due) : due,
+  }
+}
+
+// A correct extra drill affects practice totals, never the formal deadline.
+export function nextCard(old, grade, now = Date.now()) {
+  if (grade === 2 && old && (old.skipped || old.due > now)) return { ...old }
+  return schedule(old, grade, now)
+}
+
+export function newWords(s, keys, dict) {
+  const unseen = keys.filter((k) => !Object.hasOwn(s.cards, k))
+  if (s.order === 'example') {
+    const inContext = (k) => !!dict[k]?.ex
+    return [...unseen.filter(inContext), ...unseen.filter((k) => !inContext(k))]
+  }
+  if (s.order === 'random') return shuffle(unseen)
+  return unseen
+}
+
+// The current batch can shrink when the daily goal is lowered. Preserve the
+// answered prefix and a revealed card so an edit never loses visible feedback.
+export function adjustBatch(s, now = Date.now()) {
+  const session = s.session
+  if (session?.mode !== 'learn') return
+  const remaining = Math.max(0, s.goal - (s.days[day(0, now)]?.new || 0))
+  const keep = Math.max(session.feedback ? 1 : 0, remaining)
+  if (!keep) s.session = null
+  else session.items = session.items.slice(0, session.index + keep)
 }
 
 export function dueList(s, now = Date.now()) {
@@ -90,12 +132,11 @@ export function record(s, key, grade, now = Date.now()) {
   const d = day(0, now)
   const stats = (s.days[d] ||= { new: 0, review: 0, correct: 0, answers: 0, seconds: 0 })
   const old = s.cards[key]
-  if (!old) stats.new++
+  if (grade === 'skip') stats.skips = (stats.skips || 0) + 1
+  else if (!old) stats.new++
   else if (!old.skipped && old.due <= now) stats.review++
   const mistake = grade === 0
-  // Early successful drills count toward practice without pushing a due date away.
-  const early = old && (old.skipped || old.due > now)
-  const card = early && grade === 2 ? { ...old } : schedule(old, grade, now)
+  const card = nextCard(old, grade, now)
   if (grade !== 'skip') {
     stats.answers++
     if (grade === 2) stats.correct++
@@ -171,6 +212,9 @@ export function validate(s, dict) {
       ['us', 'gb'].includes(s.accent) &&
       ['auto', 'offline'].includes(s.voice),
   )
+  s.order ??= 'book'
+  s.autoplay ??= false
+  check(['book', 'example', 'random'].includes(s.order) && typeof s.autoplay === 'boolean')
   check(obj(s.custom) && obj(s.days) && obj(s.cards) && Array.isArray(s.stars))
   const valid = (k) =>
     typeof k === 'string' && (Object.hasOwn(dict, canonical(k)) || Object.hasOwn(s.custom, k))
@@ -208,6 +252,7 @@ export function validate(s, dict) {
       date(k) &&
         obj(d) &&
         ['new', 'review', 'correct', 'answers', 'seconds'].every((f) => count(d[f])) &&
+        (d.skips === undefined || count(d.skips)) &&
         d.correct <= d.answers,
     )
   }
@@ -241,12 +286,48 @@ export function validate(s, dict) {
       check(
         obj(i) &&
           valid(i.k) &&
-          ['card', 'back', 'spell', 'listen', 'blank', 'choose', 'meaning'].includes(i.type),
+          ['card', 'back', 'spell', 'listen', 'blank', 'choose', 'meaning', 'contrast'].includes(
+            i.type,
+          ),
       )
       if (i.type === 'blank') check(dict[i.k]?.ex)
-      if (['listen', 'choose', 'meaning'].includes(i.type))
+      if (i.type === 'contrast') check(dict[i.k]?.pair)
+      if (['listen', 'choose', 'meaning', 'contrast'].includes(i.type))
         check(Array.isArray(i.choices) && i.choices.includes(i.k) && i.choices.every(valid))
     }
   }
   return migrateKeys(s, dict)
+}
+// Align typed and expected text, including missing or extra letters. Cap
+// lengths at the maximum supported custom word size.
+export function spellingDiff(input, expected) {
+  const typed = [...input.toLowerCase().slice(0, 80)]
+  const target = [...expected.toLowerCase()]
+  const distance = Array.from({ length: typed.length + 1 }, (_, i) =>
+    Array.from({ length: target.length + 1 }, (_, j) => i + j),
+  )
+  for (let i = 1; i <= typed.length; i++) {
+    for (let j = 1; j <= target.length; j++) {
+      const cost = typed[i - 1] === target[j - 1] ? 0 : 1
+      distance[i][j] = Math.min(
+        distance[i - 1][j - 1] + cost,
+        distance[i - 1][j] + 1,
+        distance[i][j - 1] + 1,
+      )
+    }
+  }
+  let i = typed.length
+  let j = target.length
+  const pairs = []
+  while (i || j) {
+    const same = typed[i - 1] === target[j - 1]
+    if (i && j && distance[i][j] === distance[i - 1][j - 1] + (same ? 0 : 1)) {
+      pairs.push([typed[--i], target[--j]])
+    } else if (i && distance[i][j] === distance[i - 1][j] + 1) {
+      pairs.push([typed[--i], ''])
+    } else {
+      pairs.push(['', target[--j]])
+    }
+  }
+  return pairs.reverse()
 }

@@ -264,7 +264,7 @@ with sync_playwright() as pw:
     click("switch")
     click("setbook cet4")
     click("go practice")
-    for m in ("stars", "blank", "listen", "recall", "reverse", "random", "stage"):
+    for m in ("stars", "blank", "listen", "recall", "reverse", "random", "contrast", "stage"):
         complete(m)
     click("start spell")
     click("unknown")
