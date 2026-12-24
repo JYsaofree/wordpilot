@@ -108,6 +108,7 @@ for (const [given, target] of [
   assert.equal(diff.map((p) => p[1]).join(''), target)
 }
 const legacy = initial()
+delete legacy.notes
 delete legacy.order
 delete legacy.autoplay
 record(legacy, 'reservior', 0, time)
@@ -118,6 +119,11 @@ assert.deepEqual(migrated.stars, ['reservoir'])
 assert.equal(migrated.cards.reservoir.misses, 1)
 assert.equal(migrated.cards.reservoir.due, tomorrow)
 assert.equal(migrated.order, 'book')
+assert.deepEqual(migrated.notes, {})
+for (const notes of [{ missing: 'note' }, { reservoir: 'x'.repeat(401) }, { reservoir: 1 }]) {
+  assert.throws(() => validate({ ...migrated, notes }, { reservoir: {} }))
+}
+
 console.log(
   'Calendar, learning steps, long absence, skip, target, spelling and migration OK',
   process.env.TZ,

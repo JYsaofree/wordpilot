@@ -195,6 +195,9 @@ with sync_playwright() as pw:
     page.locator(".details summary").focus()
     page.keyboard.press("Space")
     assert page.locator(".details").evaluate("e => e.open")
+    note = "搭配小记 <goal>\nachieve a goal"
+    page.locator(".note summary").click()
+    page.fill("[data-note]", note)
     click("grade 0")
     page.reload()
     page.wait_for_selector(".hero")
@@ -221,7 +224,9 @@ with sync_playwright() as pw:
     has("开始复习")
     click("daily")
     has("achieve")
+    assert page.locator(".note").count() == 0
     click("reveal")
+    assert page.locator(".note span").text_content() == note
     click("grade 2")
     assert not state()["cards"]["achieve"]["error"]
     page.clock.fast_forward(86400000)
@@ -259,6 +264,9 @@ with sync_playwright() as pw:
     )
     print("Backup export, invalid rejection, restore OK", flush=True)
     click("search")
+    page.fill("#query", "搭配小记")
+    assert page.locator(".result").count() == 1
+    assert state()["notes"] == {"achieve": note}
     page.fill("#query", "achieve")
     click("detail achieve")
     click("collect achieve")
