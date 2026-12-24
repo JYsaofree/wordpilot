@@ -16,7 +16,9 @@ import {
   validate,
   canonical,
 } from './engine.js'
-import { load, save, flushPending } from './storage.js'
+import * as guest from './storage.js'
+import * as engine from './engine.js'
+import { createPanel } from './cloud/panel.mjs'
 import { speak, silence, audioIndex } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -92,12 +94,36 @@ function notify(text) {
 }
 // Save personal notes and spelling drafts after a short pause, and synchronously journal any
 // outstanding change when leaving the document.
-let draftTimer
+let draftTimer,
+  refreshAfterClose = false
+const canApply = () => !failed && (page === 'home' || page === 'finish')
+const web = location.protocol !== 'file:'
+const cloud = web
+  ? createPanel({
+      show,
+      esc,
+      notify,
+      guest,
+      engine,
+      canApply,
+      icon,
+      safe: () => canApply() && !modal.open && !document.hidden,
+      apply: (state) => {
+        s = state
+        refreshAfterClose = modal.open
+      },
+      flush: () => suspendStudy(),
+      drawHome: () => {
+        head()
+        if (page === 'home') main.innerHTML = home()
+      },
+    })
+  : { save: guest.save, flush: guest.flushPending, schedule() {}, boot: (_, state) => state }
 function persist() {
   clearTimeout(draftTimer)
   draftTimer = undefined
   if (failed) return
-  save(s, (msg) => {
+  cloud.save(s, (msg) => {
     failed = true
     modal.close()
     main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
@@ -116,7 +142,7 @@ function head() {
       .map(([id, [text, i]]) => btn('go ' + id, icon(i, 19) + text, page === id ? 'current' : ''))
       .join('')}</nav>
     <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
-    ${ib('theme', s.theme === 'light' ? 'moon' : 'sun', '切换主题')}${ib('settings', 'settings', '设置')}</div></div>`
+    ${web ? cloud.badge : ''}${ib('theme', s.theme === 'light' ? 'moon' : 'sun', '切换主题')}${ib('settings', 'settings', '设置')}</div></div>`
   $('nav .current')?.setAttribute('aria-current', 'page')
   document.querySelector('meta[name="theme-color"]').content =
     s.theme === 'dark' ? '#1c312b' : '#ffffff'
@@ -137,6 +163,7 @@ function go(to) {
   if (page === 'study') tick()
   if (page !== 'stats') monthOffset = 0
   page = to
+  if (canApply()) cloud.schedule()
   document.body.dataset.page = page
   answer = page === 'study' ? s.session.feedback || null : null
   head()
@@ -428,7 +455,7 @@ function noteEditor(k) {
   return `<details class="note">
     <summary>${icon('notebook-pen', 16)}<span>${esc(note || '记笔记')}</span><b>我的笔记</b>${icon('chevron-down', 16)}</summary>
     <textarea data-note="${esc(k)}" maxlength="400" aria-label="我的笔记" placeholder="记下易错拼写、联想或自己的例句">${esc(note)}</textarea>
-    <small>自动保存到本机 · 清空即可删除</small>
+    <small>${cloud.signedIn ? '自动保存并同步' : '自动保存到本机'} · 清空即可删除</small>
   </details>`
 }
 function updateNote(input) {
@@ -1039,9 +1066,10 @@ function settings() {
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
     <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
     <button class="primary wide">保存设置</button></form>
+    ${web ? btn('cloud', esc(cloud.caption), 'sub wide') : ''}
     <h2 class="section">离线与数据</h2>
-    <small>记录仅存在这个浏览器。换设备或网址前导出 JSON，再在新浏览器中导入。</small>
-    <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
+    <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出 JSON。' : cloud.signedIn ? '账号记录在本机保存并尝试同步。要从 JSON 恢复到游客区，请先退出账号。' : '游客记录仅存在本浏览器。换设备前请导出 JSON，或登录后确认复制到空账号。'}</small>
+    <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${cloud.signedIn ? btn('cloud', '云端快照', 'sub') : btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
     <input id="backup" hidden type="file" accept=".json,application/json">
     ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线语音包 · 约 33 MB', 'sub wide')}
     ${btn('sources', '词库来源与许可', 'link wide')}`,
@@ -1102,7 +1130,7 @@ function exportData() {
 }
 let backup
 async function restore(file) {
-  if (!file) return
+  if (!file || cloud.signedIn) return
   try {
     backup = validate(JSON.parse(await file.text()), dict)
     show(
@@ -1201,6 +1229,10 @@ function act(action, button) {
       break
     case 'close':
       modal.close()
+      break
+    case 'account':
+    case 'cloud':
+      cloud.panel()
       break
     case 'settings':
       settings()
@@ -1376,6 +1408,7 @@ function act(action, button) {
       $('#backup').click()
       break
     case 'confirm':
+      if (cloud.signedIn) return
       backup.revision = s.revision
       s = backup
       backup = null
@@ -1496,6 +1529,12 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
   )
 }
 modal.addEventListener('close', () => {
+  if (refreshAfterClose && canApply()) {
+    refreshAfterClose = false
+    head()
+    if (page === 'home') main.innerHTML = home()
+  }
+  cloud.schedule(4000)
   if (draftTimer !== undefined) persist()
   const count = $('.noteCount')
   if (count) count.textContent = Object.keys(s.notes).length
@@ -1503,7 +1542,7 @@ modal.addEventListener('close', () => {
 })
 function suspendStudy() {
   tick()
-  flushPending()
+  cloud.flush()
   silence()
 }
 document.addEventListener('visibilitychange', () => {
@@ -1525,7 +1564,7 @@ async function enableOffline() {
 async function boot() {
   try {
     const [stored, words, ipa] = await Promise.all([
-      load(),
+      guest.load(),
       fetch('./data/words.json').then((r) => r.json()),
       fetch('./data/uk.tsv').then((r) => r.text()),
     ])
@@ -1540,8 +1579,9 @@ async function boot() {
     for (const [key, entry] of Object.entries(dict)) {
       for (const book of entry.b) lists[book].push(key)
     }
-    s = validate(stored, dict)
+    s = await cloud.boot(dict, validate(stored, dict))
     go('home')
+    if (cloud.signedIn) cloud.schedule(150)
     window.speechSynthesis?.getVoices()
     if (location.protocol !== 'file:' && 'serviceWorker' in navigator)
       enableOffline().catch(() => notify('离线缓存未启用'))

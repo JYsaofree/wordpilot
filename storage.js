@@ -16,7 +16,7 @@ export function flushPending() {
   }
 }
 export async function load() {
-  db = await new Promise((resolve, reject) => {
+  db ??= await new Promise((resolve, reject) => {
     const req = indexedDB.open('vocabulary-garden', 1)
     req.onupgradeneeded = () => req.result.createObjectStore('local')
     req.onsuccess = () => resolve(req.result)

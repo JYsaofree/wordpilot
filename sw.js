@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v17'
+const cacheName = prefix + 'app-v18-sync4'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -10,6 +10,13 @@ const shell = [
   'engine.js',
   'sound.js',
   'storage.js',
+  'cloud/panel.mjs',
+  'cloud/profile.mjs',
+  'cloud/auth.mjs',
+  'cloud/project.mjs',
+  'cloud/rpc.mjs',
+  'cloud/sync.mjs',
+  'cloud/vendor/supabase.js',
   'manifest.webmanifest',
   'data/words.json',
   'data/uk.tsv',

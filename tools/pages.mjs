@@ -8,7 +8,7 @@ rmSync('dist', { recursive: true, force: true })
 cpSync('pages', 'dist', { recursive: true })
 for (const file of [
   'index.html', 'manifest.webmanifest', 'style.css', 'app.js', 'engine.js',
-  'sound.js', 'storage.js', 'sw.js', 'assets', 'data', 'licenses', 'SOURCES.md',
+  'sound.js', 'storage.js', 'sw.js', 'cloud', 'assets', 'data', 'licenses', 'SOURCES.md',
 ]) {
   cpSync(file, join(site, file), { recursive: true })
 }
@@ -20,6 +20,11 @@ assert(shell, 'Missing offline asset list')
 for (const [, path] of shell[1].matchAll(/'([^']+)'/g)) {
   assert(statSync(join(site, path)).size > 0, path)
 }
+for (const path of ['panel.mjs', 'profile.mjs', 'auth.mjs', 'sync.mjs', 'rpc.mjs', 'project.mjs', 'vendor/supabase.js']) {
+  assert(shell[1].includes(`'cloud/${path}'`), 'Missing offline module: ' + path)
+}
+assert(read('cloud/vendor/LICENSE-Supabase.txt').includes('MIT License'))
+assert.match(read('cloud/project.mjs'), /publishableKey\s*=\s*['"]sb_publishable_/)
 const words = JSON.parse(read('data/words.json'))
 const audio = JSON.parse(read('data/audio.json'))
 const uk = Object.fromEntries(read('data/uk.tsv').trim().split('\n').map((row) => row.split('\t')))
