@@ -5,6 +5,7 @@ import {
   record,
   nextCard,
   adjustBatch,
+  addStudyTime,
   newWords,
   spellingDiff,
   mastered,
@@ -15,7 +16,7 @@ import {
   canonical,
 } from './engine.js'
 import { load, save, flushPending } from './storage.js'
-import { speak, silence } from './sound.js'
+import { speak, silence, audioIndex } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -120,6 +121,7 @@ function go(to) {
   modal.close()
   if (failed) return
   if (page === 'study') tick()
+  if (page !== 'stats') monthOffset = 0
   page = to
   document.body.dataset.page = page
   answer = page === 'study' ? s.session.feedback || null : null
@@ -156,13 +158,21 @@ function week() {
 function dayDetail(date) {
   const d = s.days[date]
   const future = date > day()
-  const due = Object.values(s.cards).filter((c) => !c.skipped && day(0, c.due) === date).length
+  const now = Date.now()
+  const due = Object.values(s.cards).filter(
+    (c) => !c.skipped && c.due > now && day(0, c.due) === date,
+  ).length
   const content = d
     ? `<div class="dayReport"><b>新学 ${d.new} 词 · 到期复习 ${d.review} 词</b>
         <p>练习 ${d.answers} 次，正确 ${d.correct} 次</p>
         <p>学习 ${Math.floor(d.seconds / 60)} 分 ${d.seconds % 60} 秒</p></div>`
     : `<p>${future ? '预计有 ' + due + ' 个单词到期复习' : '这一天没有学习记录'}</p>`
-  show(date, content + btn('go stats', '查看学习统计' + icon('arrow-right', 17), 'sub wide'))
+  const remaining = date === day() && due ? '<p>今天稍后还有 ' + due + ' 词到期</p>' : ''
+  const action =
+    page === 'stats'
+      ? btn('close', '知道了', 'sub wide')
+      : btn('go stats', '查看学习统计' + icon('arrow-right', 17), 'sub wide')
+  show(date, content + remaining + action)
 }
 function home() {
   const now = new Date()
@@ -179,7 +189,18 @@ function home() {
   if (session) {
     title = `还剩 <em>${session.items.length - session.index}</em> 个单词`
     action = '继续学习'
-    hint = modes[session.mode] + ' · 已完成 ' + session.index + ' / ' + session.items.length + ' 词'
+    const bookLabel =
+      session.book && session.book !== s.book && session.mode === 'learn'
+        ? name(session.book) + ' · '
+        : ''
+    hint =
+      bookLabel +
+      modes[session.mode] +
+      ' · 已完成 ' +
+      session.index +
+      ' / ' +
+      session.items.length +
+      ' 词'
   } else if (due) {
     title = `先复习 <em>${due}</em> 个单词`
     action = '开始复习'
@@ -758,62 +779,153 @@ function finish() {
     <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
   </section>`
 }
-function stats() {
-  const cards = Object.values(s.cards),
-    today = s.days[day()] || {}
-  const levels = [
-    cards.filter(mastered).length,
-    cards.filter((c) => !mastered(c) && c.interval > 0).length,
-    cards.filter((c) => !mastered(c) && !c.interval).length,
-  ]
-  const last = Array.from({ length: 7 }, (_, i) => day(i - 6))
-  const next = Array.from({ length: 7 }, (_, i) => day(i + 1))
-  const counts = next.map((d) => cards.filter((c) => !c.skipped && day(0, c.due) === d).length)
-  const heat = Array.from({ length: 84 }, (_, i) => {
-    const d = day(i - 83),
-      v = s.days[d],
-      n = (v?.answers || 0) + (v?.new && !v.answers ? v.new : 0)
-    return `<span title="${d} · ${n} 次" class="heat${!n ? 0 : n < 10 ? 1 : n < 30 ? 2 : 3}"></span>`
-  })
-  const graph = (title, dates, values, unit, max = Math.max(1, ...values)) =>
-    `<section class="panel"><h2>${title}</h2><div class="graph">${dates.map((d, i) => `<div><b>${values[i] === null ? '—' : values[i] + unit}</b><i style="height:${(values[i] / max) * 90}px"></i><small>${d.slice(-5).replace('-', '/')}</small></div>`).join('')}</div></section>`
-  const todayStats = [
-    ['新学', today.new || 0],
-    ['到期已复习', today.review || 0],
-    ['正确率', today.answers ? percent(today.correct, today.answers) + '%' : '—'],
-    ['连续打卡', streak(s.days) + ' 天'],
-  ]
-  return `<div class="row title"><h1>学习统计</h1>${btn('settings', '备份记录 ' + icon('download', 17), 'link')}</div>
-    <div class="panel overview">${todayStats.map(([t, v]) => `<div><small>${t === '连续打卡' ? t : '今日' + t}</small><h1>${v}</h1></div>`).join('')}</div>
-    <div class="two section">
-    <section class="panel"><div class="row"><h2>记忆掌握程度</h2><small>已学 ${cards.length} 词</small></div>
-    <div class="distribution">${levels.map((n) => `<i style="width:${(n / (cards.length || 1)) * 100}%"></i>`).join('')}</div>
-    <div class="row">${['已掌握', '巩固中', '待强化'].map((t, i) => `<span>${t}　<b>${levels[i]}</b></span>`).join('')}</div>
-    <small class="wide">间隔达到 21 天或标为熟词，计入已掌握。</small></section>
-    <section class="panel"><div class="row"><h2>学习日历</h2><small>近 84 天</small></div><div class="heat">${heat.join('')}</div><small>${day(-83)} 至 ${day()} · 颜色越深，练习越多</small></section>
-    ${graph(
-      '每日学习时长 · 分钟',
-      last,
-      last.map((d) => +(Number(s.days[d]?.seconds || 0) / 60).toFixed(1)),
-      '',
-    )}
-    ${graph(
-      '正确率变化 · 近 7 天',
-      last,
-      last.map((d) => (s.days[d]?.answers ? percent(s.days[d].correct, s.days[d].answers) : null)),
-      '%',
-      100,
-    )}
-    ${graph('未来复习 · 当前到期 ' + dueList(s).length + ' 词', next, counts, '')}
-    <section class="panel"><h2>各词库进度</h2>${Object.keys(books)
-      .map(
-        (b) =>
-          `<div class="row compact"><span>${name(b)}</span>${bar(studied(b).length, keys(b).length)}<small>${studied(b).length} / ${keys(b).length}</small></div>`,
+let monthOffset = 0
+let trend = 'answers'
+
+function monthGrid() {
+  const now = new Date()
+  const first = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
+  const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+  const offset = (first.getDay() + 6) % 7
+  const today = day()
+  let active = 0
+  const cells = Array.from({ length }, (_, i) => {
+    const date = day(i, first)
+    const d = s.days[date]
+    const count = d?.answers || d?.new || 0
+    if (count) active++
+    const shade = !count ? 0 : count < 10 ? 1 : count < 30 ? 2 : 3
+    const selected = date === today ? ' currentDay' : ''
+    return btn(
+      'day ' + date,
+      i + 1,
+      (date > today ? 'future' : 'heat' + shade) + selected,
+      date + (date > today ? ' 查看到期复习' : ' · ' + count + ' 次'),
+    )
+  }).join('')
+  return `<div class="row"><h2>学习日历</h2>
+    <div class="monthNav">${ib('month -1', 'arrow-left', '上个月')}
+    ${btn('month 0', first.getFullYear() + ' 年 ' + (first.getMonth() + 1) + ' 月', '', '返回本月')}
+    ${ib('month 1', 'arrow-right', '下个月')}</div></div>
+    <div class="heat">${Array.from('一二三四五六日', (label) => '<small>' + label + '</small>').join('')}${'<i></i>'.repeat(offset)}${cells}</div>
+    <div class="row"><small>当月打卡 ${active} 天</small><small class="scale">少 <i></i><i class="heat1"></i><i class="heat2"></i><i class="heat3"></i> 多</small></div>`
+}
+
+function graph(dates, values, unit, ceiling = Math.max(1, ...values)) {
+  return `<div class="graph">${dates
+    .map((date, i) => {
+      const value = values[i]
+      const label = value === null ? '—' : value + unit
+      const stamp = date === day() ? '今天' : date.slice(-5).replace('-', '/')
+      return btn(
+        'day ' + date,
+        `<b>${label}</b><i style="height:${(value / ceiling) * 93}px"></i><small>${stamp}</small>`,
+        value ? '' : 'noValue',
+        date + ' · ' + label,
       )
+    })
+    .join('')}</div>`
+}
+
+function trendGraph() {
+  const dates = Array.from({ length: 7 }, (_, i) => day(i - 6))
+  const data = dates.map((d) => s.days[d])
+  const metrics = {
+    answers: ['练习次数', (d) => d?.answers || 0],
+    accuracy: ['正确率', (d) => (d?.answers ? percent(d.correct, d.answers) : null)],
+    minutes: ['时长', (d) => +(Number(d?.seconds || 0) / 60).toFixed(1)],
+  }
+  const values = data.map(metrics[trend][1])
+  const total = values.reduce((a, b) => a + b, 0)
+  const correct = data.reduce((a, d) => a + (d?.correct || 0), 0)
+  const answers = data.reduce((a, d) => a + (d?.answers || 0), 0)
+  const summary = {
+    answers: '共练习 ' + total + ' 次',
+    accuracy: answers ? '累计正确率 ' + percent(correct, answers) + '%' : '暂无作答',
+    minutes: '共学习 ' + total.toFixed(1) + ' 分钟',
+  }
+  return `<div class="row"><h2>近 7 天</h2><div class="trendTabs">${Object.entries(metrics)
+    .map(([key, [label]]) => btn('trend ' + key, label, key === trend ? 'chosen' : ''))
+    .join('')}</div></div>
+    ${graph(dates, values, trend === 'accuracy' ? '%' : '', trend === 'accuracy' ? 100 : undefined)}
+    <small>${summary[trend]} · 点日期查看明细</small>`
+}
+
+function forecast(cards) {
+  const now = Date.now()
+  const dates = Array.from({ length: 7 }, (_, i) => day(i, now))
+  const counts = new Map(dates.map((date) => [date, 0]))
+  let due = 0
+  let nearest = Infinity
+  const end = new Date(day(7, now) + 'T00:00').getTime()
+  for (const card of cards) {
+    if (card.skipped) continue
+    if (card.due <= now) due++
+    else if (card.due < end) {
+      nearest = Math.min(nearest, card.due)
+      const key = day(0, card.due)
+      counts.set(key, counts.get(key) + 1)
+    }
+  }
+  const hint =
+    nearest === Infinity
+      ? '未来一周暂无新增复习'
+      : '下次到期 ' +
+        new Date(nearest).toLocaleString('zh-CN', {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+  return `<div class="row"><h2>未来复习</h2>${due ? btn('start review', '现在复习 ' + due + ' 词 ' + icon('arrow-right', 16), 'link textGreen') : '<small>当前全部复习完毕</small>'}</div>
+    ${graph(dates, [...counts.values()], '')}
+    <small>${hint} · 图中仅含尚未到期的词</small>`
+}
+
+function stats() {
+  const cards = Object.values(s.cards)
+  const today = s.days[day()] || {}
+  const levels = [0, 0, 0]
+  for (const c of cards) levels[mastered(c) ? 0 : c.interval > 0 ? 1 : 2]++
+  const todayStats = [
+    ['sprout', '今日新学', today.new || 0],
+    ['repeat', '到期已复习', today.review || 0],
+    [
+      'clipboard-check',
+      '今日正确率',
+      today.answers ? percent(today.correct, today.answers) + '%' : '—',
+    ],
+    ['flame', '连续打卡', streak(s.days) + ' 天'],
+  ]
+  const total = cards.length || 1
+  return `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>
+    <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
+    ${cards.length ? '' : `<div class="panel firstStudy row"><img src="./assets/bud.png" width="60" alt=""><div><b>从第一组单词开始</b><small>完成评分后，这里会显示你的记忆和复习安排。</small></div>${btn('daily', s.session ? '继续学习' : '开始学习', 'primary')}</div>`}
+    <div class="two insights">
+    <section class="panel memory"><div class="row"><h2>记忆掌握程度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
+    <div class="balance">
+    <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${cards.length ? 100 : 0}%"><div><b>${fmt(cards.length)}</b><small>已学词汇</small></div></div>
+    <div class="legend">${['已掌握', '巩固中', '待强化'].map((label, i) => `<div><i></i>${label}<b>${fmt(levels[i])}</b></div>`).join('')}</div>
+    </div><small>间隔达到 21 天或标为熟词，计入已掌握。</small></section>
+    <section class="panel calendar">${monthGrid()}</section>
+    <section class="panel trends">${trendGraph()}</section>
+    <section class="panel futureReviews">${forecast(cards)}</section>
+    <section class="panel bookTotals"><h2>各词库进度</h2>${Object.keys(books)
+      .map((b) => {
+        const n = studied(b).length
+        const size = keys(b).length
+        return btn(
+          'list ' + b,
+          `<span>${name(b)}</span>${bar(n, size)}<small>${n} / ${size}</small>${icon('chevron-right', 14)}`,
+          'compact',
+        )
+      })
       .join('')}</section></div>
     <small>各词书共享记忆进度。认识或答对计为正确，模糊计入作答，跳过不计入正确率。学习页在前台且有操作时累计时长。</small>`
 }
 function settings() {
+  if (location.protocol !== 'file:') showDownloadStatus().catch(() => {})
   const option = (value, title, current) =>
     `<option value="${value}" ${value === current ? 'selected' : ''}>${title}</option>`
   show(
@@ -880,6 +992,7 @@ function addWords(text) {
   notify('已保存到自定义单词本')
 }
 function exportData() {
+  if (page === 'study') tick()
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }))
   link.download = '芽记单词-' + day() + '.json'
@@ -899,32 +1012,73 @@ async function restore(file) {
     notify('备份格式或数据无效，未覆盖当前进度')
   }
 }
+// Read the current registration's cache, including partial downloads from
+// listening drills. Verify pack lengths against the indexed MP3 boundaries.
+async function speechPacks() {
+  const registration = await navigator.serviceWorker.getRegistration()
+  if (!registration?.active) return
+  const name = 'vocabulary-garden:' + registration.scope + ':audio-v1'
+  const cache = await caches.open(name)
+  const paths = new Set((await cache.keys()).map((request) => request.url))
+  const packs = new Map()
+  for (const entry of Object.values(await audioIndex())) {
+    for (const [pack, , end] of [entry.us, entry.gb]) {
+      const path = new URL('./data/' + pack + '.bin', registration.scope).href
+      packs.set(path, Math.max(packs.get(path) || 0, end))
+    }
+  }
+  return { cache, packs, paths }
+}
+function offlineStatus(value) {
+  offline = value
+  const target = $('[data-act="offline"]')
+  if (target) target.textContent = value
+}
+async function showDownloadStatus() {
+  if (downloading || !navigator.serviceWorker?.controller) return
+  const data = await speechPacks()
+  if (!data || downloading) return
+  const { packs, paths } = data
+  const count = [...packs.keys()].filter((path) => paths.has(path)).length
+  const total = packs.size
+  if (count === total) offlineStatus('语音包已就绪 · 检查完整性')
+  else if (count) offlineStatus('补齐离线语音包 · 已缓存 ' + count + ' / ' + total)
+  else offlineStatus('下载离线语音包 · 约 33 MB')
+}
 async function download() {
   if (downloading) return
   if (location.protocol === 'file:') return notify('离线版已包含全部内置语音')
   if (!navigator.serviceWorker?.controller) return notify('离线功能尚未就绪，请联网刷新后重试')
   downloading = true
+  offlineStatus('正在检查语音包…')
   try {
-    const data = await fetch('./data/audio.json').then((r) => r.json())
-    const packs = [...new Set(Object.values(data).flatMap((v) => [v.us[0], v.gb[0]]))]
-    for (const [i, p] of packs.entries()) {
-      const r = await fetch('./data/' + p + '.bin')
-      if (!r.ok) throw Error()
-      await r.arrayBuffer()
-      offline = '正在下载 ' + (i + 1) + ' / ' + packs.length
-      const target = $('[data-act="offline"]')
-      if (target) target.textContent = offline
+    const { cache, packs } = await speechPacks()
+    const queue = [...packs.entries()]
+    let completed = 0
+    async function processNext() {
+      while (queue.length) {
+        const [path, size] = queue.shift()
+        const cached = await cache.match(path)
+        if (!cached || (await cached.arrayBuffer()).byteLength !== size) {
+          if (cached) await cache.delete(path)
+          const response = await fetch(path)
+          if (!response.ok || (await response.arrayBuffer()).byteLength !== size) {
+            await cache.delete(path)
+            throw Error()
+          }
+        }
+        offlineStatus('检查与下载 ' + ++completed + ' / ' + packs.size)
+      }
     }
-    offline = '语音包已就绪 · 重新检查'
+    const results = await Promise.allSettled([processNext(), processNext(), processNext()])
+    if (results.some((result) => result.status === 'rejected')) throw Error()
+    offlineStatus('语音包已就绪 · 检查完整性')
   } catch {
-    offline = '下载中断 · 继续下载'
+    offlineStatus('下载中断 · 继续下载')
   }
   downloading = false
-  const target = $('[data-act="offline"]')
-  if (target) target.textContent = offline
   notify(offline)
 }
-
 function play(k, accent = s.accent) {
   speak(k, word(k).w, { ...s, accent }, notify)
 }
@@ -957,6 +1111,14 @@ function act(action, button) {
       persist()
       go(page === 'library' ? 'home' : page)
       if (s.session) notify('已切换词书，未完成的一组仍可继续')
+      break
+    case 'month':
+      monthOffset = k === '0' ? 0 : monthOffset + Number(k)
+      $('.calendar').innerHTML = monthGrid()
+      break
+    case 'trend':
+      trend = k
+      $('.trends').innerHTML = trendGraph()
       break
     case 'day':
       dayDetail(k)
@@ -1189,12 +1351,10 @@ document.addEventListener('keydown', (e) => {
 })
 function tick() {
   const now = Date.now()
-  if (page === 'study' && !modal.open && s?.session) {
+  if (page === 'study' && !modal.open && s?.session && !failed) {
     const elapsed = Math.floor((Math.min(now, lastActive + 45000) - lastTick) / 1000)
     if (elapsed > 0) {
-      const stats = (s.days[day()] ||= { new: 0, review: 0, answers: 0, correct: 0, seconds: 0 })
-      stats.seconds += elapsed
-      lastTick += elapsed * 1000
+      lastTick = addStudyTime(s, lastTick, lastTick + elapsed * 1000)
       persist()
     }
   } else lastTick = now
@@ -1213,8 +1373,11 @@ modal.addEventListener('close', () => {
   lastTick = lastActive = Date.now()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) tick()
-  else lastTick = lastActive = Date.now()
+  if (document.hidden) {
+    tick()
+    flushPending()
+    silence()
+  } else lastTick = lastActive = Date.now()
 })
 window.addEventListener('pagehide', tick)
 window.addEventListener('pagehide', flushPending)
@@ -1243,9 +1406,10 @@ async function boot() {
         .split('\n')
         .map((line) => line.split('\t')),
     )
-    lists = Object.fromEntries(
-      Object.keys(books).map((b) => [b, Object.keys(dict).filter((k) => dict[k].b.includes(b))]),
-    )
+    lists = Object.fromEntries(Object.keys(books).map((b) => [b, []]))
+    for (const [key, entry] of Object.entries(dict)) {
+      for (const book of entry.b) lists[book].push(key)
+    }
     s = validate(stored, dict)
     go('home')
     window.speechSynthesis?.getVoices()
@@ -1266,7 +1430,7 @@ async function boot() {
     }, 10000)
   } catch (e) {
     console.error(e)
-    main.innerHTML = '<div class="empty">无法打开词库，请检查网络、网站存储权限并刷新。</div>'
+    main.innerHTML = `<div class="empty panel"><h2>无法打开词书</h2><p>请检查网络和浏览器存储权限，再重新载入。</p>${btn('reload', '重新载入', 'primary')}</div>`
   }
 }
 boot()

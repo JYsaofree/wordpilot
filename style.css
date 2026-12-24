@@ -927,77 +927,6 @@ summary {
   color: var(--accent);
   background: var(--soft);
 }
-.overview,
-.graph,
-.distribution,
-.compact {
-  display: flex;
-  justify-content: space-around;
-  text-align: center;
-}
-.overview h1 {
-  margin-top: 7px;
-}
-.graph {
-  align-items: flex-end;
-  margin-top: 25px;
-  height: 150px;
-  gap: 5px;
-}
-.graph div {
-  flex: 1;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-}
-.graph i {
-  display: block;
-  min-height: 3px;
-  max-width: 38px;
-  width: 75%;
-  border-radius: 6px 6px 0 0;
-  background: #4dc59a;
-}
-.graph small,
-.graph b {
-  font-size: 12px;
-}
-.heat {
-  display: grid;
-  grid-template-columns: repeat(21, 1fr);
-  gap: 5px;
-  margin: 14px 0;
-}
-.heat span {
-  aspect-ratio: 1;
-  border-radius: 4px;
-  background: var(--line);
-}
-.heat .heat1 {
-  background: #ace4c6;
-}
-.heat .heat2 {
-  background: #4cc48d;
-}
-.heat .heat3 {
-  background: #0a8958;
-}
-.distribution {
-  background: var(--gray);
-  height: 20px;
-  margin: 25px 0;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.distribution i:first-child {
-  background: #17a87a;
-}
-.distribution i:nth-child(2) {
-  background: #72abed;
-}
-.distribution i:last-child {
-  background: #ffb55f;
-}
 .compact {
   font-size: 14px;
   gap: 10px;
@@ -1468,8 +1397,7 @@ dialog h1 {
     transform: scale(0.94);
   }
 }
-.bar i,
-.distribution i {
+.bar i {
   transform-origin: left;
   animation: spread 0.45s ease-out;
 }
@@ -2043,5 +1971,345 @@ dialog h1 {
   }
   .finish .inline button {
     width: 100%;
+  }
+}
+/* Study history */
+.insights {
+  margin: 18px 0;
+  --knownColor: #20b184;
+  --learningColor: #7aade8;
+  --weakColor: #f6b15d;
+}
+.overview {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.overview > div {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+}
+.overview > div + div {
+  border-left: 1px solid var(--line);
+}
+.overview b,
+.donut b {
+  display: block;
+  font: 850 30px/1.25 var(--latin);
+  letter-spacing: -0.5px;
+}
+.tone3 {
+  background: #ffeddf;
+  color: #d26b30;
+}
+[data-theme='dark'] .tone3 {
+  background: #51372e;
+  color: #ffb975;
+}
+.firstStudy {
+  margin-top: 18px;
+  gap: 16px;
+}
+.firstStudy > div {
+  flex: 1;
+}
+.insights section {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.balance {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 20px;
+}
+.donut {
+  display: grid;
+  place-items: center;
+  width: min(42%, 176px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--knownColor) var(--known),
+    var(--learningColor) var(--known) var(--learning),
+    var(--weakColor) var(--learning) var(--total),
+    var(--gray) var(--total)
+  );
+  animation: pop 0.36s ease-out;
+}
+.donut > div {
+  background: var(--card);
+  border-radius: 50%;
+  width: 77%;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+.legend {
+  width: 40%;
+  display: grid;
+  gap: 12px;
+}
+.legend > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--knownColor);
+}
+.legend div:nth-child(2) i {
+  background: var(--learningColor);
+}
+.legend div:last-child i {
+  background: var(--weakColor);
+}
+.legend b {
+  margin-left: auto;
+  font-size: 19px;
+}
+.monthNav,
+.trendTabs,
+.scale {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.monthNav .icon {
+  width: 32px;
+  height: 32px;
+}
+.monthNav svg {
+  width: 16px;
+}
+.heat {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  text-align: center;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.heat button,
+.scale i {
+  min-height: 31px;
+  background: var(--gray);
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 8px;
+}
+.scale i {
+  width: 14px;
+  min-height: 14px;
+  border-radius: 4px;
+}
+.heat .future {
+  color: var(--muted);
+  background: transparent;
+}
+.calendar .heat1 {
+  background: #c8f0d9;
+  color: #116042;
+}
+.calendar .heat2 {
+  background: #75d8aa;
+  color: #124d34;
+}
+.calendar .heat3 {
+  background: #087354;
+  color: white;
+}
+.heat .currentDay,
+.heat button:hover {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.heat .currentDay {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.graph {
+  display: flex;
+  align-items: flex-end;
+  height: 156px;
+  gap: 3px;
+  flex: 1 0 156px;
+  background: repeating-linear-gradient(0deg, var(--line) 0px 1px, transparent 1px 46px) left bottom
+    27px / 100% 94px no-repeat;
+}
+.graph button {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 2px;
+  border-radius: 10px;
+}
+.graph button:hover {
+  background: var(--soft);
+}
+.graph i {
+  min-height: 3px;
+  width: min(64%, 34px);
+  border-radius: 8px 8px 0 0;
+  background: var(--knownColor);
+}
+.futureReviews .graph i {
+  background: var(--learningColor);
+}
+.graph .noValue i {
+  background: var(--line);
+}
+.graph small,
+.graph b {
+  font-size: 13px;
+}
+.trendTabs {
+  background: var(--gray);
+  padding: 3px;
+  border-radius: 11px;
+}
+.trendTabs button {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+.trendTabs .chosen {
+  color: var(--accent);
+  background: var(--card);
+  box-shadow: 0 1px 4px #183a2d1a;
+}
+.insights .bookTotals {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  column-gap: 50px;
+}
+.bookTotals h2 {
+  grid-column: 1/-1;
+}
+.bookTotals button:hover {
+  color: var(--accent);
+}
+.compact {
+  min-height: 34px;
+}
+@media (max-width: 900px) {
+  .insights .bookTotals {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .overview > div {
+    gap: 9px;
+  }
+  .overview .badge {
+    width: 36px;
+    height: 36px;
+  }
+  .overview b {
+    font-size: 24px;
+  }
+}
+@media (max-width: 700px) {
+  .overview .badge {
+    display: none;
+  }
+  .overview {
+    padding: 18px 5px;
+    text-align: center;
+  }
+  .overview b {
+    font-size: 20px;
+    margin-top: 4px;
+  }
+  .insights {
+    margin: 12px 0;
+  }
+  .insights section {
+    gap: 12px;
+  }
+  .donut b {
+    font-size: 22px;
+  }
+  .legend {
+    width: 46%;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .legend b {
+    font-size: 16px;
+  }
+  .legend > div {
+    gap: 6px;
+  }
+  .balance {
+    margin: 9px 0;
+    gap: 10px;
+  }
+  .monthNav {
+    font-size: 13px;
+  }
+  .heat {
+    gap: 4px;
+  }
+  .heat button {
+    min-height: 36px;
+  }
+  .compact {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .compact small {
+    width: 74px;
+    font-size: 12px;
+  }
+  .compact span {
+    width: 80px;
+  }
+  .graph small,
+  .graph b {
+    font-size: 11px;
+  }
+  .firstStudy {
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .firstStudy img {
+    display: none;
+  }
+  .firstStudy button {
+    padding: 11px;
+    font-size: 14px;
+  }
+  .trendTabs button {
+    font-size: 12px;
+    padding: 6px 7px;
+  }
+}
+@media (max-width: 365px) {
+  .overview b {
+    font-size: 17px;
+  }
+  .overview small {
+    font-size: 10px;
+  }
+  .trendTabs button {
+    padding: 5px;
+  }
+  .graph small,
+  .graph b {
+    font-size: 10px;
   }
 }

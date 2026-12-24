@@ -4,6 +4,7 @@ import {
   day,
   initial,
   record,
+  addStudyTime,
   schedule,
   dueList,
   newWords,
@@ -14,6 +15,10 @@ import {
 } from '../engine.js'
 const time = new Date(2026, 1, 28, 23, 59, 59).getTime()
 const tomorrow = time + 1000
+const timer = initial()
+assert.equal(addStudyTime(timer, time - 3200, tomorrow + 4100), tomorrow + 3800)
+assert.equal(timer.days['2026-02-28'].seconds, 5)
+assert.equal(timer.days['2026-03-01'].seconds, 3)
 const state = initial()
 record(state, 'focus', 2, time)
 assert.equal(state.cards.focus.due, tomorrow)
@@ -54,7 +59,10 @@ assert.equal(state.session.items.length, 2)
 state.goal = 1
 adjustBatch(state, time)
 assert.equal(state.session, null)
-const days = { [day(-1)]: { new: 0, answers: 1, review: 1 }, [day(-2)]: { new: 1, answers: 1, review: 0 } }
+const days = {
+  [day(-1)]: { new: 0, answers: 1, review: 1 },
+  [day(-2)]: { new: 1, answers: 1, review: 0 },
+}
 assert.equal(streak(days), 2)
 days[day()] = { new: 0, answers: 0, review: 0, skips: 2 }
 assert.equal(streak(days), 2)

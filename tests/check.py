@@ -257,7 +257,7 @@ with sync_playwright() as pw:
     assert len(state()["custom"]) == 2
     click("list custom")
     click("detail moon garden")
-    has("月光花园")
+    page.locator("dialog[open] .meaning", has_text="月光花园").wait_for(state="visible")
     click("close")
     click("setbook cet6")
     has("大学英语六级")
@@ -293,6 +293,24 @@ with sync_playwright() as pw:
                 name,
             )
     print("Library, custom, errors, statistics and width checks OK", flush=True)
+    if not base.startswith("file:"):
+        # A stale tab can queue two writes. The second one may have the right
+        # revision number but must never overwrite another tab's saved session.
+        other = ctx.new_page()
+        other.goto(base)
+        other.wait_for_selector(".hero")
+        click("theme")
+        expected = state()
+        other.evaluate(
+            """() => {
+                document.querySelector('[data-act=theme]').click()
+                document.querySelector('[data-act=theme]').click()
+            }"""
+        )
+        other.wait_for_selector('[data-act="reload"]')
+        other.close()
+        assert state() == expected
+        print("Stale tab queued writes rejected OK", flush=True)
     if browser == "chrome" and not base.startswith("file:"):
         click("settings")
         click("offline")
@@ -311,6 +329,14 @@ with sync_playwright() as pw:
             pack_names - set(cached),
             set(cached) - pack_names,
         )
+        click("close")
+        page.reload()
+        page.wait_for_selector(".hero")
+        click("settings")
+        page.wait_for_function(
+            "document.querySelector('[data-act=offline]').innerText.includes('已就绪')"
+        )
+        click("close")
         ctx.set_offline(True)
         page.reload()
         page.wait_for_selector(".hero")
