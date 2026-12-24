@@ -3230,15 +3230,20 @@ button:active { transition-duration: .1s }
   height: 10px;
   border-radius: 100% 0;
   background: #62bd61;
-  transform: translateY(10px) rotate(55deg) scale(.7);
-  opacity: 0;
+  transform: var(--leaf-position, translateY(10px) rotate(55deg) scale(.7));
+  opacity: var(--leaf-opacity, 0);
   transition: opacity .2s, transform .32s cubic-bezier(.2,.85,.4,1.55);
 }
 .greet::after { left: 95%; top: 15%; background: #ffbb45; transition-delay: 50ms }
-.greet:is(:hover, :focus-visible, [aria-expanded=true])::before,
-.greet:is(:hover, :focus-visible, [aria-expanded=true])::after {
-  opacity: 1;
-  transform: rotate(-10deg);
+.greet:is(:focus-visible, [aria-expanded=true]) {
+  --leaf-opacity: 1;
+  --leaf-position: rotate(-10deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .greet:hover {
+    --leaf-opacity: 1;
+    --leaf-position: rotate(-10deg);
+  }
 }
 .shortcut:focus-visible img, .hero .big:focus-visible svg { transform: translateX(4px) }
 .shortcut:active { background-color: var(--soft); transform: scale(.97) }

@@ -47,7 +47,16 @@ def journey():
     login(one)
     p.wait_for_selector('.copyNudge')
     check(p.is_visible('.copyNudge'),'Signed-in empty cloud offers explicit guest copy')
-    qa.act(p,'guestPreview')
+    # Hold the button across a background sync, as can happen just after login.
+    prompt = p.locator('[data-act="guestPreview"]')
+    prompt.hover()
+    p.mouse.down()
+    with p.expect_response('**/rest/v1/rpc/yaji_pull'):
+        p.evaluate("window.dispatchEvent(new Event('online'))")
+    p.locator('.accountBadge[data-status="已登录"]').wait_for()
+    p.mouse.up()
+    p.locator('[data-cloud="import"]').wait_for()
+    check(p.is_visible('#syncPanel'), 'Guest preview survives background sync during a press')
     qa.cloud(p,'import')
     qa.synced(p)
     check('1 个已学词' in qa.getstate(p),'Guest grade migrates after confirmation')
