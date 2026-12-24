@@ -37,6 +37,7 @@ export function initial() {
     autoplay: false,
     cards: {},
     stars: [],
+    notes: {},
     custom: {},
     days: {},
     session: null,
@@ -193,6 +194,10 @@ export function canonical(key) {
 function migrateKeys(s, dict) {
   for (const [old, key] of Object.entries(aliases)) {
     if (!Object.hasOwn(dict, key)) continue
+    if (s.notes?.[old]) {
+      s.notes[key] ??= s.notes[old]
+      delete s.notes[old]
+    }
     const previous = s.cards[old]
     if (previous) {
       const other = s.cards[key]
@@ -261,6 +266,11 @@ export function validate(s, dict) {
     check(typeof w.zh === 'string' && w.zh.length > 0 && w.zh.length <= 500)
   }
   check(s.stars.every(valid))
+  if (s.notes === undefined) s.notes = {}
+  check(obj(s.notes))
+  for (const [k, note] of Object.entries(s.notes)) {
+    check(valid(k) && typeof note === 'string' && note.length <= 400)
+  }
   for (const [k, c] of Object.entries(s.cards)) {
     check(
       valid(k) &&

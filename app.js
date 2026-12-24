@@ -89,7 +89,7 @@ function notify(text) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3000)
 }
-// Save spelling drafts after a short pause, and synchronously journal any
+// Save personal notes and spelling drafts after a short pause, and synchronously journal any
 // outstanding change when leaving the document.
 let draftTimer
 function persist() {
@@ -286,16 +286,17 @@ function library() {
     )
     .join('')}</div>
     <div class="row section"><h2>个人词夹</h2>${btn('sources', '词库来源与许可', 'link')}</div>
-    <div class="two">${btn('list stars', icon('star') + '我的收藏 · ' + s.stars.length + icon('chevron-right'), 'panel personal')}${btn('list errors', icon('notebook-pen') + '我的错词 · ' + errors().length + icon('chevron-right'), 'panel personal')}</div>`
+    <div class="books">${btn('list stars', icon('star') + '我的收藏 · ' + s.stars.length + icon('chevron-right'), 'panel personal')}${btn('list errors', icon('notebook-pen') + '我的错词 · ' + errors().length + icon('chevron-right'), 'panel personal')}${btn('list notes', icon('book-open') + '我的笔记 · <span class="noteCount">' + Object.keys(s.notes).length + '</span>' + icon('chevron-right'), 'panel personal')}</div>`
 }
 function list(b) {
   selected = b
   limit = 40
   filter = ''
-  const t = { all: '搜索单词', stars: '我的收藏', errors: '我的错词' }[b] || name(b)
+  const t =
+    { all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
   show(
     t,
-    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="英文、词形、搭配或中文释义" aria-label="搜索关键词"></div><div id="results"></div>`,
+    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="英文、中文、搭配或笔记" aria-label="搜索关键词"></div><div id="results"></div>`,
     'long',
   )
   results()
@@ -326,6 +327,7 @@ function searchWords(source, query) {
     else if (variants?.has(k)) matches[1].push(k)
     else if (k.startsWith(query)) matches[2].push(k)
     else if (k.includes(query) || word(k).zh.includes(query)) matches[3].push(k)
+    else if (s.notes[k]?.toLowerCase().includes(query)) matches[4].push(k)
     else if (phrase) {
       const w = word(k)
       if (
@@ -349,12 +351,13 @@ function emptyList() {
   const text = {
     stars: ['还没有收藏', '学习或查词时点亮星标，方便以后集中回顾。'],
     errors: ['暂时没有错词', '答错的单词会在这里等你复习。'],
+    notes: ['记下自己的联想', '在单词详情或查看答案后，展开「记笔记」就能写下记忆提示。'],
     custom: ['收录你的第一个词', '可以一次粘贴多行英文单词和释义。'],
   }[selected]
   if (!text) return ''
   return `<div class="empty"><img src="./assets/bud.png" width="92" alt="">
     <h2>${text[0]}</h2><small>${text[1]}</small>
-    ${selected === 'custom' ? btn('add', '添加单词', 'primary') : btn(selected === 'stars' ? 'search' : 'go practice', selected === 'stars' ? '搜索单词' : '专项练习', 'sub')}</div>`
+    ${selected === 'custom' ? btn('add', '添加单词', 'primary') : btn(['stars', 'notes'].includes(selected) ? 'search' : 'go practice', ['stars', 'notes'].includes(selected) ? '搜索单词' : '专项练习', 'sub')}</div>`
 }
 
 function results() {
@@ -365,7 +368,9 @@ function results() {
         ? s.stars
         : selected === 'errors'
           ? errors()
-          : keys(selected)
+          : selected === 'notes'
+            ? Object.keys(s.notes).reverse()
+            : keys(selected)
   const matches = searchWords(source, filter)
   if (!matches.length) {
     $('#results').innerHTML = emptyList()
@@ -378,7 +383,7 @@ function results() {
       .map(
         (
           k,
-        ) => `<div class="row result">${btn('detail ' + k, `<div>${esc(word(k).w)}<small>${esc(short(k))}</small></div>`)}
+        ) => `<div class="row result">${btn('detail ' + k, `<div>${esc(word(k).w)}<small>${esc(selected === 'notes' ? s.notes[k].slice(0, 70) : short(k))}</small></div>`)}
     ${ib('play ' + k, 'volume-2', '播放发音')}${star(k)}${selected === 'custom' ? ib('remove ' + k, 'trash-2', '移出单词本') : ''}</div>`,
       )
       .join('') +
@@ -417,6 +422,28 @@ function exampleText(k) {
 function wordLinks(keys) {
   return keys?.map((k) => btn('related ' + k, esc(word(k).w), 'wordLink')).join(' ')
 }
+function noteEditor(k) {
+  const note = s.notes[k] || ''
+  return `<details class="note">
+    <summary>${icon('notebook-pen', 16)}<span>${esc(note || '记笔记')}</span><b>我的笔记</b>${icon('chevron-down', 16)}</summary>
+    <textarea data-note="${esc(k)}" maxlength="400" aria-label="我的笔记" placeholder="记下易错拼写、联想或自己的例句">${esc(note)}</textarea>
+    <small>自动保存到本机 · 清空即可删除</small>
+  </details>`
+}
+function updateNote(input) {
+  const k = input.dataset.note
+  if (input.value.trim()) s.notes[k] = input.value
+  else delete s.notes[k]
+  // A detail dialog can show the same word as the card underneath.
+  for (const field of document.querySelectorAll('textarea[data-note]')) {
+    if (field.dataset.note !== k) continue
+    if (field !== input) field.value = input.value
+    field.closest('.note').querySelector('span').textContent = s.notes[k] || '记笔记'
+  }
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(persist, 400)
+}
+
 function info(k) {
   const w = word(k)
   const forms = {
@@ -457,6 +484,7 @@ function info(k) {
     ${w.pair ? `<p><b>辨析</b>${wordLinks([w.pair[0]])} ${esc(w.pair[1])}</p>` : ''}
     ${collocations.length ? `<p><b>搭配</b>${collocations.map(esc).join('　')}</p>` : ''}
     ${w.hint ? `<p><b>助记</b>${esc(w.hint)}</p>` : ''}
+    ${noteEditor(k)}
     ${
       more.length
         ? `<details class="details" ${page === 'study' && current().type !== 'definition' ? '' : 'open'}>
@@ -1071,7 +1099,7 @@ async function restore(file) {
     backup = validate(JSON.parse(await file.text()), dict)
     show(
       '确认恢复',
-      `<p>备份内有 ${Object.keys(backup.cards).length} 个已学词。恢复将替换当前浏览器内的全部学习记录、词夹与设置。</p>${btn('confirm', '确认替换', 'danger wide')}${btn('close', '取消', 'sub wide')}`,
+      `<p>备份内有 ${Object.keys(backup.cards).length} 个已学词、${Object.keys(backup.notes).length} 条笔记。恢复将替换当前浏览器内的全部学习记录、词夹与设置。</p>${btn('confirm', '确认替换', 'danger wide')}${btn('close', '取消', 'sub wide')}`,
     )
   } catch {
     notify('备份格式或数据无效，未覆盖当前进度')
@@ -1299,10 +1327,11 @@ function act(action, button) {
       if (
         !Object.hasOwn(dict, k) &&
         (s.cards[k] ||
+          s.notes[k] ||
           s.stars.includes(k) ||
           s.session?.items.some((i) => i.k === k || i.choices?.includes(k)))
       ) {
-        notify('这个词仍关联学习记录、收藏或练习，已保留')
+        notify('这个词仍有关联记录、笔记或练习，已保留')
         break
       }
       delete s.custom[k]
@@ -1355,6 +1384,7 @@ document.addEventListener('click', (e) => {
   }
 })
 document.addEventListener('input', (e) => {
+  if (e.target.matches('textarea[data-note]')) updateNote(e.target)
   if (e.target.id === 'spelling') {
     s.session.draft = e.target.value
     clearTimeout(draftTimer)
@@ -1397,7 +1427,7 @@ document.addEventListener('submit', (e) => {
       $('#retypeStatus').textContent = '再看看标出的字母'
       input.select()
     }
-  } else if (e.target.id === 'add') addWords($('textarea').value)
+  } else if (e.target.id === 'add') addWords($('#add textarea').value)
   else if (e.target.id === 'test') {
     const v = $('#spelling').value.trim()
     const item = current()
@@ -1452,6 +1482,9 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
   )
 }
 modal.addEventListener('close', () => {
+  if (draftTimer !== undefined) persist()
+  const count = $('.noteCount')
+  if (count) count.textContent = Object.keys(s.notes).length
   lastTick = lastActive = Date.now()
 })
 function suspendStudy() {
