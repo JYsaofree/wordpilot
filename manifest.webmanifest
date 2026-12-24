@@ -1,0 +1,13 @@
+{
+  "name": "芽记单词 · Vocabulary Garden",
+  "short_name": "芽记单词",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#139d6b",
+  "background_color": "#f6f9f6",
+  "icons": [
+    { "src": "./assets/pwa192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./assets/pwa512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
