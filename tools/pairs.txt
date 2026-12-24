@@ -1,0 +1,80 @@
+affect|effect|affect 通常作动词，表示影响。effect 常作名词，表示结果。|affect sleep|take effect
+accept|except|accept 是接受，except 表示排除在外。|accept an offer|except for
+adapt|adopt|adapt 可表示适应或改编，adopt 表示采用或收养。|adapt to change|adopt a policy
+advice|advise|advice 是不可数名词，advise 是动词。|a piece of advice|advise someone to do something
+economic|economical|economic 与经济有关，economical 强调节省。|economic growth|an economical car
+rise|raise|表示上升时 rise 不及物，raise 需要宾语。|rise sharply|raise prices
+lie|lay|lie 表示躺下时过去式为 lay，lay 表示放置时过去式为 laid。|lie down|lay the table
+borrow|lend|以说话人为中心，borrow 是借入，lend 是借出。|borrow from|lend a hand
+emigrate|immigrate|emigrate 着眼于离开的国家，immigrate 着眼于迁入的国家。|emigrate from|immigrate to
+personal|personnel|personal 指个人的，personnel 作名词指人员。|personal information|medical personnel
+principal|principle|principal 可指校长或主要的，principle 是原则。|school principal|in principle
+desert|dessert|dessert 多一个 s，指餐后甜点。desert 作名词指沙漠。|a desert island|have dessert
+ensure|insure|ensure 指确保，insure 常指投保。|ensure safety|insure a car
+compliment|complement|compliment 表示称赞，complement 表示补充或相配。|pay a compliment|a perfect complement
+historic|historical|historic 强调有历史意义，historical 表示与历史有关。|a historic event|historical research
+sensitive|sensible|sensitive 描述敏感，sensible 表示明智。|sensitive to light|a sensible choice
+loose|lose|loose 常作形容词，指松的。lose 是失去。|loose clothing|lose weight
+classic|classical|classic 强调典型或经典，classical 多指古典风格。|a classic example|classical music
+quiet|quite|quiet 描述安静，quite 是程度副词。|keep quiet|quite different
+access|assess|access 指接触或使用的机会，也可作动词。assess 指评估。|access to education|assess the risk
+beside|besides|beside 强调在旁边，besides 表示除此之外还有。|beside the river|besides English
+continual|continuous|continual 强调反复发生，continuous 强调持续不断。|continual interruptions|continuous improvement
+later|latter|later 表示时间较晚，latter 表示两者中的后者。|see you later|the latter half
+stationary|stationery|stationary 指静止的，stationery 是文具。|remain stationary|office stationery
+weather|whether|weather 是天气，whether 引导是否的选择。|weather forecast|whether or not
+sight|site|sight 与看见有关，site 表示地点或网站。|at first sight|construction site
+efficient|effective|efficient 强调投入少、效率高，effective 强调能达到预期效果。|efficient use|effective treatment
+respectful|respective|respectful 是恭敬的，respective 表示各自的。|a respectful tone|their respective roles
+expand|extend|expand 偏重规模或体积扩大，extend 可表示长度或时间延长。|expand a business|extend a deadline
+imply|infer|imply 是表达者暗示，infer 是接收者推断。|imply consent|infer from evidence
+conscious|conscience|conscious 是有意识的，conscience 表示良心。|a conscious decision|a clear conscience
+costume|custom|costume 指服装，custom 指习俗。|traditional costume|local custom
+through|thorough|through 表示穿过，thorough 是彻底的。|go through|a thorough check
+dairy|diary|dairy 与乳制品有关，diary 是日记。|dairy products|keep a diary
+assume|consume|assume 可表示假定，consume 表示消耗。|assume responsibility|consume energy
+reward|award|reward 偏重付出后的回报，award 常指正式颁发的奖。|a cash reward|win an award
+valuable|invaluable|invaluable 表示极其宝贵，程度强于 valuable。|valuable experience|invaluable support
+lately|late|lately 表示最近，late 可表示迟到。|have you seen her lately|arrive late
+hard|hardly|hard 作副词可指努力地，hardly 表示几乎不。|work hard|hardly ever
+wander|wonder|wander 表示漫步或走神，wonder 表示想知道或惊叹。|wander around|no wonder
+acquire|require|acquire 表示获得或学会，require 表示需要或要求。|acquire knowledge|require attention
+arise|arouse|arise 多指问题出现，arouse 指引起某种反应，后接宾语。|problems arise|arouse curiosity
+board|broad|board 可指木板或董事会，broad 表示宽广的。|board of directors|a broad range
+breath|breathe|breath 是名词，breathe 是动词，注意词尾发音不同。|take a deep breath|breathe deeply
+career|carrier|career 表示职业生涯，carrier 指运输者或携带者。|a career in law|an air carrier
+cite|quote|cite 强调援引作证，quote 常指逐字引述。|cite evidence|quote a passage
+climate|climax|climate 表示气候或氛围，climax 是高潮。|climate change|reach a climax
+cooperate|coordinate|cooperate 是合作，coordinate 强调协调各方的行动。|cooperate with others|coordinate efforts
+crash|crush|crash 指碰撞或崩溃，crush 强调挤压或压碎。|a car crash|crush ice
+decline|decrease|都可表示减少。decline 还可以表示婉拒，decrease 着重数量下降。|decline an invitation|a decrease in costs
+device|devise|device 是装置或手段，devise 是想出或设计。|a mobile device|devise a plan
+distinct|distinctive|distinct 强调明显或不同，distinctive 强调有辨识度。|two distinct groups|a distinctive style
+domestic|dominant|domestic 可表示国内的或家庭的，dominant 表示占主导地位的。|domestic demand|a dominant role
+draft|drift|draft 可指草稿，drift 可指漂流或逐渐偏离。|a first draft|drift away
+eligible|illegible|eligible 表示符合条件，illegible 表示字迹难辨。|eligible for a grant|illegible handwriting
+eminent|imminent|eminent 形容人杰出，imminent 指事情即将发生。|an eminent scientist|an imminent threat
+eventually|possibly|eventually 表示最终，possibly 表示可能。|eventually succeed|could possibly happen
+expect|anticipate|expect 表示预料或期待，anticipate 还可强调预见后提前行动。|expect a reply|anticipate problems
+faculty|facility|faculty 可指全体教员或能力，facility 可指设施。|faculty members|a research facility
+farther|further|farther 常谈实际距离，further 也能指抽象程度或额外内容。|walk farther|further research
+former|formal|former 表示先前的或前者，formal 指正式的。|a former student|formal education
+industrial|industrious|industrial 与工业有关，industrious 指人勤奋。|industrial production|an industrious student
+intense|intensive|intense 强调程度强烈，intensive 强调集中投入。|intense pressure|intensive training
+internal|international|internal 是内部的，international 是国际的。|internal affairs|international trade
+literary|literal|literary 表示文学的，literal 表示字面上的。|a literary work|a literal translation
+moral|morale|moral 与道德有关，morale 是士气。|a moral duty|boost morale
+permission|admission|permission 是许可，admission 可指准入、入学或承认。|ask for permission|university admission
+precede|proceed|precede 表示在…之前，proceed 表示继续进行。|precede a meeting|proceed with the project
+preserve|reserve|preserve 强调保护或保存，reserve 强调留作后用或预订。|preserve traditions|reserve a seat
+quantity|quality|quantity 指数量，quality 指质量或品质。|a large quantity|air quality
+recent|resent|recent 是形容词，指最近的。resent 是动词，表示愤恨或介意。|a recent study|resent criticism
+reduce|deduce|reduce 表示减少，deduce 表示由证据推断。|reduce waste|deduce from the facts
+respond|response|respond 是动词，response 是名词，都可与 to 搭配。|respond to a request|in response to
+scene|scenery|scene 可指某个场景，scenery 泛指自然风景，通常不可数。|the opening scene|beautiful scenery
+secure|security|secure 可作形容词或动词，security 表示安全或保障。|secure a job|job security
+simulate|stimulate|simulate 指模拟，stimulate 指刺激或促进。|simulate a flight|stimulate growth
+source|resource|source 是来源，resource 是可供利用的资源。|a source of income|a natural resource
+statue|status|statue 是雕像，status 是地位或状态。|a bronze statue|social status
+supply|suppose|supply 表示供应，suppose 表示假定或认为。|water supply|suppose that
+vacation|vocation|vacation 是假期，vocation 指职业或使命感。|summer vacation|find a vocation

@@ -1,0 +1,35 @@
+# 芽记单词 · 来源与授权
+
+内置 7,341 个大小写归一后的词头。以下数字是此版本实际收录量。标签之间有重叠，学习记录按词头共享。考试范围依据开源词表，不能据此断言覆盖某年官方大纲的所有词义和短语。
+
+| 词书 | 数量 | 选取规则 |
+| --- | ---: | --- |
+| 大学英语四级 | 3,848 | ECDICT cet4 标签，修正 reservior 为 reservoir，合并 uptodate 与 up-to-date |
+| 大学英语六级 | 5,407 | ECDICT cet6 标签 |
+| 考研英语 | 4,801 | ECDICT ky 标签 |
+| 高频核心词汇 | 4,000 | ECDICT 正 frq 值升序，取有中文释义的小写英文字母词头前 4,000 项 |
+| 易混淆词汇 | 160 | 80 对原创辨析和示例搭配，释义来自词典 |
+| 自定义单词本 | 初始 0 | 由使用者维护，存于本机浏览器 |
+
+## 数据
+
+- 英汉词典、标签、词频和词形来自 skywind3000/ECDICT 的 ecdict.csv，MIT，Copyright (c) 2025 Linwei。保留有中文的释义行，优先通用义，纠正部分高频释义及大小写，清理转义和标点。5,889 项有词形字段。词形包含程序生成的变化。https://github.com/skywind3000/ECDICT · licenses/ECDICT.txt
+- 英美音标优先采用 dohliam 的 ipa-dict。美音 7,306 项，en_US.txt 基于 Lingliang Zhang 的 cmudict-ipa 与 CMUdict。分别遵循 MIT 和 CMU 的许可，见 licenses/IPA.txt、CMU.txt、CMUdict.txt。英音 共 7,272 项。en_UK.txt 源于 leoboiko/ipacards，按 GPLv3 发布。data/uk.tsv 为筛选后的独立英音数据及可编辑源码，筛选脚本见 tools/build.py，许可全文见 licenses/GPL.txt。https://github.com/open-dict-data/ipa-dict · https://github.com/leoboiko/ipacards · https://github.com/lingz/cmudict-ipa
+- 英音缺项采用 Britfone 3.0.1，MIT，Copyright (c) by 2017 Jose Llarena。合并同词的不同读音、去分隔空格。少量英美拼写变体取同一方言下另一种拼法的音标，映射见 tools/pronunciation.py。各词典转写体系有差异。https://github.com/JoseLlarena/Britfone · licenses/Britfone.txt
+- 内置 14,682 段 MP3，为本地 eSpeak NG 1.50 合成的英美发音，编码使用 LAME，分包索引见 data/audio.json。工具为 GPLv3+、LGPL 许可，仅分发合成结果。设备有匹配的本地语音时也可通过 Web Speech API 播放。合成语音有机械感，多音词读音可能只符合某一义项。https://github.com/espeak-ng/espeak-ng · https://lame.sourceforge.io/
+- 5,650 个词头有双语例句，其中 1,876 项取自 ManyThings 的 cmn-eng.zip（2026-02-13），3,774 项来自 Tatoeba 直接链接的英汉句对，依 CC BY 2.0 FR 分发。英文与中文原句 ID、作者逐句保留在 data/words.json 的 ex 第三项和词卡「例句署名」。中文用 OpenCC 转为简体，优先选包含词头原形且与词典释义重合的例句。411 项采用词形变化，ex 第四项记录填空的实际目标词形。填空时临时遮挡目标词。工具 tools/review.py 记录人工选用的句对编号、剔除的例句和修订的义项与搭配。语料可能有错译，例句不一定对应首个义项。https://www.manythings.org/anki/ · https://tatoeba.org/ · https://creativecommons.org/licenses/by/2.0/fr/ · licenses/_about.txt
+- 词组和部分义项的近反义词来自 WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. 沿用 WordNet 授权及免责声明，详见 licenses/WordNet.txt。5,708 词有英英释义。按中文首行词性选取 WordNet 索引中相应词性的首义（lorry、junior、cock 按常用义指定 WordNet 义项），移除例句并筛去过长、含词头等不适合出题的释义。英文和中文可能呈现不同义项。取词头所在同义集、反义和派生指针、双词词组，每类至多展示三项。结合 ECDICT 的搭配释义与例句语料共现频次筛选，4,478 词有词组字段。近义 4,927 项，反义 912 项，派生关联 2,277 项。联想或词缀助记 298 项，含按词尾与词库词头匹配的拼写提示。https://wordnet.princeton.edu/
+- tools/usage.txt 含 230 条原创搭配与多义词用法提示，tools/pairs.txt 含 80 组辨析，供日常阅读与备考练习。例句和用法均未标作考试真题。
+- 英数标题字体 Nunito，Copyright 2014 The Nunito Project Authors，SIL OFL 1.1。https://github.com/google/fonts/tree/main/ofl/nunito · licenses/Nunito.txt
+- 界面导航图标节选自 lucide-static 0.468.0，ISC，源自 Feather 的部分为 MIT，见 licenses/Lucide.txt。品牌、读书兔、草地与快捷练习插画由本项目脚本绘制。https://lucide.dev/
+- 字体后备采用 Noto Sans CJK SC 的改名子集 BudSC，© 2014–2021 Adobe，SIL OFL 1.1。见 licenses/Noto.txt。https://github.com/notofonts/noto-cjk
+
+## 重新生成
+
+成品包含静态数据和许可，运行时不需要构建。以下路径只用于开发者重做数据。
+
+1. 在仓库外的工作目录准备 ECDICT 的 ecdict.csv，ipa-dict 的 data/en_US.txt 和 data/en_UK.txt 分别保存为 us.txt 和 uk.txt。解压 https://www.manythings.org/anki/cmn-eng.zip 得到 cmn.txt，解压 https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip 得到 wordnet 目录。
+2. 从 Britfone 仓库取 britfone.main.3.0.1.csv 保存为 britfone.csv。从 Tatoeba 导出页下载 eng_sentences_detailed.tsv.bz2、cmn_sentences_detailed.tsv.bz2、eng-cmn_links.tsv.bz2 到同一目录。运行 tools/link_examples.py，生成保留双方作者和编号的 direct.txt。https://downloads.tatoeba.org/exports/per_language/
+3. Python 3.10 以上安装 opencc-python-reimplemented，运行仓库中的 tools/build.py。脚本从当前工作目录读取源文件。上游版本更新会改变覆盖量，重新生成后应复查数据。
+4. 安装 eSpeak NG 与 Python lameenc，运行 tools/sound.py 生成两套发音。需要重新绘图时使用 cairocffi、Pillow、NumPy 运行 tools/art.py。Ubuntu 安装 fonts-noto-cjk、Python fonttools、brotli 后可用 tools/fonts.py 重新生成字体子集。
+5. 数据或前端静态文件改变后更新 sw.js 的 cacheName。保留 data/audio.json 中的分包顺序。修改已发布音频内容需要更换对应分包名或更新 audioCache。浏览器安装完成后关闭所有芽记页面，再次打开即可启用新版。独立版生成脚本 tools/standalone.py 接受一个目标 HTML 路径。
