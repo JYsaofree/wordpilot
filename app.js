@@ -125,7 +125,7 @@ function go(to) {
   window.scrollTo(0, 0)
   if (page === 'study') readyQuestion()
   else if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    main.animate([{ opacity: 0.65, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], {duration: 180, easing: 'ease-out'})
+    main.querySelector('h1')?.animate([{ opacity: 0.65 }, { opacity: 1 }], {duration: 180, easing: 'ease-out'})
 }
 function shortcut(m) {
   return btn(
