@@ -2,6 +2,174 @@
 import run as qa
 
 
+def reveal_gestures():
+    # Touchscreen.tap exercises Chromium's own click count, hit testing and
+    # compatibility mouse events on two different DOM nodes.
+    for dx, dy, delay in [(0, 0, 95), (6, 0, 120), (11, 0, 154), (14, 0, 134),
+                          (-14, 0, 170), (0, -14, 115), (0, 14, 140), (11, -11, 105)]:
+        p = qa.init(True)
+        p.tap('[data-act=daily]')
+        p.wait_for_selector('.flash h1')
+        p.evaluate("""() => {
+            window.taps = []
+            document.addEventListener('click', e => {
+                taps.push([e.timeStamp, e.detail, e.target.closest('button')?.dataset.act])
+            }, true)
+        }""")
+        p.touchscreen.tap(195, 787)
+        elapsed = p.evaluate('performance.now() - taps[0][0]')
+        p.wait_for_timeout(max(0, delay - elapsed))
+        p.touchscreen.tap(195 + dx, 787 + dy)
+        first, second = p.evaluate('taps')
+        interval = round(second[0] - first[0])
+        assert first[2] == 'reveal' and second[2] == 'grade 1' and interval < 250, (first, second)
+        assert p.locator('.grade1').is_visible() and p.locator('.flash h1').inner_text() == 'achieve'
+        p.reload()
+        qa.home(p)
+        state = qa.export(p)
+        qa.check(state['session']['index'] == 0 and not state['session']['results']
+                 and not state['cards'] and not any(d['answers'] for d in state['days'].values()),
+                 f'Touch ({dx:+},{dy:+}) {interval}ms detail={second[1]} leaves no grade or due date after reload')
+        p.context.close()
+
+    mouse = qa.init()
+    mouse.set_viewport_size(dict(width=390, height=844))
+    qa.act(mouse, 'daily')
+    for dx in (0, 6, 11, -14):
+        rect = mouse.locator('[data-act=reveal]').bounding_box()
+        x, y = rect['x'] + rect['width']/2, rect['y'] + rect['height']/2
+        mouse.mouse.click(x, y)
+        mouse.mouse.click(x+dx, y)
+        assert mouse.locator('.grade1').is_visible()
+        qa.act(mouse, 'conceal')
+    mouse.reload()
+    qa.home(mouse)
+    qa.check(not qa.export(mouse)['cards'], 'Separate mouse clicks across reveal cannot schedule a review')
+    mouse.context.close()
+
+    p = qa.init(True)
+    p.tap('[data-act=daily]')
+    for grade in range(3):
+        # The middle rating is intentional too: move from the left of reveal.
+        p.touchscreen.tap(92 if grade == 1 else 195, 787)
+        p.tap(f'.grade{grade}')
+        qa.check(f'{grade+2} / 10' in p.locator('.lesson .section').inner_text(),
+                 f'Fast deliberate touch grade {grade} advances once')
+    p.touchscreen.tap(195, 787)
+    p.keyboard.press('2')
+    p.touchscreen.tap(195, 787)
+    assert p.locator('.grade1').is_visible()
+    p.wait_for_timeout(300)
+    p.touchscreen.tap(195, 787)
+    p.reload()
+    qa.home(p)
+    state = qa.export(p)
+    qa.check(state['session']['results'] == [0, 1, 2, 1, 1] and state['session']['index'] == 5
+             and sum(d['answers'] for d in state['days'].values()) == 5,
+             'Keyboard, immediate next reveal and deliberate same-position rating persist exactly once')
+    p.context.close()
+
+
+def companion_gestures():
+    for touch in [True, False]:
+        p = qa.init(touch)
+        p.set_viewport_size(dict(width=390, height=844))
+        p.emulate_media(color_scheme='dark')
+        qa.act(p, 'daily')
+        p.wait_for_timeout(500)
+        cdp = p.context.new_cdp_session(p)
+        p.evaluate("""() => {
+            window.plays = 0
+            document.addEventListener('click', e => {
+                if (e.target.closest('.companion')) plays++
+            })
+        }""")
+
+        def slide(x, y, dx):
+            if touch:
+                for i in range(9):
+                    p.wait_for_timeout(28)
+                    cdp.send('Input.dispatchTouchEvent', {
+                        'type': 'touchMove' if i else 'touchStart',
+                        'touchPoints': [dict(x=x+dx*i/8, y=y)]})
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            else:
+                p.mouse.move(x, y)
+                p.mouse.down()
+                p.mouse.move(x+dx, y, steps=8)
+                p.mouse.up()
+
+        bunny = p.locator('.companion')
+        box = bunny.bounding_box()
+        center = (box['x'] + box['width']/2, box['y'] + box['height']/2)
+        if touch:
+            bunny.tap()
+        else:
+            bunny.click()
+        assert p.evaluate("plays") == 1
+        p.wait_for_timeout(1000)
+        p.evaluate("window.plays=0")
+        slide(*center, -25)
+        assert bunny.is_visible() and p.evaluate('plays') == 0
+        for x, y in [(296, 398), (272, 398), center]:
+            slide(x, y, -180)
+            assert p.locator('.grade1').is_visible() and p.evaluate('plays') == 0
+            slide(105, 350, 180)
+            assert bunny.is_visible() and '1 / 10' in p.locator('.lesson .section').inner_text()
+        if touch:
+            p.wait_for_timeout(700)
+            bunny.tap()
+        else:
+            bunny.click()
+        qa.check(p.evaluate('plays') == 1 and bunny.is_visible(),
+                 ('Touch' if touch else 'Mouse') + ' rabbit tap plays, drag reveals, short drag cancels, reverse never grades')
+        p.context.close()
+
+
+def book_controls():
+    for touch in (True, False):
+        p = qa.init(touch)
+        cdp = p.context.new_cdp_session(p)
+        for selector in ('.bookPlate .cover', '.bookTitle', '.bookCaption .link', '.greet'):
+            control = p.locator(selector)
+            box = control.bounding_box()
+            assert min(box['width'], box['height']) >= 44
+            x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+            if touch:
+                dx = -110 if x > 240 else 110
+                for i in range(9):
+                    cdp.send('Input.dispatchTouchEvent', {
+                        'type': 'touchMove' if i else 'touchStart',
+                        'touchPoints': [dict(x=x+dx*i/8, y=y)]})
+                    p.wait_for_timeout(35)
+                assert not p.locator('.currentBook .fingerDown').count()
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            else:
+                p.mouse.move(x, y)
+                p.mouse.down()
+                p.mouse.move(x+100, y-90, steps=6)
+                p.mouse.up()
+            assert not p.locator('dialog[open], .greet[aria-expanded=true]').count()
+            for mode in (['touch'] if touch else ['mouse', 'keyboard']):
+                if mode == 'keyboard':
+                    control.focus()
+                    p.keyboard.press('Enter')
+                elif touch:
+                    control.tap()
+                else:
+                    control.click()
+                if selector == '.greet':
+                    p.wait_for_selector('.greet[aria-expanded=true]')
+                    assert not p.locator('dialog[open]').count()
+                    qa.act(p, 'greet')
+                else:
+                    expected = '切换词书' if selector == '.bookCaption .link' else '大学英语四级'
+                    assert p.locator('dialog[open] #title').inner_text() == expected
+                    qa.act(p, 'close')
+                qa.check(p.locator('.hero').is_visible(), f'{mode} {selector} independent after drag-out')
+        p.context.close()
+
+
 def journey():
     p = qa.init(True)
     check = qa.check
@@ -178,6 +346,10 @@ def journey():
     desk.keyboard.press('ArrowRight')
     check(desk.locator('nav .current:focus').inner_text() == '我的词库', 'Keyboard focus travels with selection')
     check(not qa.errors, 'Desktop interactions have no script errors')
+    reveal_gestures()
+    companion_gestures()
+    book_controls()
+    check(not qa.errors, 'Repeated touch and pointer gestures have no script errors')
 
 
 if __name__ == '__main__':

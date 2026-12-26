@@ -2,7 +2,7 @@
 export function installTide({main, modal, routes, go, reduced}) {
   let rail, lens, buttons, selected = -1, gesture, pressed, frame, lastFrame
   let x, target, speed = 0, wide = 1, lastClick, scrollFrame, scrollEnd
-  let preview = -1
+  let preview = -1, stretchSpeed = 0
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
   const media = matchMedia('(max-width: 700px)')
   const active = () => document.body.dataset.page
@@ -23,11 +23,13 @@ export function installTide({main, modal, routes, go, reduced}) {
   function paint() {
     const lifted = rail.classList.contains('held') && !reduced.matches
     const stretch = reduced.matches ? 1 : wide
-    const lead = lifted ? Math.sign(speed) * (stretch - 1) * .32 : 0
+    const direction = reduced.matches ? 0 : clamp(speed / 9, -1, 1)
+    const lead = lifted ? direction * (stretch - 1) * .35 : 0
     const height = (lifted ? 1.1 : 1) / Math.pow(stretch, .55)
     lens.style.transform = 'translate3d(' + (clamp(x + lead, 0, labels.length - 1) * 100) + '%,0,0) scale(' +
       stretch * (lifted ? 1.04 : 1) + ',' + height + ')'
-    lens.style.setProperty('--glint', (50 + clamp(speed * 3.8, -33, 33)) + '%')
+    lens.style.setProperty('--glint', (50 + direction * 36) + '%')
+    lens.style.setProperty('--bend', direction * 9 + 'px')
   }
   function step(t) {
     let dt = Math.min(.046, (t - (lastFrame ?? t - 16)) / 1000)
@@ -38,14 +40,16 @@ export function installTide({main, modal, routes, go, reduced}) {
       const h = Math.min(.005, dt)
       speed += ((target - x) * frequency * frequency - speed * frequency * (held ? 1.7 : 1.43)) * h
       x += speed * h
-      const spread = clamp(Math.abs(speed) * .034, 0, .51)
-      wide += (1 + spread - wide) * h * 29
+      // A separate shape spring lets the rim compress once when motion stops.
+      const spread = clamp(Math.abs(speed) * .046, 0, .55)
+      stretchSpeed += ((1 + spread - wide) * 2200 - stretchSpeed * 38) * h
+      wide += stretchSpeed * h
       dt -= h
     }
-    if (Math.abs(x-target) + Math.abs(speed) + Math.abs(wide-1) < .006 || reduced.matches) {
+    if (Math.abs(x-target) + Math.abs(speed) + Math.abs(wide-1) + Math.abs(stretchSpeed) < .006 || reduced.matches) {
       frame = lastFrame = undefined
       x = target
-      speed = 0
+      speed = stretchSpeed = 0
       wide = 1
     } else frame = requestAnimationFrame(step)
     paint()
@@ -58,7 +62,7 @@ export function installTide({main, modal, routes, go, reduced}) {
       frame = lastFrame = undefined
       x = target
       wide = 1
-      speed = 0
+      speed = stretchSpeed = 0
       paint()
     } else if (!frame) frame = requestAnimationFrame(step)
   }
@@ -133,7 +137,7 @@ export function installTide({main, modal, routes, go, reduced}) {
     pressed = el.closest('button:enabled,summary')
     if (pressed) {
       pressed.classList.add('fingerDown')
-      burst(e, pressed)
+      if (!pressed.matches('.companion')) burst(e, pressed)
     }
     if (modal.open) return
     let kind
@@ -144,8 +148,10 @@ export function installTide({main, modal, routes, go, reduced}) {
       rect = { left:first.left, top:first.top, width:first.width * buttons.length, height:first.height }
     } else if (main.contains(el) && !el.closest('details,form,.heat,.graph,.calendar,.example,.note,.versions,[contenteditable]')) {
       if (e.clientX < 22 || e.clientX > innerWidth - 22) return
-      if (selected >= 0) kind = 'page'
-      else if (el.closest('.wordSide .paper') && !pressed && main.querySelector('[data-act=reveal],[data-act=conceal]'))
+      if (pressed?.closest('.currentBook')) kind = 'book'
+      else if (selected >= 0) kind = 'page'
+      else if (el.closest('.wordSide .paper') && (!pressed || pressed.matches('.companion')) &&
+        main.querySelector('[data-act=reveal],[data-act=conceal]'))
         kind = 'card'
     }
     if (!kind) return
@@ -163,6 +169,9 @@ export function installTide({main, modal, routes, go, reduced}) {
   }
   function capture() {
     const g = gesture
+    // Moving implicit touch capture from a child to its button fires
+    // lostpointercapture on the child and would cancel the drag.
+    if (g.original.hasPointerCapture(g.id)) return
     try { g.capture.setPointerCapture(g.id) } catch {}
   }
   function onRail(g, e) {
@@ -200,6 +209,10 @@ export function installTide({main, modal, routes, go, reduced}) {
     const dx = e.clientX - g.start
     const dy = e.clientY - g.top
     g.dx = dx
+    if (g.kind === 'book') {
+      if (!g.capture.contains(document.elementFromPoint(e.clientX, e.clientY))) unpress()
+      return
+    }
     if (g.kind === 'nav') {
       const pos = (e.clientX - g.rect.left) / g.rect.width * buttons.length
       const valid = onRail(g,e)
@@ -226,13 +239,16 @@ export function installTide({main, modal, routes, go, reduced}) {
   }
   function finish(e) {
     const g = gesture
+    // Touch uses implicit pointer capture even after leaving the button.
+    const leftBook = g?.kind === 'book' && e &&
+      (!pressed || !g.capture.contains(document.elementFromPoint(e.clientX, e.clientY)))
     unpress()
     if (!g || e && g.id !== e.pointerId) return
     gesture = null
     document.body.classList.remove('tracking')
     hint.classList.remove('on')
     const navDrag = g.kind === 'nav'
-    if (e && (navDrag || g.drag))
+    if (e && (navDrag || g.drag || leftBook))
       lastClick = {id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()}
     if (navDrag) {
       const inside = e && onRail(g,e)

@@ -7,7 +7,7 @@ def run_legacy():
     email='@example.invalid'
     secret=secrets.token_hex(10)
     handle='qa'
-    p.request.post("http://127.0.0.1:8571/seed-original",data={"handle":handle,"secret":secret,"label":handle.upper()})
+    qa.seed_original(handle, secret, label=handle.upper())
     def login(page,username):
         qa.act(page,'account')
         qa.check('邮箱' not in qa.getstate(page) and not page.locator('[name=email]').count(), 'Username-only form')

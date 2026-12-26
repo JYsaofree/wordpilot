@@ -288,8 +288,8 @@ h2 {
 .todayHeading > .link { min-height: 44px; padding-inline: 6px }
 .todayGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  gap: clamp(32px, 7vw, 104px);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 56px);
   align-items: center;
   padding: 26px 0 28px;
 }
@@ -324,58 +324,45 @@ main .hero { display: grid; justify-items: start; gap: 28px; padding-block: 32px
   .hero .big:hover svg { transform: translateX(4px) }
 }
 .scene { background: var(--landscape) center / contain no-repeat; width: 100%; aspect-ratio: 1.83 }
-.currentBook { min-width: 0 }
+.currentBook { min-width: 0; width: min(100%, 430px); justify-self: center }
 .bookPlate {
   position: relative;
-  display: grid;
-  place-items: center;
-  overflow: clip;
-  min-height: 224px;
-  isolation: isolate;
-  background: var(--soft);
-  border-radius: 54% 54% 4px 4px / 32% 32% 4px 4px;
+  aspect-ratio: 960 / 590;
+  background: var(--landscape) center / contain no-repeat;
+  container-type: inline-size;
 }
-.bookPlate::before {
-  content: '';
+.bookPlate .cover {
   position: absolute;
-  z-index: -1;
-  width: 75%;
-  aspect-ratio: 1;
-  border: 1px solid var(--accent);
-  opacity: .18;
-  border-radius: 50%;
-  transform: translate(22%, 23%);
+  left: 6%;
+  bottom: 13%;
+  width: 25%;
+  padding: 0 0 11% 1%;
+  font-size: clamp(12px, 5.4cqw, 22px);
+  transform: rotate(-9deg);
+  box-shadow: 2px 3px #fff4d7, 3px 5px #23382c, 6px 9px 12px #15281859;
 }
-.bookJacket {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  width: clamp(108px, 14vw, 147px);
-  aspect-ratio: 4 / 5;
-  padding: 13px 15px;
-  transform: rotate(-11deg);
-  color: #f9f4dd;
-  background: linear-gradient(90deg,#0002 5%,#fff2 6%,transparent 9%),#463f9d;
-  box-shadow: 6px 4px #f9f4dd,12px 12px 18px #29234233;
-  border-radius: 3px 8px 8px 3px;
+.bookmark {
+  position: absolute;
+  top: 0;
+  right: 12%;
+  width: 12%;
+  height: 18%;
+  background: #ffcd79;
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 72%,0 100%);
 }
-.bookJacket small { color: inherit; font-weight: 700; font-size: .7rem; letter-spacing: .11em }
-.bookJacket > span { font: 400 clamp(48px, 6.6vw, 86px)/.95 var(--serif); letter-spacing: -.1em }
-.bookJacket > span span { color: #ffda79 }
 .greet {
   position: absolute;
-  right: 9%;
-  bottom: 4%;
-  z-index: 2;
-  width: 70px;
-  height: 70px;
-  border-radius: 50%;
+  left: 35%;
+  bottom: 14%;
+  width: 29%;
+  height: 68%;
+  border-radius: 48%;
 }
-.greet img { width: 100%; height: 100%; transition: transform .25s }
 .greet span {
   position: absolute;
-  bottom: 92%;
-  right: 0;
+  bottom: 96%;
+  left: 50%;
+  translate: -50% 0;
   width: max-content;
   max-width: min(190px, 42vw);
   padding: 7px 10px;
@@ -385,17 +372,18 @@ main .hero { display: grid; justify-items: start; gap: 28px; padding-block: 32px
   color: var(--ink);
   font-size: 13px;
 }
-.greet[aria-expanded=true] img { transform: translateY(-3px) rotate(-7deg) }
-.bookCaption { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin-top: 10px }
+.greet[aria-expanded=true], .greet.fingerDown { background: #ffda7926 }
+.bookCaption { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin: 10px auto 0; width: min(100%, 320px) }
 .bookTitle { align-items: start; flex-direction: column; min-height: 44px; gap: 2px; text-align: left }
 .bookTitle b { font-size: 17px; line-height: 1.35 }
 .bookTitle small { color: var(--muted); font-size: 13px }
 .bookCaption .link { flex-shrink: 0; min-width: 44px; min-height: 44px; margin: 0; border: 1px solid var(--line); border-radius: 50% }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  .bookJacket { transition: transform .26s cubic-bezier(.22,.75,.35,1) }
-  .currentBook:has(.bookCaption button:hover, .greet:hover) .bookJacket {
-    transform: translateY(-4px) rotate(-8deg);
+  .bookPlate .cover:hover, .currentBook:has(.bookTitle:hover) .cover {
+    transform: translateY(-4px) rotate(-5deg);
   }
+  .greet:hover { box-shadow: 0 0 0 3px #fff9de8a }
+  .bookCaption button:hover { color: var(--accent); background: var(--soft) }
 }
 .quick, .journal { margin-top: 24px }
 .quick > .row { margin-bottom: 4px }
@@ -436,7 +424,10 @@ main .hero { display: grid; justify-items: start; gap: 28px; padding-block: 32px
   color: #112f26;
   box-shadow: 0 3px 0 #537962;
 }
-[data-page=home] .quick .drills { gap: 0 20px }
+[data-page=home] .quick .drills { gap: 0 20px; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+@media (max-width:900px) {
+  [data-page=home] .quick .drills { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
 [data-page=home] .quick .drill {
   min-height: 66px;
   border: 0;
@@ -447,25 +438,28 @@ main .hero { display: grid; justify-items: start; gap: 28px; padding-block: 32px
 }
 @media (max-width:700px) {
   .todayHeading { margin-top: 0 }
-  .todayGrid { grid-template-columns: minmax(0, 1fr) minmax(0, .72fr); gap: 10px; align-items: start; padding: 22px 0 2px }
-  main .hero { gap: 18px; padding-block: 8px }
-  .agenda h1 { font-size: clamp(30px, 9.5vw, 48px); text-wrap: wrap; line-height: 1.2 }
-  .agenda p { margin-top: 12px; font-size: 13px }
-  .hero .big { width: 100%; min-width: 0; gap: 10px; padding: 8px 12px; min-height: 48px; font-size: 15px }
-  .bookPlate { min-height: 140px }
-  .bookJacket { width: 66%; padding: 8px 10px; box-shadow: 4px 3px #f9f4dd,6px 8px 12px #2923423b }
-  .bookJacket > span { font-size: clamp(32px, 11vw, 66px) }
-  .bookJacket small { letter-spacing: .04em; font-size: .64rem }
-  .greet { width: 46px; height: 46px; right: 2%; bottom: 1% }
-  .bookCaption { align-items: start; margin-top: 7px }
-  .bookTitle b { font-size: 13px }
-  .bookTitle small { font-size: 11px; line-height: 1.4 }
-  .bookCaption .link { border: 0 }
+  .todayGrid { display: block; padding: 22px 0 0 }
+  main .hero { gap: 16px; padding: 0 }
+  .agenda { width: 100% }
+  .agenda h1 { font-size: clamp(30px, 9vw, 46px); text-wrap: wrap; line-height: 1.2 }
+  .agenda p { margin-top: 8px; font-size: 14px }
+  .hero .big { width: 100%; min-width: 0; gap: 10px; padding: 8px 16px; min-height: 50px; font-size: 16px }
+  .currentBook { margin: 16px auto 0; width: min(100%, 320px) }
+  .bookCaption { margin-top: 4px }
+  .bookTitle b { font-size: 16px }
+  .bookTitle small { font-size: 12px; line-height: 1.4 }
   .quick, .journal { margin-top: 17px }
   .drills { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
   .drill { min-height: 76px; padding: 12px; gap: 10px; font-size: 14px }
   .drill small { font-size: 11px; margin-top: 2px }
   .drills .drill:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 64px }
+}
+@media (max-width:700px) and (max-height:740px) {
+  .todayGrid { padding-top: 12px }
+  main .hero { gap: 10px }
+  .currentBook { margin-top: 8px }
+  .bookPlate { width: clamp(196px, 36svh, 260px); margin-inline: auto }
+  .quick { margin-top: 10px }
 }
 .dayReport p {
   margin-top: 6px;
@@ -546,6 +540,8 @@ main .hero { display: grid; justify-items: start; gap: 28px; padding-block: 32px
 }
 
 .link {
+  min-width: 44px;
+  min-height: 44px;
   color: var(--muted);
   font-size: 14px;
   gap: 5px;
@@ -2509,7 +2505,7 @@ dialog .wordTitle h1 {
 .accessForm input:not([type=checkbox]),#yajiLogin.accessForm input {width:100%;min-width:0;font-weight:400;font-size:16px;padding:11px 12px;height:45px}
 .accessForm input::placeholder {font-size:13px;color:var(--muted)}
 .accessForm button[type=submit] {margin:0;min-height:46px}
-.accessForm button:disabled {opacity:.55;cursor:wait}
+.accessForm button:disabled, #syncPanel [data-cloud]:disabled {opacity:.55;cursor:wait}
 .accessForm .formHint,.seatLine,.importTip {font-size:14px;color:var(--accent);line-height:1.55}
 .formHint:not(.ok) {color:var(--red);font-weight:600}
 .seatLine {margin:-4px 0 13px}
@@ -2715,6 +2711,7 @@ body[data-page="study"] main {
   transition: transform .24s ease-out;
   background: radial-gradient(ellipse at 50% 98%, #578c6626 0%, transparent 52%) bottom / 100% 14% no-repeat;
 }
+.companion img, .companion::before, .companion::after { pointer-events: none }
 .companion img { width: clamp(80px, 15vh, 136px); display: block }
 .ear {
   display: grid;
@@ -3099,13 +3096,13 @@ button:active { transition-duration: .1s }
 [data-theme=dark] .ear { color: var(--accent); background: #214c4a }
 [data-theme=dark] .companion img, [data-theme=dark] .shortcut img { filter: brightness(.91) saturate(.9) }
 [data-theme=dark] ::placeholder { color: var(--muted); opacity: 1 }
-[data-theme=dark] dialog { border: 1px solid #355360; box-shadow: 0 24px 80px #010911aa }
+[data-theme=dark] dialog { border: 1px solid var(--line); box-shadow: 0 24px 80px #010911aa }
 [data-theme=dark] dialog::backdrop { background: #030b15aa }
 [data-theme=dark] #toast { background: #d4f3eb; color: #10352e }
-[data-theme=dark] :is(input,textarea,select) { border-color: #62766d; background-color: var(--card) }
+[data-theme=dark] :is(input,textarea,select) { border-color: #706884; background-color: var(--bg) }
 [data-theme=dark] :is(input,textarea,select):focus { border-color: var(--accent) }
-[data-theme=dark] .accessTabs [aria-pressed=true] { background: #295058; color: #abffdc }
-[data-theme=dark] .keyBlock { background: #10222c }
+[data-theme=dark] .accessTabs [aria-pressed=true] { background: var(--soft); color: var(--accent) }
+[data-theme=dark] .keyBlock { background: var(--bg) }
 .seatLine:empty { display: none }
 
 /* Keep important controls out of the notch and home indicator areas. */
@@ -3263,12 +3260,12 @@ nav button span { transition: transform .22s cubic-bezier(.22,.96,.38,1.55) }
   border: 1px solid color-mix(in srgb, var(--tint) 20%,transparent);
   border-radius: 11px;
   box-shadow: inset 0 1px 0 #ffffff38;
-  transition: box-shadow .17s, opacity .22s;
+  transition: box-shadow .17s, opacity .22s, border-color .17s;
 }
 .dropLens::before {
   content:"";
   inset: 0;
-  background: radial-gradient(ellipse 57% 95% at var(--glint,50%) 0%, var(--rim),transparent 90%);
+  background: radial-gradient(ellipse 57% 65% at var(--glint,50%) 0%, #fff9,transparent 86%);
   opacity:.22;
 }
 .dropLens::after {
@@ -3278,8 +3275,14 @@ nav button span { transition: transform .22s cubic-bezier(.22,.96,.38,1.55) }
   mask-image: linear-gradient(90deg,transparent 15%,black 75%,transparent 98%);
 }
 nav.held .dropLens {
-  box-shadow: 0 4px 10px #37573420, inset 0 1px 2px var(--rim);
+  border-radius: calc(17px - var(--bend)) calc(17px + var(--bend))
+                 calc(17px + var(--bend)) calc(17px - var(--bend));
+  border-color: var(--tint);
+  box-shadow: 0 4px 12px var(--softGlow), inset 0 2px 1px #fffe, inset 0 -3px 6px var(--softGlow);
+  transition-duration: 40ms;
 }
+nav.held .dropLens::before { opacity: .85 }
+nav.held .dropLens::after { border-bottom: 2px solid #fffc }
 nav.atRest:not(.held) .dropLens { opacity: 0 }
 nav::before {
   content: "";
