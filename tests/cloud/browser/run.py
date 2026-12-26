@@ -1,13 +1,33 @@
 # Local browser regression. Uses synthetic addresses against the local-only fake Auth service.
 from pathlib import Path
 import subprocess, os, re
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
+from time import monotonic
+from urllib.request import Request, urlopen
 import secrets, sys, json
 
 base = "http://127.0.0.1:8571/wordpilot/yaji/"
 errors = []
 who = "leaf"+secrets.token_hex(6)
 secret=secrets.token_hex(10)
+started = monotonic()
+
+
+def observe(event):
+    if os.environ.get("YAJI_OBSERVE"):
+        print(f"OBS {monotonic()-started:.3f}s {event}", flush=True)
+
+
+def seed_original(handle, password, **fields):
+    # Use a fresh loopback connection independent of the page's lifetime
+    # and the browser request pool's idle keep-alive sockets.
+    data = json.dumps(dict(handle=handle, secret=password, **fields)).encode()
+    request = Request("http://127.0.0.1:8571/seed-original", data,
+                      headers={"Content-Type": "application/json"})
+    observe("seed start")
+    with urlopen(request, timeout=10) as response:
+        assert response.status == 200 and json.load(response) == {}
+    observe("seed committed")
 
 
 def check(a, descr):
@@ -37,6 +57,27 @@ def init(mobile=False):
         ),
     )
     p.on("dialog", lambda d: d.accept())
+    if os.environ.get("YAJI_OBSERVE"):
+        device = "phone" if mobile else "desktop"
+        p.on("response", lambda r: observe(f"{device} {r.url.split('/')[-1]} {r.status}")
+             if "/rest/v1/rpc/yaji_" in r.url else None)
+        p.on("console", lambda m: observe(device + " " + m.text) if m.text.startswith("panel ") else None)
+        p.add_init_script("""(() => {
+            let last
+            new MutationObserver(() => {
+                const panel = document.querySelector('dialog[open] #syncPanel')
+                const state = [
+                    document.querySelector('.accountBadge')?.dataset.status,
+                    panel?.getAttribute('aria-busy'),
+                    ...['sync','mine','theirs','logout'].map(key => {
+                        const b = panel?.querySelector('[data-cloud='+key+']')
+                        return b ? key + (b.disabled ? '-busy' : '') : '-'
+                    })
+                ].join(' ')
+                if (state !== last) console.log('panel ' + (last = state))
+            }).observe(document, {childList:true, subtree:true, attributes:true,
+                                  attributeFilter:['data-status','aria-busy','disabled','open']})
+        })()""")
     p.goto(base)
     home(p)
     return p
@@ -51,6 +92,7 @@ def act(p, k):
 
 
 def cloud(p, k):
+    observe("click " + k)
     p.locator('[data-cloud="' + k + '"]:visible').first.click()
 
 
@@ -65,7 +107,7 @@ def getstate(p):
 
 
 def login(p, username):
-    p.request.post("http://127.0.0.1:8571/seed-original",data={"handle":username,"secret":secret})
+    seed_original(username, secret)
     panel(p)
     p.fill("[name=username]", username)
     p.fill("[name=password]", secret)
@@ -156,7 +198,8 @@ def run():
     p.reload(wait_until="domcontentloaded")
     home(p)
     act(p, "daily")
-    act(p, "reveal")
+    # Aim at the left of reveal, then explicitly move to the middle rating.
+    p.locator('[data-act=reveal]').click(position={"x": 30, "y": 20})
     act(p, "grade 1")
     p.reload(wait_until="domcontentloaded")
     home(p)
@@ -165,12 +208,10 @@ def run():
         "Offline reload, continue study, grade, immediate reload",
     )
     desk.request.get("http://127.0.0.1:8571/simulate-loss")
-    p.context.set_offline(False)
-    p.wait_for_timeout(1700)
+    with p.expect_response(lambda r: r.url.endswith("yaji_push") and r.status == 503):
+        p.context.set_offline(False)
+    p.locator('.accountBadge[data-status="待重试"]').wait_for()
     panel(p)
-    if "同步未完成" not in getstate(p):
-        cloud(p, "sync")
-        p.wait_for_timeout(500)
     check("同步未完成" in getstate(p), "A failed response keeps the user informed")
     act(p, "close")
     act(p, "daily")
@@ -215,9 +256,22 @@ def run():
     synced(desk)
     act(desk, "close")
     panel(mobile)
+    observe("reconnect after phone=43 desktop=32")
     mobile.context.set_offline(False)
-    cloud(mobile, "sync")
+    # Exercise both paths. An automatic pull may replace the sync control
+    # between resolving the locator and dispatching the manual click.
+    if not os.environ.get("YAJI_AUTO_CONFLICT"):
+        try:
+            mobile.locator('[data-cloud=sync]').click(timeout=1500)
+            observe("manual sync dispatched")
+        except PlaywrightTimeout:
+            if not mobile.locator('[data-cloud=mine]').is_visible():
+                raise
+            observe("automatic conflict won the click race")
     mobile.wait_for_selector("[data-cloud=mine]")
+    values = mobile.locator(".versions .choiceText").all_inner_texts()
+    observe(f"conflict local/remote {values}")
+    assert values == ["43", "32"]
     check(
         "43" in getstate(mobile) and "32" in getstate(mobile),
         "Both offline and desktop goals shown on collision",
@@ -226,6 +280,8 @@ def run():
     synced(mobile)
     act(mobile, "close")
     check(export(mobile)["goal"] == 32, "Explicit selection keeps the desired setting")
+    assert export(desk)["goal"] == 32
+    observe("both devices selected 32")
     extra = desk.context.new_page()
     extra.set_default_timeout(15000)
     extra.goto(base)

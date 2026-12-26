@@ -107,11 +107,13 @@ const server = createServer(async (req, res) => {
       const email = p.handle + '@example.invalid'
       if (!users.has(email)) {
         const id = crypto.randomUUID()
-        await db.query('insert into auth.users(id,email) values($1,$2)', [id, email])
-        await db.query(
-          'insert into yaji_gate.recovery(owner_id,handle) values($1,$2)',
-          [id, p.label || p.handle],
-        )
+        await db.transaction(async (tx) => {
+          await tx.query('insert into auth.users(id,email) values($1,$2)', [id, email])
+          await tx.query(
+            'insert into yaji_gate.recovery(owner_id,handle) values($1,$2)',
+            [id, p.label || p.handle],
+          )
+        })
         access.secrets.set(email, p.secret)
         users.set(email, {
           id,

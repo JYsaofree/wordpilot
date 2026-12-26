@@ -18,8 +18,8 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=27'
-import { installTide } from './tide.js?v=27'
+import { createPanel } from './cloud/panel.mjs?v=28'
+import { installTide } from './tide.js?v=28'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -345,9 +345,8 @@ function home() {
   </section>
   <section class="currentBook">
     <div class="bookPlate">
-      <div class="bookJacket" aria-hidden="true"><small>${books[s.book][1]}</small><span>A<span>a</span></span></div>
+      ${btn('list ' + s.book, books[s.book][1] + (session || completed ? '<i class="bookmark" aria-hidden="true"></i>' : ''), 'cover ' + s.book, '打开' + name(s.book))}
       <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
-        <img src="./assets/bud.png" alt="" width="80" height="80">
         <span hidden>${message}</span>
       </button>
     </div>
@@ -903,7 +902,7 @@ function companion(item) {
       ${word(item.k).ex ? btn('context', icon('book-open', 16) + '看看语境', 'link') : ''}
     </div>
     <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
-      <img src="./assets/bud.png" alt="" width="44">
+      <img src="./assets/bud.png" alt="" width="44" draggable="false">
     </button>
     <small class="gestureTip" aria-hidden="true">${icon('arrow-left',14)} 左右滑动翻卡 ${icon('arrow-right',14)}</small>
   </div>`
@@ -1829,25 +1828,26 @@ function act(action, button) {
       break
   }
 }
-let lastCardClick
+// A reveal replaces its button under the pointer. Keep the identity of the
+// particular answer, so another card (or a new reveal) can never inherit it.
+let pointerReveal
+function repeatsReveal(e) {
+  if (!pointerReveal || pointerReveal.answer !== answer || !e.detail) return false
+  const { x, y, time, type } = pointerReveal
+  if (type !== e.pointerType || e.timeStamp - time >= 250) return false
+  // Click counts may restart when the DOM target changes.
+  return Math.hypot(e.clientX - x, e.clientY - y) <= (type === 'touch' ? 22 : 16)
+}
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-act]')
   if (button) {
-    // Ignore the immediate second tap of a flip. Browser click counts can also
-    // include a deliberate rating, so scope the guard to this short transition.
-    const cardAction = button.matches('[data-act^="grade "], [data-act="reveal"]')
-    if (e.detail && cardAction) {
-      const { clientX: x, clientY: y } = e
-      const now = performance.now()
-      if (
-        e.detail > 1 && lastCardClick?.action === 'reveal' &&
-        button.dataset.act.startsWith('grade ') && now - lastCardClick.at < 250 &&
-        Math.hypot(x - lastCardClick.x, y - lastCardClick.y) <= 8
-      ) return
-      lastCardClick = { x, y, at: now, action: button.dataset.act }
-    } else lastCardClick = undefined
     e.preventDefault()
+    if (button.classList.contains('grade') && repeatsReveal(e)) return
+    pointerReveal = undefined
     act(button.dataset.act, button)
+    if (button.dataset.act === 'reveal' && e.detail && answer) {
+      pointerReveal = { answer, x: e.clientX, y: e.clientY, time: e.timeStamp, type: e.pointerType }
+    }
   }
   if (e.target === modal) {
     const r = modal.getBoundingClientRect()
@@ -2013,7 +2013,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=27', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=28', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
