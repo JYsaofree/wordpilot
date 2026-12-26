@@ -30,7 +30,7 @@ def journey():
     qa.act(p,'account')
     tap('join')
     p.wait_for_selector('.accessForm [type=submit]:enabled')
-    check(p.is_visible('#yajiAccess') and '本期共' not in qa.getstate(p) and 'Supabase' not in qa.getstate(p), 'Mobile signup available without infrastructure or capacity details')
+    check(p.is_visible('#yajiAccess') and '本期共' not in qa.getstate(p) and all(t not in qa.getstate(p).lower() for t in ('supabase','首尔','我的进度存在哪里')), 'Mobile signup available without infrastructure or capacity details')
     fill('username',name)
     first=read_code()
     check(len(first.replace('-',''))==32,'One recovery code prepared locally before submission')

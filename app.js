@@ -18,7 +18,8 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs'
+import { createPanel } from './cloud/panel.mjs?v=23'
+import { installTide } from './tide.js?v=23'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -137,7 +138,6 @@ function focusReadingStart(container) {
 const displayRoot = document.documentElement
 const systemNight = matchMedia('(prefers-color-scheme: dark)')
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const handset = matchMedia('(max-width: 700px), (pointer: coarse)')
 function displayMode() {
   return displayRoot.dataset.appearance === 'system' ? 'system' : s.theme
 }
@@ -169,71 +169,28 @@ systemNight.addEventListener('change', () => {
   if (s && !failed && displayMode() === 'system') head()
 })
 
-// Animate the new content only. No screenshots of account forms, no delayed input or writes.
-function motionIn(el, frames, duration = 230) {
-  if (!el || !handset.matches || reduceMotion.matches || !el.animate) return
-  el.animate(frames, { duration, easing: 'cubic-bezier(.2,.75,.24,1)' })
-}
-function enterScreen(from, to) {
-  if (!from || !handset.matches || reduceMotion.matches) return
-  const pages = Object.keys(nav)
-  const distance = pages.indexOf(to) - pages.indexOf(from)
-  if (from === to) {
-    if (to === 'study') {
-      motionIn($('.lesson .response'), [
-        { transform: 'translateX(16px)', opacity: .36 }, { transform: 'none', opacity: 1 }
-      ])
-      motionIn($('.trail .here')?.previousElementSibling, [
-        { scale: '.55' }, { scale: '1.55', offset: .45 }, { scale: '1' }
-      ], 360)
-    }
-    return
-  }
-  const tabs = from in nav && to in nav
-  const offset = tabs ? 'translateX(' + Math.sign(distance) * 18 + 'px)' : 'translateY(12px)'
-  motionIn(main, [{ opacity: .55, transform: offset }, { opacity: 1, transform: 'none' }])
-  if (tabs && matchMedia('(max-width: 700px)').matches) {
-    const selectedTab = $('nav .current')
-    selectedTab.style.setProperty('--tab-shift', -distance * 100 + '%')
-    selectedTab.classList.add('arrive')
-  }
-}
-
-// Do not capture the pointer or prevent scrolling. A drag clears the pressed state.
-let finger
-function releaseFinger() {
-  if (!finger) return
-  finger.button.classList.remove('fingerDown')
-  finger = null
-}
-document.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'touch' || !e.isPrimary) return
-  releaseFinger()
-  const button = e.target.closest('button:enabled,summary')
-  if (!button) return
-  finger = { button, id: e.pointerId, x: e.clientX, y: e.clientY }
-  button.classList.add('fingerDown')
-}, { passive: true })
-document.addEventListener('pointermove', (e) => {
-  if (finger?.id === e.pointerId && Math.hypot(e.clientX - finger.x, e.clientY - finger.y) > 10)
-    releaseFinger()
-}, { passive: true })
-for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
-  document.addEventListener(event, (e) => {
-    if (finger?.id === e.pointerId) releaseFinger()
-  }, { passive: true, capture: true })
-window.addEventListener('blur', releaseFinger)
-
+const tide = installTide({ main, modal, routes: nav, go, reduced: reduceMotion })
 function head() {
   paintTheme()
-  $('header').innerHTML = `<div class="top wrap">
-    ${btn('go home', '<img src="./assets/mark.png" alt="">芽记单词', 'brand')}
-    <nav>${Object.entries(nav)
-      .map(([id, [text, i]]) => btn('go ' + id, icon(i, 19) + text, page === id ? 'current' : ''))
-      .join('')}</nav>
-    <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
-    ${web ? cloud.badge : ''}${ib('theme', themeNow() === 'light' ? 'moon' : 'sun', themeNow() === 'light' ? '切换到深色模式' : '切换到浅色模式')}${ib('settings', 'settings', '设置')}</div></div>`
-  $('nav .current')?.setAttribute('aria-current', 'page')
+  // Preserve the rail, focus and in-flight gestures during screen and sync updates.
+  if (!$('header nav')) {
+    $('header').innerHTML = `<div class="top wrap">
+      ${btn('go home', '<img src="./assets/mark.png" alt="">芽记单词', 'brand')}
+      <nav aria-label="主要页面"><span class="dropLens" aria-hidden="true"></span>${Object.entries(nav)
+        .map(([id, [text, i]]) => btn('go ' + id, icon(i, 20) + '<span>' + text + '</span>'))
+        .join('')}</nav>
+      <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
+      ${web ? cloud.badge : ''}${ib('theme', 'moon', '切换到深色模式')}${ib('settings', 'settings', '设置')}</div></div>`
+  }
+  tide.select(page)
+  const toggle = $('[data-act=theme]')
+  const dark = themeNow() === 'dark'
+  if (toggle.dataset.now !== themeNow()) {
+    toggle.dataset.now = themeNow()
+    toggle.title = dark ? '切换到浅色模式' : '切换到深色模式'
+    toggle.setAttribute('aria-label', toggle.title)
+    toggle.innerHTML = icon(dark ? 'sun' : 'moon')
+  }
 }
 function show(title, body, cls = '') {
   silence()
@@ -243,7 +200,7 @@ function show(title, body, cls = '') {
   modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}</div>${body}`
   if (!modal.open) {
     modal.showModal()
-    motionIn(modal, [{ opacity: .45, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }])
+    tide.animate(modal, [{ opacity: .44, transform: 'translateY(30px) scale(.965)' }, { opacity: 1, transform: 'none' }], 290)
   } else focusReadingStart($('#title'))
   modal.scrollTop = 0
 }
@@ -252,7 +209,7 @@ function go(to) {
   silence()
   modal.close()
   if (failed) return
-  releaseFinger()
+  tide.cancel()
   if (page === 'study') tick()
   if (page !== 'stats') monthOffset = 0
   const from = document.body.dataset.page
@@ -266,11 +223,7 @@ function go(to) {
   window.scrollTo(0, 0)
   if (page === 'study') readyQuestion()
   else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
-  enterScreen(from, to)
-  if (page !== 'study' && !handset.matches && !reduceMotion.matches)
-    main
-      .querySelector('h1')
-      ?.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
+  tide.enter(from, to)
 }
 function shortcut(m) {
   return btn(
@@ -387,13 +340,14 @@ function home() {
   const message = session ? '上次那组，接着来吧' : due ? '先看看还记得多少' :
     remaining ? '一起学完这组吧' : '今天的计划完成啦'
   return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}<section class="hero">
+    <div class="sway" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="heroText">
       ${btn('switch', icon('book-open', 17) + name(s.book) + '<span>' + books[s.book][1] + '</span>' + icon('chevron-down', 16), 'switch', '切换词书')}
       <h1>${title}</h1>
       <div class="heroNote">${hint}${!session && !due && remaining ? '<span>共 ' + Math.ceil(remaining / s.batch) + ' 组</span>' : ''}</div>
       <div class="inline">${btn('daily', action + icon('arrow-right', 22), 'primary big')}
-      ${btn('settings', icon('sliders-horizontal', 16) + '调整计划', 'link')}</div>
+      ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}</div>
     </div>
     <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
       <span hidden>${message}</span>
@@ -441,7 +395,7 @@ function library() {
       const learned = studied(b).length
       const caption = !total ? '添加或导入自己的词汇'
         : total === learned ? '已学完整本' : '还有 ' + fmt(total - learned) + ' 个新词'
-      return `<section class="panel">${bookRow(b)}
+      return `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b)}
     ${bar(learned, total)}
     <div class="row"><small>${caption}</small>${btn('list ' + b, '查看单词' + icon('chevron-right', 15), 'link')}</div></section>`
     })
@@ -708,7 +662,7 @@ function detail(k) {
 function practice() {
   return `<div class="row title"><h1>专项练习</h1>${btn('switch', name(s.book) + icon('chevron-down', 16), 'sub')}</div>
     ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide') : ''}
-    <div class="section row"><h2>巩固与测验</h2>${btn('settings', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
+    <div class="section row"><h2>巩固与测验</h2>${btn('plan', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
     <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
     <div class="two challenges">
       ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>${keys('mix').length / 2} 组搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
@@ -960,6 +914,7 @@ function companion(item) {
       ${tag ? btn('clue', item.hint ? '词性 · ' + esc(tag) : '看看词性', 'link') : ''}
       ${word(item.k).ex ? btn('context', icon('book-open', 16) + '看看语境', 'link') : ''}
     </div>
+    <small class="gestureTip" aria-hidden="true">${icon('arrow-left',14)} 左右滑动翻卡 ${icon('arrow-right',14)}</small>
   </div>`
 }
 
@@ -1044,6 +999,7 @@ function reveal(grade, given = '') {
   window.scrollTo(0, 0)
 }
 function advance(grade) {
+  const picked = main.querySelector('[data-act="grade ' + grade + '"] small')?.textContent
   const a = s.session,
     { k } = current()
   tick()
@@ -1059,6 +1015,14 @@ function advance(grade) {
   } else {
     persist()
     go('study')
+    if (picked && [0, 1, 2].includes(grade)) {
+      const feedback = document.createElement('span')
+      feedback.className = 'gradeReceipt receipt' + grade
+      feedback.textContent = word(k).w + ' · ' + picked
+      feedback.setAttribute('role', 'status')
+      main.querySelector('.lesson .section').append(feedback)
+      setTimeout(() => feedback.remove(), 1280)
+    }
   }
 }
 function nextStep(mode, retryCount) {
@@ -1240,10 +1204,10 @@ function stats() {
   const passed = independent.filter((k) => s.cards[k].dueTest.correct)
   const todayStats = [
     ['sprout', '今日新学', today.new || 0],
-    ['repeat', '到期已复习', today.review || 0],
+    ['repeat', '已复习', today.review || 0],
     [
       'clipboard-check',
-      '今日通过占比',
+      '今日通过率',
       today.answers ? percent(today.correct, today.answers) + '%' : '—',
     ],
     ['flame', '连续打卡', streak(s.days) + ' 天'],
@@ -1251,19 +1215,19 @@ function stats() {
   const total = cards.length || 1
   return `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>
     <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
-    <section class="panel retention">
-      <div class="row"><b>到期首答 · 今天</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
-      <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '暂无独立到期作答'} · 用过提示 ${tested.length - independent.length} 词</p>
-      <small>每个到期词只看今天第一次作答。</small>
-      <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small>
-    </section>
+    ${cards.length ? `<section class="panel retention">
+      <div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
+      <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '还没有独立作答的到期词'} · 用过提示 ${tested.length - independent.length} 词</p>
+      <details><summary>如何统计？</summary><small>每个到期词只看今天第一次作答。</small>
+      <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
+    </section>` : ''}
     ${cards.length ? '' : `<div class="panel firstStudy row"><img src="./assets/bud.png" width="60" alt=""><div><b>从第一组单词开始</b><small>完成评分后，这里会显示你的记忆和复习安排。</small></div>${btn('daily', s.session ? '继续学习' : '开始学习', 'primary')}</div>`}
     <div class="two insights">
     <section class="panel memory"><div class="row"><h2>记忆掌握程度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
     <div class="balance">
     <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${cards.length ? 100 : 0}%"><div><b>${fmt(cards.length)}</b><small>已学词汇</small></div></div>
     <div class="legend">${['已掌握', '巩固中', '待强化'].map((label, i) => `<button data-act="list ${['strong','growing','seed'][i]}"><i></i>${label}<b>${fmt(levels[i])}</b></button>`).join('')}</div>
-    </div><small>已掌握含熟词与间隔满 21 天的词。待强化是间隔为零的词，错词按答错记录单列。</small></section>
+    </div><details><summary>掌握程度怎么算？</summary><small>跳过的熟词和复习间隔达到 21 天的词计为已掌握。需要当天再练的词计入待强化。</small></details></section>
     <section class="panel calendar">${monthGrid()}</section>
     <section class="panel trends">${trendGraph()}</section>
     <section class="panel futureReviews">${forecast(cards)}</section>
@@ -1278,7 +1242,37 @@ function stats() {
         )
       })
       .join('')}</section></div>
-    <small>各词书共享记忆进度。认识或答对计为正确，模糊计入作答，跳过不计入正确率。学习页在前台且有操作时累计时长。</small>`
+    <small>同一个词在不同词书里共享学习进度。</small>`
+}
+function quickPlan() {
+  const group = (name, values, selected) => `<div class="planChoices">${values.map(n =>
+    `<label><input type="radio" name="${name}" value="${n}" ${selected === n ? 'checked' : ''}><span>${n}</span></label>`
+  ).join('')}</div>`
+  show('调整计划', `<form id="quickPlan">
+    <div class="row"><label for="dailyTarget">每天学多少新词</label>
+      <div><input id="dailyTarget" aria-label="每日新词目标" name="goal" type="number" min="1" max="200" required value="${s.goal}"> 词</div>
+    </div>
+    ${group('preset', [10,20,30,50], s.goal)}
+    <fieldset><legend>每组词数</legend>${group('batch', [5,10,20,30], s.batch)}</fieldset>
+    <output aria-live="polite"></output>
+    ${s.session ? '<small>每组词数从下一组生效。</small>' : ''}
+    <button class="primary wide">保存计划</button>
+    ${btn('settings', '更多学习设置' + icon('chevron-right', 15), 'link wide')}
+  </form>`, 'planDialog')
+  const form = $('#quickPlan')
+  function preview(e) {
+    const goal = form.elements.goal
+    if (e?.target.name === 'preset') goal.value = form.elements.preset.value
+    if (e?.target === goal) {
+      for (const item of form.querySelectorAll('[name=preset]')) item.checked = item.value === goal.value
+    }
+    const remaining = Math.max(0, Math.min(Number(goal.value) - (s.days[day()]?.new || 0), fresh().length))
+    form.querySelector('output').textContent = !goal.validity.valid ? '每日目标可以设置为 1 到 200。'
+      : !remaining ? '今天没有待学的新词。'
+      : '今天还需学 ' + remaining + ' 词，约 ' + Math.ceil(remaining / Number(form.elements.batch.value)) + ' 组。'
+  }
+  form.addEventListener('input', preview)
+  preview()
 }
 function settings() {
   if (location.protocol !== 'file:') showDownloadStatus().catch(() => {})
@@ -1301,9 +1295,9 @@ function settings() {
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
     <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
     <button class="primary wide">保存设置</button></form>
-    ${web ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册 · 游客进度保存在本机', 'sub wide') : ''}
+    ${web ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册', 'sub wide') : ''}
     <h2 class="section">离线与数据</h2>
-    <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出备份。' : cloud.signedIn ? '账号记录在本机保存并尝试同步。恢复游客备份前请先退出账号。' : '游客进度只保存在本机。换设备前请导出备份，或登录后将进度复制到空账号。'}</small>
+    <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出备份。' : cloud.signedIn ? '如需恢复游客备份，请先退出账号。' : '换设备前，请登录同步或导出备份。'}</small>
     <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${cloud.signedIn ? btn('cloud', '云端快照', 'sub') : btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
     <input id="backup" hidden type="file" accept=".json,application/json">
     ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线词句语音包', 'sub wide')}
@@ -1544,6 +1538,9 @@ function act(action, button) {
     case 'account':
     case 'cloud':
       cloud.panel()
+      break
+    case 'plan':
+      quickPlan()
       break
     case 'settings':
       settings()
@@ -1833,23 +1830,6 @@ function act(action, button) {
       break
   }
 }
-// Keep pointer feedback local to the surface under the mouse. Touch uses :active.
-const trackPointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
-let lightFrame
-main.addEventListener('pointermove', (event) => {
-  if (!trackPointer.matches || event.pointerType !== 'mouse') return
-  const surface = event.target.closest('.shortcut, .hero')
-  if (!surface) return
-  cancelAnimationFrame(lightFrame)
-  lightFrame = requestAnimationFrame(() => {
-    if (!surface.isConnected) return
-    const box = surface.getBoundingClientRect()
-    const x = (event.clientX - box.left) / box.width
-    const y = (event.clientY - box.top) / box.height
-    surface.style.setProperty('--light-x', x * 100 + '%')
-    surface.style.setProperty('--light-y', y * 100 + '%')
-  })
-})
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-act]')
   if (button) {
@@ -1886,7 +1866,15 @@ document.addEventListener('change', (e) => {
 })
 document.addEventListener('submit', (e) => {
   e.preventDefault()
-  if (e.target.id === 'settings') {
+  if (e.target.id === 'quickPlan') {
+    const data = new FormData(e.target)
+    s.goal = Number(data.get('goal'))
+    s.batch = Number(data.get('batch'))
+    adjustBatch(s)
+    persist()
+    go(page)
+    notify('学习计划已更新')
+  } else if (e.target.id === 'settings') {
     const data = new FormData(e.target)
     selectDisplay(data.get('appearance'))
     s.goal = Number(data.get('goal'))
@@ -1999,15 +1987,22 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', suspendStudy)
 async function enableOffline() {
-  const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-  const ready = () => notify('新版已就绪，关闭所有芽记标签页后重新打开即可更新')
-  if (registration.waiting) ready()
-  registration.addEventListener('updatefound', () => {
-    const worker = registration.installing
-    worker?.addEventListener('statechange', () => {
-      if (worker.state === 'installed' && registration.active) ready()
-    })
+  const sw = navigator.serviceWorker
+  let controller = sw.controller
+  sw.addEventListener('controllerchange', () => {
+    if (controller && controller !== sw.controller) {
+      const update = document.createElement('button')
+      update.type = 'button'
+      update.className = 'getUpdate'
+      update.textContent = '新版已就绪 · 刷新'
+      update.onclick = () => { suspendStudy(); location.reload() }
+      document.querySelector('.getUpdate')?.remove()
+      document.body.append(update)
+    }
+    controller = sw.controller
   })
+  const registration = await sw.register('./sw.js?v=23', { updateViaCache: 'none' })
+  window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
   try {

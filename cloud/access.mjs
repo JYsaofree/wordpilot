@@ -100,8 +100,6 @@ export function accountForms({
       login ? '请输入用户名' : '2–24 位，字母开头，可含数字和下划线',
       'autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24"',
     )
-  const info =
-    '<details class="dataInfo"><summary>我的进度存在哪里？</summary><p>游客进度只保存在当前浏览器，清除网站数据会丢失。登录后，新进度、笔记和学习设置会同步到云端。原有游客记录经你确认后才会复制。</p><p>本机会保留学习记录和登录状态。请使用个人设备，换设备前先确认同步完成或导出备份。请妥善保管密码和恢复码。</p></details>'
   const link = (act, title) =>
     '<button type="button" class="link" data-form="' + act + '">' + title + '</button>'
   function mount(mode = 'login', account = '', readyMessage = '') {
@@ -118,8 +116,8 @@ export function accountForms({
       ?.join('-')
       .toUpperCase()
     const [title, explain, submit] = {
-      login: ['换台设备，接着学', '登录后可查看云端进度。游客存档由你决定是否复制。', '登录'],
-      join: ['把学习进度带在身边', '记住用户名，即可在多台设备上接着学。', '创建账号'],
+      login: ['换台设备，接着学', '登录后可同步学习进度。', '登录'],
+      join: ['把学习进度带在身边', '设置用户名和密码，再保存恢复码。', '创建账号'],
       recover: [
         '找回账号',
         '输入用户名和上次保存的恢复码。请先保存下方的新码，再重置密码。',
@@ -182,8 +180,7 @@ export function accountForms({
           ? link('recover', '忘记密码') + link('guest', '继续使用游客模式')
           : link(change || rotate ? 'back' : 'login', change || rotate ? '返回账号' : '返回登录') +
             (join ? link('guest', '继续使用游客模式') : '')) +
-        '</div>' +
-        (login || join ? info : ''),
+        '</div>',
     )
     const root = open(),
       form = root.querySelector('form'),

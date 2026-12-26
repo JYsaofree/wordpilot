@@ -37,7 +37,7 @@ icons = (
     .replace("<svg ", '<svg style="display:none" ')
 )
 html = html.replace("<body>", "<body>" + icons)
-code = "\n".join(read(f + ".js") for f in ("engine", "storage", "sound", "app"))
+code = "\n".join(read(f + ".js") for f in ("engine", "storage", "sound", "tide", "app"))
 code = re.sub(r"^import .*?from [^\n]+", "", code, flags=re.M | re.S)
 # The web entry uses namespaces. The standalone bundle already inlines
 # storage.js and never evaluates the web-only branch.

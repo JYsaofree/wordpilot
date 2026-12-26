@@ -1,0 +1,399 @@
+// Pointer feedback lives outside the current view so a fast click can outlive its button.
+export function installTide({main, modal, routes, go, reduced}) {
+  let rail, lens, buttons, selected = -1, gesture, pressed, frame, lastFrame
+  let x, target, speed = 0, wide = 1, lastClick, scrollFrame, scrollEnd
+  let preview = -1
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+  const media = matchMedia('(max-width: 700px)')
+  const active = () => document.body.dataset.page
+  const labels = Object.keys(routes)
+  const near = v => clamp(Math.floor(v), 0, labels.length - 1)
+  const animate = (el, frames, duration, delay = 0) => {
+    if (reduced.matches || !el?.animate) return
+    return el.animate(frames, { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.2,.78,.24,1)' })
+  }
+  function light(i) {
+    if (i === preview) return
+    buttons[preview]?.classList.remove('preview')
+    preview = i
+    buttons[i]?.classList.add('preview')
+  }
+  // A damped spring in tab widths. Scale stretches the leading edge on launch and
+  // compresses the lens on landing. A second press redirects the same spring.
+  function paint() {
+    const lifted = rail.classList.contains('held') && !reduced.matches
+    const stretch = reduced.matches ? 1 : wide
+    const height = (lifted ? 1.1 : 1) / Math.pow(stretch, .55)
+    lens.style.transform = 'translate3d(' + (x * 100) + '%,0,0) scale(' +
+      stretch * (lifted ? 1.04 : 1) + ',' + height + ')'
+    lens.style.setProperty('--glint', (50 + clamp(speed * 3.8, -33, 33)) + '%')
+  }
+  function step(t) {
+    let dt = Math.min(.046, (t - (lastFrame ?? t - 16)) / 1000)
+    lastFrame = t
+    const held = rail.classList.contains('held')
+    const frequency = held ? 34 : 21
+    while (dt > 0) {
+      const h = Math.min(.005, dt)
+      speed += ((target - x) * frequency * frequency - speed * frequency * (held ? 1.7 : 1.43)) * h
+      x += speed * h
+      const spread = clamp(Math.abs(speed) * .034, 0, .51)
+      wide += (1 + spread - wide) * h * 29
+      dt -= h
+    }
+    if (Math.abs(x-target) + Math.abs(speed) + Math.abs(wide-1) < .006 || reduced.matches) {
+      frame = lastFrame = undefined
+      x = target
+      speed = 0
+      wide = 1
+    } else frame = requestAnimationFrame(step)
+    paint()
+  }
+  function aim(value, immediate = false) {
+    if (!rail) return
+    target = clamp(value, 0, labels.length-1)
+    if (immediate || x === undefined || reduced.matches) {
+      cancelAnimationFrame(frame)
+      frame = lastFrame = undefined
+      x = target
+      wide = 1
+      speed = 0
+      paint()
+    } else if (!frame) frame = requestAnimationFrame(step)
+  }
+  function reset() {
+    rail.classList.remove('held')
+    light(-1)
+    aim(Math.max(selected, 0))
+  }
+  function select(route) {
+    if (!rail) {
+      rail = document.querySelector('nav')
+      buttons = [...rail.querySelectorAll('button')]
+      lens = rail.querySelector('.dropLens')
+      rail.addEventListener('pointerleave', () => {
+        if (!gesture) rail.classList.remove('hovering')
+      })
+      rail.addEventListener('keydown', (e) => {
+        const i = buttons.indexOf(e.target)
+        if (i < 0) return
+        const dest = {ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:buttons.length-1}[e.key]
+        if (dest === undefined) return
+        e.preventDefault()
+        const index = (dest + buttons.length) % buttons.length
+        go(labels[index])
+        buttons[index].focus({ preventScroll:true })
+      })
+    }
+    const old = selected
+    selected = labels.indexOf(route)
+    rail.classList.toggle('atRest', selected < 0)
+    buttons.forEach((button, i) => {
+      button.classList.toggle('current', i === selected)
+      if (selected === i) button.setAttribute('aria-current','page')
+      else button.removeAttribute('aria-current')
+    })
+    if (gesture?.kind !== 'nav') {
+      light(-1)
+      aim(Math.max(selected, 0), old < 0 || selected < 0)
+    }
+  }
+  function burst(e, button) {
+    if (reduced.matches || !document.body.animate) return
+    const host = modal.open ? modal : document.body
+    const rect = host === modal ? modal.getBoundingClientRect() : null
+    const bloom = document.createElement('span')
+    bloom.className = 'touchBloom'
+    bloom.setAttribute('aria-hidden','true')
+    if (!button) bloom.classList.add('quiet')
+    const grade = button?.classList.contains('grade')
+    if (grade) bloom.classList.add('score', 's' + button.dataset.act.split(' ')[1])
+    bloom.style.left = (e.clientX - (rect?.left || 0) + (rect ? modal.scrollLeft : 0)) + 'px'
+    bloom.style.top = (e.clientY - (rect?.top || 0) + (rect ? modal.scrollTop : 0)) + 'px'
+    if (rect) bloom.style.position = 'absolute'
+    bloom.innerHTML = '<i></i><i></i><i></i>'
+    host.append(bloom)
+    const fx = bloom.animate([{opacity:.93},{opacity:1,offset:.23},{opacity:0}], {duration:475})
+    fx.onfinish = fx.oncancel = () => bloom.remove()
+  }
+  function unpress() {
+    pressed?.classList.remove('fingerDown')
+    pressed = null
+  }
+  // Native vertical scrolling, text selection, form controls and system edge navigation win.
+  function down(e) {
+    if (!e.isPrimary) return cancel()
+    if (e.button !== 0 || e.ctrlKey || e.altKey || e.metaKey || !rail) return
+    if (gesture) cancel()
+    lastClick = null
+    const el = e.target
+    if (!(el instanceof Element) || el.closest('input,textarea,select,option,code,a,button:disabled')) return
+    pressed = el.closest('button:enabled,summary')
+    if (pressed) {
+      pressed.classList.add('fingerDown')
+      burst(e, pressed)
+    } else if (!modal.open && el.closest('main,header') && !el.closest('form,details,label')) {
+      burst(e, null)
+    }
+    if (modal.open) return
+    let kind
+    let rect
+    if (rail.contains(el)) {
+      kind = 'nav'
+      const first = buttons[0].getBoundingClientRect()
+      rect = { left:first.left, top:first.top, width:first.width * buttons.length, height:first.height }
+    } else if (main.contains(el) && !el.closest('details,form,.heat,.graph,.calendar,.example,.note,.versions,[contenteditable]')) {
+      if (e.clientX < 22 || e.clientX > innerWidth - 22) return
+      if (selected >= 0) kind = 'page'
+      else if (el.closest('.wordSide .paper') && !pressed && main.querySelector('[data-act=reveal],[data-act=conceal]'))
+        kind = 'card'
+    }
+    if (!kind) return
+    gesture = {kind, rect, id:e.pointerId, start:e.clientX, top:e.clientY, index:selected, dx:0,
+      since:performance.now(), capture:pressed || el, original:el, node:kind==='card'?el.closest('.flash'):main}
+    if (kind === 'nav') {
+      const index = near((e.clientX - rect.left) / rect.width * labels.length)
+      gesture.index = index
+      rail.classList.add('held')
+      rail.classList.remove('hovering')
+      light(index)
+      aim(index)
+      capture()
+    }
+  }
+  function capture() {
+    const g = gesture
+    try { g.capture.setPointerCapture(g.id) } catch {}
+  }
+  function onRail(g, e) {
+    const r = g.rect
+    return e.clientX >= r.left-8 && e.clientX <= r.left+r.width+8 &&
+      e.clientY >= r.top-16 && e.clientY <= r.top+r.height+16
+  }
+  const hint = document.createElement('div')
+  hint.className = 'swipeHint'
+  hint.setAttribute('aria-hidden','true')
+  document.body.append(hint)
+  function follow(g, dx) {
+    const forward = dx < 0
+    const reveal = !!main.querySelector('[data-act=reveal]')
+    const index = selected + (forward ? 1 : -1)
+    const next = g.kind === 'card' ? (reveal ? '查看答案' : '收起答案') : routes[labels[index]]?.[0]
+    g.index = next ? index : selected
+    const distance = Math.sign(dx) * Math.min(75, Math.pow(Math.abs(dx), .88)) * (next ? 1 : .28)
+    if (!reduced.matches) {
+      g.node.style.translate = distance + 'px 0'
+      if (g.kind === 'card') g.node.style.rotate = distance * .038 + 'deg'
+    }
+    if (g.kind === 'page' && next) {
+      const ratio = clamp(-dx / Math.min(innerWidth * .42, 180), -1, 1)
+      aim(selected + ratio)
+      light(Math.round(selected + ratio))
+    } else if (g.kind === 'page') reset()
+    hint.classList.toggle('on', !!next)
+    hint.classList.toggle('left', !forward)
+    hint.textContent = next ? (forward ? next + '  ‹' : '›  ' + next) : ''
+  }
+  function move(e) {
+    const g = gesture
+    if (!g || g.id !== e.pointerId) return
+    const dx = e.clientX - g.start
+    const dy = e.clientY - g.top
+    g.dx = dx
+    if (g.kind === 'nav') {
+      const pos = (e.clientX - g.rect.left) / g.rect.width * buttons.length
+      const valid = onRail(g,e)
+      if (!valid) { unpress(); reset(); return }
+      if (Math.abs(dx) > 5) {
+        g.drag = true
+        unpress()
+        rail.classList.add('held')
+        g.index = near(pos)
+        aim(pos-.5)
+        light(g.index)
+      }
+      return
+    }
+    if (!g.drag && Math.hypot(dx, dy) < 10) return
+    unpress()
+    if (!g.drag) {
+      if (Math.abs(dx) < Math.abs(dy)*1.35 || window.getSelection()?.type === 'Range') return cancel()
+      g.drag = true
+      capture()
+      document.body.classList.add('tracking')
+    }
+    follow(g, dx)
+  }
+  function finish(e) {
+    const g = gesture
+    unpress()
+    if (!g || e && g.id !== e.pointerId) return
+    gesture = null
+    document.body.classList.remove('tracking')
+    hint.classList.remove('on')
+    const navDrag = g.kind === 'nav'
+    if (e && (navDrag || g.drag))
+      lastClick = {id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()}
+    if (navDrag) {
+      const inside = e && onRail(g,e)
+      const idx = inside ? near((e.clientX - g.rect.left) / g.rect.width * buttons.length) : selected
+      rail.classList.remove('held')
+      light(-1)
+      if (inside && idx !== selected) go(labels[idx])
+      else {
+        aim(Math.max(idx,0))
+        if (inside) window.scrollTo({top:0,behavior:reduced.matches?'instant':'smooth'})
+      }
+      return
+    }
+    if (!g.drag) return
+    const dx = e ? e.clientX - g.start : 0
+    const far = Math.abs(dx) >= Math.min(96, Math.max(52, innerWidth * .17))
+    const flick = Math.abs(dx) >= 35 && performance.now() - g.since < 220
+    const valid = e && g.original.isConnected && !modal.open && (far || flick)
+    const shift = g.node.style.translate
+    const turn = g.node.style.rotate
+    g.node.style.translate = g.node.style.rotate = ''
+    if (valid && g.kind === 'card') {
+      // Never derive a score from a drag.
+      main.querySelector('[data-act=reveal],[data-act=conceal]')?.click()
+    } else if (valid && labels[selected + (dx < 0 ? 1 : -1)]) {
+      go(labels[selected + (dx < 0 ? 1 : -1)])
+    } else animate(g.node, [{translate:shift, rotate:turn||'none'}, {translate:'none',rotate:'none'}],240)
+    if (!valid || g.kind === 'page') reset()
+  }
+  function cancel() { finish(null) }
+  document.addEventListener('pointerdown', down, {passive:true})
+  document.addEventListener('pointermove', move, {passive:true})
+  document.addEventListener('pointerup', finish, true)
+  for (const type of ['pointercancel','lostpointercapture']) {
+    document.addEventListener(type, e => {
+      if (gesture?.id === e.pointerId || !gesture) cancel()
+    }, true)
+  }
+  // Browsers may also synthesize a click on the element under a completed drag.
+  document.addEventListener('click', e => {
+    if (!e.detail) {
+      const button = e.target.closest?.('button:enabled,summary')
+      if (button) {
+        const box = button.getBoundingClientRect()
+        burst({clientX:box.left+box.width/2,clientY:box.top+box.height/2},button)
+      }
+      return
+    }
+    if (!lastClick || performance.now() - lastClick.at > 600) return
+    if (Math.hypot(e.clientX-lastClick.x, e.clientY-lastClick.y) < 16) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      lastClick = null
+    }
+  },true)
+  window.addEventListener('blur', cancel)
+  window.addEventListener('resize', () => { if (gesture) cancel() })
+  reduced.addEventListener('change', () => {
+    cancel()
+    if (rail) reset()
+    if (reduced.matches) {
+      currentSurface?.classList.remove('glowing')
+      for (const a of document.getAnimations()) a.cancel()
+    }
+  })
+
+  // Only one local light and a short trail. No repeating rendering loop at rest.
+  let lightFrame, previous, currentSurface, clearTrail
+  const trail = document.createElement('div')
+  trail.className = 'glints'
+  trail.setAttribute('aria-hidden','true')
+  trail.innerHTML = '<i></i>'.repeat(5)
+  document.body.append(trail)
+  let cursor = 0
+  function glow(point) {
+    lightFrame = undefined
+    const {clientX:px, clientY:py, target:el} = point
+    if (modal.open || !el?.isConnected || reduced.matches || !rail) return
+    if (rail.contains(el)) {
+      if (!gesture && point.pointerType === 'mouse') {
+        const b = rail.getBoundingClientRect()
+        rail.style.setProperty('--hoverX', (px - b.left)+'px')
+        rail.classList.add('hovering')
+      }
+      return
+    }
+    const surface = el.closest('.shortcut,.hero,.personal,.contrastStart,.books section,.metrics button,.choice,.wordFace,.paper,.brand,.summary,.panel')
+    if (surface !== currentSurface) {
+      currentSurface?.classList.remove('glowing')
+      currentSurface = surface
+    }
+    if (surface) {
+      const box = surface.getBoundingClientRect()
+      surface.style.setProperty('--light-x', (px - box.left) + 'px')
+      surface.style.setProperty('--light-y', (py - box.top) + 'px')
+      surface.classList.add('glowing')
+    }
+    if (!el.closest('main') || el.closest('input,textarea,form,details,.example,.meaning,.question,a')) return
+    if (previous && Math.hypot(px-previous.x,py-previous.y)<21) return
+    previous = {x:px,y:py}
+    const dot = trail.children[cursor++ % trail.childElementCount]
+    dot.style.transform = 'translate3d(' + (px-5) + 'px,' + (py-5) + 'px,0)'
+    dot.getAnimations().forEach(a=>a.cancel())
+    dot.animate?.([{opacity:.85,scale:'1'}, {opacity:0,scale:'.2'}], {duration:315,easing:'ease-out'})
+    clearTimeout(clearTrail)
+    clearTrail = setTimeout(() => currentSurface?.classList.remove('glowing'), 480)
+  }
+  function queueLight(point) {
+    if (reduced.matches || modal.open || lightFrame || (gesture?.kind === 'nav')) return
+    lightFrame = requestAnimationFrame(() => glow(point))
+  }
+  document.addEventListener('pointermove',queueLight,{passive:true})
+  // Native vertical scrolling cancels Pointer Events. Keep its feedback non-blocking.
+  document.addEventListener('touchmove',e => {
+    if (e.touches.length === 1 && !gesture) queueLight(e.touches[0])
+  },{passive:true})
+  document.addEventListener('pointerout',e => {
+    if (currentSurface && !currentSurface.contains(e.relatedTarget)) currentSurface.classList.remove('glowing')
+  })
+  function scroll() {
+    scrollFrame = undefined
+    const body = document.body
+    const max = document.documentElement.scrollHeight - innerHeight
+    body.classList.toggle('scrolled',scrollY>7)
+    rail?.style.setProperty('--read', max>0 ? clamp(scrollY/max,0,1) : 0)
+    body.classList.add('moving')
+    clearTimeout(scrollEnd)
+    scrollEnd = setTimeout(() => body.classList.remove('moving'), 390)
+  }
+  window.addEventListener('scroll',() => {
+    if (!scrollFrame) scrollFrame=requestAnimationFrame(scroll)
+  },{passive:true})
+
+  let entrance
+  function enter(from, to) {
+    document.body.classList.toggle('scrolled',scrollY>7)
+    rail.style.setProperty('--read',0)
+    if (reduced.matches || !from) return
+    if (from === to) {
+      if (to === 'study') {
+        animate(main.querySelector('.lesson .response'), [
+          { transform: 'translateX(28px)', opacity: .24 }, { transform: 'none', opacity: 1 }
+        ], 275)
+        animate(main.querySelector('.trail .here')?.previousElementSibling, [
+          { scale: '.55' }, { scale: '1.6', offset: .45 }, { scale: '1' }
+        ], 360)
+      }
+      return
+    }
+    const tabs = from in routes && to in routes
+    const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
+    const offset = tabs ? 'translateX(' + direction * (media.matches ? 42 : 30) + 'px)' : 'translateY(16px)'
+    entrance?.cancel()
+    entrance = animate(main,[{ opacity:.48, transform:offset },{opacity:1,transform:'none'}],295)
+    if (!tabs) return
+    const cards = main.querySelectorAll('.panel,.hero,.section.row')
+    for (let i=0; i<Math.min(cards.length,8); i++)
+      animate(cards[i],[{opacity:.52,translate:'0 14px'},{opacity:1,translate:'0 0'}],260,Math.min(i,6)*27)
+    animate(buttons[selected].querySelector('svg'), [
+      {scale:'.8'}, {scale:'1.22', translate:'0 -3px', offset:.47}, {scale:'1',translate:'0 0'}
+    ], 390)
+  }
+  return {select, enter, animate, cancel}
+}
