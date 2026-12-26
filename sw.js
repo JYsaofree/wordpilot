@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v28-studio'
+const cacheName = prefix + 'app-v28-studio-2'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
