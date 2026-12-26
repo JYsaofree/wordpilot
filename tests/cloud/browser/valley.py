@@ -31,7 +31,7 @@ def detour(p):
     act(p, "daily")
     act(p, "reveal")
     p.keyboard.press("3")
-    p.wait_for_function("document.querySelector('.flash h1')?.textContent === 'improve'")
+    p.get_by_role("heading", name="improve", exact=True).wait_for()
     act(p, "go home")
     before = state(p)
     act(p, "mail")
@@ -77,9 +77,9 @@ def motion(p):
     qa.check(p.locator(".fd-fly").evaluate("(e) => e.getAnimations().some(a=>a.id==='hop')"),
              "Greeting animates the butterfly")
     p.emulate_media(reduced_motion="reduce")
-    p.wait_for_function("!document.querySelector('.fd-fly').getAnimations().some(a => a.id === 'hop')",
-                        timeout=500)
-    qa.check(p.locator(".yj-live").get_attribute("data-motion") is None, "Turning off motion clears butterfly and bunny immediately")
+    p.locator(".yj-live[data-motion]").wait_for(state="detached", timeout=500)
+    qa.check(not p.locator(".fd-fly").evaluate("(e) => e.getAnimations().some(a=>a.id==='hop')"),
+             "Turning off motion clears butterfly and bunny immediately")
 
 
 def run():
