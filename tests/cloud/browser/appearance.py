@@ -70,6 +70,36 @@ def reveal_gestures():
     p.context.close()
 
 
+def reveal_burst():
+    for touch in (True, False):
+        p = qa.init(touch)
+        p.set_viewport_size(dict(width=390, height=844))
+        qa.act(p, 'daily')
+        p.wait_for_selector('.flash h1')
+        p.evaluate("""() => {
+            window.times = []
+            document.addEventListener('click', e => times.push(e.timeStamp), true)
+        }""")
+        click = p.touchscreen.tap if touch else p.mouse.click
+        for x in (195, 206, 198):
+            if x != 195:
+                elapsed = p.evaluate('performance.now() - times.at(-1)')
+                p.wait_for_timeout(max(0, 136 - elapsed))
+            click(x, 787)
+            assert not p.locator('.touchBloom.score').count()
+        a, b, c = p.evaluate('times')
+        assert max(c-b, b-a) < 250 < c-a, (a, b, c)
+        assert p.locator('.grade1').is_visible()
+        p.reload()
+        qa.home(p)
+        state = qa.export(p)
+        qa.check(state['session']['index'] == 0 and not state['session']['results']
+                 and not state['cards'] and not any(d['answers'] for d in state['days'].values()),
+                 ('Touch' if touch else 'Mouse') +
+                 f' triple tap ({b-a:.0f}ms, {c-b:.0f}ms) has no grade feedback or saved result')
+        p.context.close()
+
+
 def companion_gestures():
     for touch in [True, False]:
         p = qa.init(touch)
@@ -167,6 +197,44 @@ def book_controls():
                     assert p.locator('dialog[open] #title').inner_text() == expected
                     qa.act(p, 'close')
                 qa.check(p.locator('.hero').is_visible(), f'{mode} {selector} independent after drag-out')
+        p.context.close()
+
+
+def home_layout():
+    p = qa.init(True)
+    qa.act(p, 'switch')
+    qa.act(p, 'setbook custom')
+    qa.act(p, 'greet')
+    qa.check('添加单词' in p.locator('[data-act=daily]').inner_text()
+             and '完成' not in p.locator('.greet span').inner_text()
+             and not p.locator('.bookmark').count(), 'Empty custom book invites adding words')
+    p.context.close()
+
+    for goal in (20, 2):
+        p = qa.init(True)
+        if goal == 2:
+            qa.act(p, 'plan')
+            p.fill('#dailyTarget', '2')
+            p.tap('#quickPlan .primary')
+        qa.act(p, 'daily')
+        for score in ('1', '2'):
+            qa.act(p, 'reveal')
+            p.keyboard.press(score)
+        qa.act(p, 'go home')
+        expected = '继续学习' if goal == 20 else '自由练习'
+        assert expected in p.locator('[data-act=daily]').inner_text()
+        p.emulate_media(reduced_motion='reduce')
+        for width, height in ((390, 844), (375, 812)):
+            p.set_viewport_size(dict(width=width, height=height))
+            visible = p.locator('.quick .drill').evaluate_all("""buttons => {
+                const nav = document.querySelector('nav').getBoundingClientRect()
+                return buttons.length === 4 && buttons.every(button => {
+                    const r = button.getBoundingClientRect()
+                    return r.bottom <= nav.top && r.height >= 44 &&
+                        button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2))
+                })
+            }""")
+            qa.check(visible, f'{expected} at {width}px keeps all practice targets above navigation')
         p.context.close()
 
 
@@ -330,6 +398,9 @@ def journey():
           'No infrastructure details or storage explainer on sign-in')
     check(not qa.errors, 'No unexpected requests or page errors')
     desk = qa.init(False)
+    check(desk.locator('nav button').evaluate_all(
+        'buttons => buttons.every(b => b.getBoundingClientRect().height >= 44)'),
+        'Desktop navigation has 44px targets')
     def coord(selector):
         b = desk.locator(selector).first.bounding_box()
         return b['x'] + b['width']/2, b['y'] + b['height']/2
@@ -347,8 +418,10 @@ def journey():
     check(desk.locator('nav .current:focus').inner_text() == '我的词库', 'Keyboard focus travels with selection')
     check(not qa.errors, 'Desktop interactions have no script errors')
     reveal_gestures()
+    reveal_burst()
     companion_gestures()
     book_controls()
+    home_layout()
     check(not qa.errors, 'Repeated touch and pointer gestures have no script errors')
 
 
