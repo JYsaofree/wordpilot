@@ -8,5 +8,5 @@
   if (manual || mode === 'system') root.dataset.appearance = mode
   root.dataset.theme = manual ? mode : system.matches ? 'dark' : 'light'
   document.querySelector('meta[name="theme-color"]').content =
-    root.dataset.theme === 'dark' ? '#181e1a' : '#f6f7f3'
+    root.dataset.theme === 'dark' ? '#1c1b28' : '#f7f5ee'
 })()

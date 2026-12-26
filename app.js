@@ -18,8 +18,8 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=26'
-import { installTide } from './tide.js?v=26'
+import { createPanel } from './cloud/panel.mjs?v=27'
+import { installTide } from './tide.js?v=27'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -158,7 +158,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#181e1a' : '#f6f7f3'
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#1c1b28' : '#f7f5ee'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -291,11 +291,13 @@ function home() {
   const total = keys(s.book).length
   const remaining = Math.min(plan(), total - learned)
   const session = s.session
-  let title = '<span>今日计划</span><strong class="taskDone">完成了</strong>'
+  let title = '今日计划完成'
+  let workload = ''
   let action = '自由练习'
   let hint = '可以试试下方的专项练习'
   if (session) {
-    title = `<span>继续上次的学习</span><strong><em>${session.items.length - session.index}</em><small>词待完成</small></strong>`
+    title = '接着学吧'
+    workload = `还剩 ${session.items.length - session.index} 个词`
     action = '继续学习'
     const bookLabel =
       session.book && session.book !== s.book && session.mode === 'learn'
@@ -306,19 +308,20 @@ function home() {
       modes[session.mode] +
       ' · 第 ' + (session.index + 1) + ' / ' + session.items.length + ' 词'
   } else if (due) {
-    title = `<span>到期复习优先</span><strong><em>${due}</em><small>词待复习</small></strong>`
+    title = '先复习旧词'
+    workload = `${due} 个词到期`
     action = '开始复习'
     hint = '全部词书 · 本组 ' + Math.min(due, s.batch) + ' 词'
   } else if (!total) {
-    title = '<span>我的词书</span><strong class="taskDone">从一词开始</strong>'
+    title = '写下第一个词'
     action = '添加单词'
     hint = '支持批量粘贴单词和释义'
   } else if (remaining) {
-    title = `<span>今天的新词计划</span><strong><em>${remaining}</em><small>词待学习</small></strong>`
+    title = `今日学 <span class="taskCount"><em>${remaining}</em> 个新词</span>`
     action = '开始学习'
     hint = '本组 ' + Math.min(remaining, s.batch) + ' 词'
   } else if (learned === total) {
-    title = '<span>这本词书</span><strong class="taskDone">学完了</strong>'
+    title = '这本词书学完了'
     hint = '切换词书或巩固已学单词'
   }
   const weak = weakWords()
@@ -328,28 +331,30 @@ function home() {
   const completed = today.new || today.answers || today.review
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
   return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
-  <div class="todayHeading row"><div><p class="dateline">${date}</p><h1>今日学习</h1></div>
+  <div class="todayHeading row"><p class="dateline">${date}</p>
     ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
   </div>
   <div class="todayGrid">
   <section class="hero" data-due="${due}">
     <div class="agenda">
       <h1>${title}</h1>
-      <p>${hint}${!session && !due && remaining > s.batch ? '　·　共 ' + Math.ceil(remaining / s.batch) + ' 组' : ''}</p>
+      <p>${workload ? workload + ' · ' : ''}${hint}</p>
       ${session ? bar(session.index, session.items.length) : ''}
     </div>
-    <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
-      <img src="./assets/bud.png" alt="" width="80" height="80">
-      <span hidden>${message}</span>
-    </button>
     ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
   </section>
   <section class="currentBook">
-    <div class="bookMeta"><small>正在学习</small>${btn('switch', '换本词书' + icon('arrow-right', 16), 'link', '切换词书')}</div>
-    <div class="bookPreview"><span class="cover ${s.book}" aria-hidden="true">${books[s.book][1]}</span>
-      <div><h2>${name(s.book)}</h2><p>${fmt(total)} 个单词${learned ? '<span class="mobileLearned"> · 已学 ' + fmt(learned) + '</span>' : ''}</p></div>
+    <div class="bookPlate">
+      <div class="bookJacket" aria-hidden="true"><small>${books[s.book][1]}</small><span>A<span>a</span></span></div>
+      <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
+        <img src="./assets/bud.png" alt="" width="80" height="80">
+        <span hidden>${message}</span>
+      </button>
     </div>
-    <div class="bookCompletion">${bar(learned, total)}<div class="row"><small>${learned ? '已学 ' + fmt(learned) + ' 词' : '从第一组开始积累'}</small>${btn('list ' + s.book, '查看词书' + icon('chevron-right', 14), 'link')}</div></div>
+    <div class="bookCaption">
+      ${btn('list ' + s.book, '<b>' + name(s.book) + '</b><small>' + (learned ? '已学 ' + fmt(learned) + ' / ' + fmt(total) + ' 词' : fmt(total) + ' 个单词') + '</small>', 'bookTitle')}
+      ${btn('switch', icon('chevron-down', 18), 'link', '切换词书')}
+    </div>
   </section>
   </div>
   ${weak.length || next ? `<div class="todayPath">
@@ -363,8 +368,8 @@ function home() {
   ${completed ? `<section class="journal">
     <div class="row"><h2>今日足迹</h2>${btn('go stats', '连续 ' + streak(s.days) + ' 天' + icon('chevron-right', 16), 'link')}</div>
     <div class="totals">
-      ${btn('start learn', '新学 ' + (today.new || 0) + ' / ' + s.goal)}
-      ${btn('start review', '复习 ' + (today.review || 0) + ' 词')}
+      ${today.new ? btn('start learn', '新学 ' + today.new + ' / ' + s.goal) : ''}
+      ${today.review ? btn('start review', '复习 ' + today.review + ' 词') : ''}
       ${btn('go stats', today.seconds >= 60 ? Math.floor(today.seconds / 60) + ' 分钟' : '不足 1 分钟')}
     </div>
     <div class="week">${week()}</div>
@@ -2008,7 +2013,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=26', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=27', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
