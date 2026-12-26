@@ -2942,6 +2942,7 @@ button:active { transition-duration: .1s }
 @media (min-width: 900px) {
   .wordSide .paper { display: grid; grid-template-columns: 43% 57%; grid-template-rows: minmax(0, 1fr); overflow: hidden }
   .wordSide .wordFace {
+    container-type: inline-size;
     border: 0;
     border-right: 1px solid var(--paperEdge);
     padding: 30px 36px;
@@ -2950,9 +2951,13 @@ button:active { transition-duration: .1s }
   }
   .wordSide .wordStatus { font-weight: 600; color: var(--ink) }
   .wordSide .wordStatus:not(:empty) { border-radius: 12px; background: var(--paperSky); padding-inline: 8px; align-self: center }
-  .lesson .flash .wordFace h1 { margin-top: clamp(10px, 5vh, 62px) }
+  .lesson .flash .wordFace h1 {
+    margin-top: clamp(10px, 5vh, 62px);
+    font-size: min(15cqi, clamp(39px, 4vw, 55px));
+  }
+  /* The widest long headwords span about 7.4 em in DM Serif Text. */
+  .lesson .flash .wordFace h1.longWord { font-size: clamp(1.85rem, 13cqi, 3.25rem) }
   .wordSide .response { overflow: auto; max-height: 100%; scrollbar-width: thin; padding: clamp(24px, 8vh, 76px) clamp(20px, 4vw, 46px) }
-  .lesson .flash .wordFace:has(h1:lang(en)) h1 { font-size: clamp(39px, 4vw, 55px) }
   .wordFace .conceal { top: 30px }
 }
 @media (max-width: 899px) {
