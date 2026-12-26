@@ -81,6 +81,27 @@ for (const accent of ['us', 'gb']) {
     const entry = words[id.slice(2)]
     assert.equal(text, id.startsWith('s:') ? entry.ex[0] : entry.w, id)
   }
+  if (voice.studio) {
+    const {packs: sizes, clips: extra} = voice.studio
+    const byPack = new Map(Object.keys(sizes).map(name => [name, new Map()]))
+    const seen = new Map()
+    for (const [id, [start,end,pack]] of Object.entries(extra)) {
+      assert.match(id, /^[ws]:/)
+      assert(!Object.hasOwn(voice.clips,id) && Object.hasOwn(words,id.slice(2)),id)
+      const entry = words[id.slice(2)]
+      const text = id.startsWith('s:') ? entry.ex[0] : entry.w
+      const key = [pack,start,end].join('/')
+      if (seen.has(key)) assert.equal(seen.get(key), text)
+      seen.set(key,text)
+      byPack.get(pack).set(key,[start,end])
+    }
+    for (const [name, ranges] of byPack) {
+      assert(name.startsWith('garden-' + accent + '-'))
+      assert(ranges.size > 0 && sizes[name] <= 180000)
+      verifyPack(name,sizes[name],[...ranges.values()])
+    }
+    console.log(accent,Object.keys(extra).length,'additional natural voice keys in',byPack.size,'on-demand packs')
+  }
   const phrases = new Map()
   const ranges = new Map(Object.keys(lines.packs).map((name) => [name, []]))
   for (const [key, entry] of Object.entries(words)) {

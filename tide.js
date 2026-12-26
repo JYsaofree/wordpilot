@@ -134,18 +134,20 @@ export function installTide({main, modal, routes, go, reduced}) {
     lastClick = null
     const el = e.target
     if (!(el instanceof Element) || el.closest('input,textarea,select,option,code,a,button:disabled')) return
+    // Read the unpressed target before inserting the ripple or changing any
+    // styles, so a dock press doesn't force a second style/layout pass.
+    const first = !modal.open && rail.contains(el) ? buttons[0].getBoundingClientRect() : null
     pressed = el.closest('button:enabled,summary')
     if (pressed) {
-      pressed.classList.add('fingerDown')
       // Ratings show their color only after the click passes the reveal guard.
       if (!pressed.matches('.companion,.grade,[data-act=greet]')) burst(e, pressed)
+      pressed.classList.add('fingerDown')
     }
     if (modal.open) return
     let kind
     let rect
-    if (rail.contains(el)) {
+    if (first) {
       kind = 'nav'
-      const first = buttons[0].getBoundingClientRect()
       rect = { left:first.left, top:first.top, width:first.width * buttons.length, height:first.height }
     } else if (main.contains(el) && !el.closest('details,form,.heat,.graph,.calendar,.example,.note,.versions,[contenteditable]')) {
       if (e.clientX < 22 || e.clientX > innerWidth - 22) return
@@ -187,9 +189,8 @@ export function installTide({main, modal, routes, go, reduced}) {
   document.body.append(hint)
   function follow(g, dx) {
     const forward = dx < 0
-    const reveal = !!main.querySelector('[data-act=reveal]')
     const index = selected + (forward ? 1 : -1)
-    const next = g.kind === 'card' ? (reveal ? '查看答案' : '收起答案') : routes[labels[index]]?.[0]
+    const next = g.kind === 'card' ? (g.node.classList.contains('revealed') ? '收起答案' : '查看答案') : routes[labels[index]]?.[0]
     g.index = next ? index : selected
     const distance = Math.sign(dx) * Math.min(75, Math.pow(Math.abs(dx), .88)) * (next ? 1 : .28)
     if (!reduced.matches) {
@@ -201,9 +202,14 @@ export function installTide({main, modal, routes, go, reduced}) {
       aim(selected + ratio)
       light(Math.round(selected + ratio))
     } else if (g.kind === 'page') reset()
-    hint.classList.toggle('on', !!next)
-    hint.classList.toggle('left', !forward)
-    hint.textContent = next ? (forward ? next + '  ‹' : '›  ' + next) : ''
+    // Keep the paper moving with each sample. Only the change in direction
+    // requires a new hint, avoiding repeated text layout while dragging.
+    if (g.forward !== forward) {
+      g.forward = forward
+      hint.classList.toggle('on', !!next)
+      hint.classList.toggle('left', !forward)
+      hint.textContent = next ? (forward ? next + '  ‹' : '›  ' + next) : ''
+    }
   }
   function move(e) {
     const g = gesture
@@ -222,7 +228,7 @@ export function installTide({main, modal, routes, go, reduced}) {
       if (g.drag || Math.abs(dx) > 5) {
         g.drag = true
         unpress()
-        rail.classList.add('held')
+        if (!rail.classList.contains('held')) rail.classList.add('held')
         g.index = near(pos)
         aim(pos-.5)
         light(g.index)
@@ -328,9 +334,11 @@ export function installTide({main, modal, routes, go, reduced}) {
   })
 
   // Restrict hover lighting to navigation and practice links.
-  let lightFrame, currentSurface
-  function glow(point) {
-    lightFrame = undefined
+  let lightFrame, currentSurface, latestPoint
+  function glow() {
+    const point = latestPoint
+    lightFrame = latestPoint = undefined
+    if (!point || gesture) return
     const {clientX:px, clientY:py, target:el} = point
     if (modal.open || !el?.isConnected || reduced.matches || !rail) return
     if (rail.contains(el)) {
@@ -354,11 +362,13 @@ export function installTide({main, modal, routes, go, reduced}) {
     }
   }
   function queueLight(point) {
-    if (point.pointerType !== 'mouse' || reduced.matches || modal.open || lightFrame || (gesture?.kind === 'nav')) return
-    lightFrame = requestAnimationFrame(() => glow(point))
+    if (point.pointerType !== 'mouse' || reduced.matches || modal.open || gesture) return
+    latestPoint = point
+    if (!lightFrame) lightFrame = requestAnimationFrame(glow)
   }
   document.addEventListener('pointermove',queueLight,{passive:true})
   document.addEventListener('pointerout',e => {
+    if (latestPoint?.target === e.target) latestPoint = undefined
     if (currentSurface && !currentSurface.contains(e.relatedTarget)) currentSurface.classList.remove('glowing')
   })
   function scroll() {
@@ -406,7 +416,9 @@ export function installTide({main, modal, routes, go, reduced}) {
     }
     const tabs = from in routes && to in routes
     const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
-    const offset = tabs ? 'translateX(' + direction * (media.matches ? 42 : 30) + 'px)' : 'translateY(16px)'
+    // Keep the bottom row clear of the mobile dock while returning from study.
+    const rise = to === 'home' && media.matches ? 8 : 16
+    const offset = tabs ? 'translateX(' + direction * (media.matches ? 42 : 30) + 'px)' : 'translateY(' + rise + 'px)'
     entrance?.cancel()
     entrance = animate(main,[{ opacity:.48, transform:offset },{opacity:1,transform:'none'}],295)
     if (!tabs) return

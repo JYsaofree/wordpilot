@@ -18,10 +18,11 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=31meadow4'
-import { YajiBuddy, YajiField } from './buddy.js?v=31meadow4'
-import { installTide } from './tide.js?v=31meadow4'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
+import { offlineIdentity } from './cloud/auth.mjs'
+import { createPanel } from './cloud/panel.mjs?v=31meadow5'
+import { YajiBuddy, YajiField } from './buddy.js?v=31meadow5'
+import { installTide } from './tide.js?v=31meadow5'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow5'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -63,6 +64,7 @@ const labels = {
 const accents = { us: '美', gb: '英' }
 let s,
   dict,
+  headwords,
   uk,
   lists,
   page = 'home',
@@ -121,6 +123,13 @@ const cloud = web
       },
     })
   : { save: guest.save, flush: guest.flushPending, schedule() {}, boot: (_, state) => state }
+// Ask only before the first real edit, not during browsing, a sync or a save retry.
+// All writes keep their original synchronous journalling and persistence path.
+function allowFirstEdit() {
+  return !cloud.waitingForCopy || confirm(
+    '要从空白账号开始吗？这台设备上还有游客进度。\n\n确定后将保存新记录，不能再整份复制游客进度。游客原件仍在本机。\n选择取消可保留复制机会，回到首页点「查看」。',
+  )
+}
 function persist() {
   clearTimeout(draftTimer)
   draftTimer = undefined
@@ -230,7 +239,12 @@ function go(to) {
   tide.enter(from, to, garden)
 }
 function shortcut(m) {
-  const description = m === 'errors' && errors().length ? errors().length + ' 个错词' : labels[m]
+  let description = page === 'practice' && m === 'blank' ? '补全例句' : labels[m]
+  if (m === 'errors') {
+    const count = errors().length
+    if (count) description = count + ' 个错词'
+    else if (page === 'practice') description = '暂无错词'
+  }
   return btn('start ' + m, YajiField.tool(m) + `<div>${modes[m]}<small>${description}</small></div>`, 'drill')
 }
 function week() {
@@ -470,50 +484,55 @@ function bookRow(b, browse = false) {
   </div>`
 }
 function library() {
+  const folders = [
+    ['stars', 'star', '收藏', s.stars.length],
+    ['errors', 'clipboard-check', '错词', errors().length],
+    ['notes', 'notebook-pen', '笔记', Object.keys(s.notes).length],
+  ]
   return `<div class="row title"><h1>我的词库</h1>${btn('add', icon('plus', 17) + '添加单词', 'primary')}</div>
-  <div class="books shelves">${Object.keys(books)
-    .map((b) => `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
-    .join('')}</div>
-    <div class="row section"><h2>个人词夹</h2>${btn('sources', '词库来源与许可', 'link')}</div>
-    <div class="books">${btn('list stars', icon('star') + '我的收藏 · ' + s.stars.length + icon('chevron-right'), 'panel personal')}${btn('list errors', icon('notebook-pen') + '我的错词 · ' + errors().length + icon('chevron-right'), 'panel personal')}${btn('list notes', icon('book-open') + '我的笔记 · <span class="noteCount">' + Object.keys(s.notes).length + '</span>' + icon('chevron-right'), 'panel personal')}</div>`
+    <div class="wordFolders" role="group" aria-label="个人词夹">
+      ${folders.map(([key, symbol, label, count]) =>
+        btn('list ' + key, `${icon(symbol, 19)}${label}<span class="${key === 'notes' ? 'noteCount' : ''}">${count}</span>`, 'personal')
+      ).join('')}
+    </div>
+    <div class="books shelves">${Object.keys(books)
+      .map((b) => `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
+      .join('')}</div>
+    ${btn('sources', '词库来源与许可', 'link sourceLink')}`
 }
-function list(b) {
+function list(b, query = '', max = 40, focusInput = true) {
   selected = b
-  limit = 40
-  filter = ''
+  limit = max
+  filter = query.trim().toLowerCase()
   const t =
     { weak: '错词与模糊词', strong: '已掌握', growing: '巩固中', seed: '待强化', dueToday: '今日到期首答', all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
   show(
     t,
-    `<div class="searchbar">${icon('search')}<input id="query" type="search" placeholder="英文、中文、搭配或笔记" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
-    'long',
+    `<div class="searchbar">${icon('search')}<input id="query" type="search" ${b === 'all' && !query && focusInput ? 'autofocus' : ''} autocomplete="off" spellcheck="false" placeholder="${b === 'all' ? '英文、中文、搭配或笔记' : '在此列表中搜索'}" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
+    'long wordList',
   )
+  // Keep the query and the close button together when reading long lists.
+  modal.querySelector('.modalTitle').append(modal.querySelector('.searchbar'))
+  $('#query').value = query
+  if (b === 'all' && !query && focusInput) $('#query').focus()
   results()
-  if (b === 'all') $('#query').focus()
 }
-let formsIndex
-function inflectedKeys(query) {
-  if (!formsIndex) {
-    formsIndex = new Map()
-    for (const [key, entry] of Object.entries(dict)) {
-      for (const form of entry.forms?.split('/') || []) {
-        const [type, surface] = form.split(':')
-        if (!surface || !['p', 'd', 'i', '3', 'r', 't', 's'].includes(type)) continue
-        if (!formsIndex.has(surface)) formsIndex.set(surface, new Set())
-        formsIndex.get(surface).add(key)
-      }
-    }
-  }
-  return formsIndex.get(query)
+function inflected(forms, field) {
+  // Each source entry is already visited. Match a complete inflection field
+  // here rather than splitting and indexing the dictionary on the first key.
+  return forms?.includes(field) && forms.split('/').some((part) =>
+    part.length === field.length + 1 && 'pdi3rts'.includes(part[0]) && part.endsWith(field)
+  )
 }
 function searchWords(source, query) {
   if (!query) return source
-  const variants = /^[a-z-]+$/.test(query) ? inflectedKeys(query) : null
+  const exact = canonical(query)
+  const inflection = /^[a-z-]+$/.test(query) ? ':' + query : null
   const matches = [[], [], [], [], []]
   const phrase = query.includes(' ') || /[一-龥]/.test(query)
   for (const k of source) {
-    if (k === canonical(query)) matches[0].push(k)
-    else if (variants?.has(k)) matches[1].push(k)
+    if (k === exact) matches[0].push(k)
+    else if (inflection && inflected(dict[k]?.forms, inflection)) matches[1].push(k)
     else if (k.startsWith(query)) matches[2].push(k)
     else if (k.includes(query) || word(k).zh.includes(query)) matches[3].push(k)
     else if (s.notes[k]?.toLowerCase().includes(query)) matches[4].push(k)
@@ -531,12 +550,12 @@ function searchWords(source, query) {
   return matches.flat()
 }
 function emptyList() {
-  if (filter)
-    return (
-      '<div class="empty"><h2>没找到这个词</h2><small>试试更短的拼写、中文释义或搭配。</small>' +
-      btn('clearQuery', '清除搜索', 'sub') +
-      '</div>'
-    )
+  if (filter) {
+    const global = selected === 'all'
+    return `<div class="empty searchMiss"><h2>${global ? '没找到这个词' : '当前列表没有匹配的词'}</h2>
+      ${global ? '<small>试试更短的拼写、中文释义或搭配。</small>' : btn('searchAll', icon('search', 17) + '搜索全部词库', 'sub')}
+      ${btn('clearQuery', '清除搜索', global ? 'sub' : 'link')}</div>`
+  }
   const text = {
     stars: ['还没有收藏', '学习或查词时点亮星标，方便以后集中回顾。'],
     errors: ['暂时没有错词', '答错的单词会在这里等你复习。'],
@@ -554,7 +573,8 @@ function cardGroup(k) {
   return mastered(card) ? 'strong' : card.interval > 0 ? 'growing' : 'seed'
 }
 function dueToday() {
-  return Object.keys(s.cards).filter((k) => s.cards[k].dueTest?.date === day())
+  const date = day()
+  return Object.keys(s.cards).filter((k) => s.cards[k].dueTest?.date === date)
 }
 function results() {
   const source =
@@ -563,7 +583,7 @@ function results() {
     : selected === 'weak' ? weakWords()
     :
     selected === 'all'
-      ? [...new Set([...Object.keys(dict), ...keys('custom')])]
+      ? headwords.concat(keys('custom').filter((k) => !Object.hasOwn(dict, k)))
       : selected === 'stars'
         ? s.stars
         : selected === 'errors'
@@ -584,7 +604,7 @@ function results() {
         (
           k,
         ) => `<div class="row result">${btn('detail ' + k, `<div>${esc(word(k).w)}<small>${esc(selected === 'notes' ? s.notes[k].slice(0, 70) : short(k))}</small></div>`)}
-    ${ib('play ' + k, 'volume-2', '播放发音')}${star(k)}${selected === 'custom' ? ib('remove ' + k, 'trash-2', '移出单词本') : ''}</div>`,
+    ${ib('play ' + k, 'volume-2', '播放发音')}${star(k)}${selected === 'custom' ? ib('remove ' + k, 'trash-2', Object.hasOwn(dict, k) ? '移出单词本' : '删除自建词') : ''}</div>`,
       )
       .join('') +
     (matches.length > limit ? btn('more', '加载更多', 'sub wide') : '')
@@ -608,7 +628,7 @@ function sentence(k) {
   const match = example[0].match(new RegExp('\\b' + target + '\\b', 'i'))
   const before = esc(example[0].slice(0, match.index))
   const after = esc(example[0].slice(match.index + match[0].length))
-  return { before, after, original: esc(match[0]), target }
+  return { before, after, original: esc(match[0]), target, offset: match.index }
 }
 function exampleText(k, hint = false) {
   const [, chinese, credit] = word(k).ex
@@ -642,6 +662,11 @@ function noteEditor(k) {
 }
 function updateNote(input) {
   const k = input.dataset.note
+  const firstEdit = input.value.trim() && cloud.waitingForCopy
+  if (firstEdit && !allowFirstEdit()) {
+    input.value = s.notes[k] || ''
+    return
+  }
   if (input.value.trim()) s.notes[k] = input.value
   else delete s.notes[k]
   // A detail dialog can show the same word as the card underneath.
@@ -650,6 +675,9 @@ function updateNote(input) {
     if (field !== input) field.value = input.value
     field.closest('.note').querySelector('span').textContent = s.notes[k] || '记笔记'
   }
+  // Commit an accepted first note immediately so the next keystroke
+  // cannot ask the same question during the usual debounce interval.
+  if (firstEdit) return persist()
   clearTimeout(draftTimer)
   draftTimer = setTimeout(persist, 400)
 }
@@ -708,7 +736,7 @@ function info(k) {
     }
   </div>`
 }
-let listScroll = 0
+let listScroll = 0, listQuery = ''
 let detailFromList = false
 let detailKey = null
 let detailTrail = []
@@ -721,19 +749,29 @@ function detail(k) {
     <div class="row section wordActions"><small>${!c ? '未学' : c.skipped ? '已标熟词' : '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')}</small>
     ${c?.skipped ? btn('restore ' + k, '重新学习', 'sub') : ''}
     ${!Object.hasOwn(s.custom, k) ? btn('collect ' + k, '加入自定义本', 'sub') : ''}</div>
-    ${
-      detailTrail.length
-        ? btn(
-            'backWord',
-            icon('arrow-left', 16) + '返回 ' + esc(word(detailTrail.at(-1)).w),
-            'link wide',
-          )
-        : detailFromList
-          ? btn('backList', '返回列表', 'link wide')
-          : btn('close', '返回练习', 'link wide')
-    }`,
+    ${!detailTrail.length && !detailFromList ? btn('close', '返回练习', 'link wide') : ''}`,
+    'wordDialog',
   )
+  if (detailTrail.length || detailFromList) {
+    const back = detailTrail.length ? 'backWord' : 'backList'
+    const label = detailTrail.length ? '返回 ' + esc(word(detailTrail.at(-1)).w) : '返回列表'
+    modal.querySelector('.modalTitle').insertAdjacentHTML('afterbegin',
+      btn(back, icon('arrow-left', 18) + '返回', 'link returnWord', label))
+  }
 }
+function cardCaption(mode) {
+  if (mode === 'review') {
+    const due = dueList(s).length
+    return due ? fmt(due) + ' 词到期' : '暂无到期词'
+  }
+  if (mode === 'stars') return s.stars.length ? '已收藏 ' + fmt(s.stars.length) + ' 词' : '点亮星标后可练习'
+  if (mode === 'stage') {
+    const count = studied(s.book).filter(k => !s.cards[k].skipped).length
+    return count ? '本书可测 ' + fmt(count) + ' 词' : '学过本书后可测验'
+  }
+  return labels[mode]
+}
+
 function practice() {
   return `<div class="row title"><h1>专项练习</h1>${btn('switch', name(s.book) + icon('chevron-down', 16), 'sub')}</div>
     ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide') : ''}
@@ -754,7 +792,7 @@ function practice() {
       .map(([m, i], j) =>
         btn(
           'start ' + m,
-          `<span class="badge tone${j % 3}">${icon(i, 23)}</span><div>${modes[m]}<small>${labels[m]}</small></div>${icon('chevron-right', 18)}`,
+          `<span class="badge tone${j % 3}">${icon(i, 23)}</span><div>${modes[m]}<small>${cardCaption(m)}</small></div>${icon('chevron-right', 18)}`,
           'panel shortcut',
         ),
       )
@@ -827,7 +865,6 @@ function start(mode, replace = false) {
   }
   if (mode === 'stars') pool = shuffle(s.stars)
   if (mode === 'stage') pool = studied(s.book).filter((k) => !s.cards[k].skipped)
-  if (mode === 'blank') pool = pool.filter((k) => retrieval(k).type === 'blank')
   if (mode === 'definition') pool = pool.filter((k) => word(k).en)
   if (mode === 'listen') pool = pool.filter((k) => Object.hasOwn(dict, k))
   if (
@@ -836,6 +873,16 @@ function start(mode, replace = false) {
     )
   )
     pool = shuffle(pool.filter((k) => !s.cards[k]?.skipped))
+  if (mode === 'blank') {
+    // Filtering a random permutation gives the same uniform sample. Stop
+    // checking sentences as soon as one batch of eligible words is ready.
+    const eligible = []
+    for (const k of pool) {
+      if (retrieval(k).type === 'blank') eligible.push(k)
+      if (eligible.length === size) break
+    }
+    pool = eligible
+  }
   if (!pool.length || !size) {
     const msg = {
       learn: !size ? '今天的新词计划已完成，可以自由练习。' : '这本词书没有未学单词。',
@@ -872,6 +919,7 @@ function start(mode, replace = false) {
   begin(mode, items)
 }
 function begin(mode, items) {
+  if (!allowFirstEdit()) return
   s.session = { mode, items, index: 0, results: [], book: s.book }
   persist()
   resume()
@@ -899,6 +947,55 @@ function resume() {
 function current() {
   return s.session.items[s.session.index]
 }
+function spellingPrompt(k) {
+  return word(k).zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______')
+}
+// Check just the question being shown. Plain prefix/suffix comparisons avoid
+// constructing thousands of regular expressions on startup or at review time.
+function alternativeAnswers(k, cloze, prompt) {
+  if (!cloze) {
+    const same = headwords.filter((key) => key !== k && dict[key].zh === prompt)
+    for (const key of keys('custom')) {
+      if (key === k || Object.hasOwn(dict, key)) continue
+      if (s.custom[key].zh === prompt || (prompt.includes('______') && spellingPrompt(key) === prompt))
+        same.push(key)
+    }
+    return same
+  }
+  const { offset, target } = cloze
+  const text = word(k).ex[0]
+  const before = text.slice(0, offset), after = text.slice(offset + target.length)
+  const same = []
+  for (const key of headwords) {
+    const ex = dict[key].ex
+    if (!ex) continue
+    const other = ex[3] || key
+    if (other === target || ex[0].length !== offset + other.length + after.length) continue
+    if (ex[0].startsWith(before) && ex[0].endsWith(after) &&
+        ex[0].slice(offset, offset + other.length).toLowerCase() === other)
+      same.push(other)
+  }
+  return same
+}
+// Distinguish only genuinely ambiguous prompts. Prefer one final or inner
+// letter, saving the initial for the optional, separately tracked hint.
+function distinguish(target, others) {
+  let peers = others.filter((other) => other.length === target.length)
+  const parts = [target.length + (/^[a-z]+$/.test(target) ? ' 个字母' : ' 个字符')]
+  const last = target.length - 1
+  let initial = false
+  const positions = [last, ...Array.from({length: Math.max(0, last - 1)}, (_, i) => i + 1), 0]
+  for (const pos of positions) {
+    if (!peers.length || parts.length >= target.length) break
+    const left = peers.filter((other) => other[pos] === target[pos])
+    if (left.length === peers.length) continue
+    const where = pos === last && /[a-z]/.test(target[pos]) ? '末字母' : '第 ' + (pos + 1) + ' 位'
+    parts.push(where + ' ' + esc(target[pos]))
+    initial ||= pos === 0
+    peers = left
+  }
+  return { text: parts.join(' · '), initial: initial || parts.length >= target.length }
+}
 function front(item) {
   const { k, type, choices } = item,
     w = word(k)
@@ -918,14 +1015,18 @@ function front(item) {
     return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? short(v) : word(v).w)}`, 'choice')).join('')}</div>`
   }
   const cloze = type === 'blank' ? sentence(k) : null
+  const meaning = cloze ? null : spellingPrompt(k)
+  const others = alternativeAnswers(k, cloze, meaning)
+  const note = others.length ? distinguish(cloze?.target || k, others) : null
   const prompt = cloze
     ? `<h2 lang="en">${cloze.before}<span class="plain">______</span>${cloze.after}</h2>
-          <small>还原原句 · ${cloze.target.length} 个字符${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
-    : `<h2>${esc(w.zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______'))}</h2>`
-  return `<div class="question">${prompt}</div>
-    <form id="test" class="inline"><input id="spelling" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
+       ${note ? `<div class="questionContext">${esc(w.ex[1])}</div>` : ''}
+       <small>还原原句 · ${note?.text || cloze.target.length + ' 个字符'}${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
+    : `<h2>${esc(meaning)}</h2>${note ? `<small>${note.text}</small>` : ''}`
+  return `<div class="question" id="questionPrompt">${prompt}</div>
+    <form id="test" class="inline"><input id="spelling" aria-describedby="questionPrompt" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
     <button class="primary">提交</button></form>
-    <div class="clues">${btn('clue', item.hint ? '首字母 · ' + esc(expectedAnswer(item)[0]) : '提示首字母', 'link')}
+    <div class="clues">${note?.initial ? '' : btn('clue', item.hint ? '首字母 · ' + esc(expectedAnswer(item)[0]) : '提示首字母', 'link')}
     ${btn('unknown', '想不起来，查看答案', 'link')}</div>`
 }
 function gradeButtons(k) {
@@ -1277,7 +1378,7 @@ function stats() {
     return `${heading}<section class="firstPage">
       ${readingBuddy(s.session ? '还记得上一张卡吗？' : '陪你从第一个词开始')}
       <h2>从第一组单词开始</h2>
-      <p>给单词评分后，就能在这里查看掌握情况和下次复习时间。</p>
+      <p>评完第一个词，就能看到下次复习时间。</p>
       ${btn('daily', (s.session ? '继续学习' : '开始学习') + icon('arrow-right'), 'primary big')}
     </section>`
   }
@@ -1359,7 +1460,10 @@ function quickPlan() {
   form.addEventListener('input', preview)
   preview()
 }
+// Keep separate tentative choices when the OS populates its voice list late.
+let pendingVoices = new Map()
 function settings() {
+  pendingVoices = new Map()
   if (location.protocol !== 'file:') showDownloadStatus().catch(() => {})
   const option = (value, title, current) =>
     `<option value="${value}" ${value === current ? 'selected' : ''}>${title}</option>`
@@ -1375,24 +1479,34 @@ function settings() {
     <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
     </fieldset>
     <fieldset><legend>朗读与听音</legend>
-    <label>听音口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
-    <label>发音方式<select name="voice">${option('auto', '自动选择', s.voice)}${option('offline', '内置语音', s.voice)}</select></label>
-    <label>设备音色<select name="deviceVoice">${voiceOptions(s.accent)}</select></label>
-    ${btn('audition', '试听本机英语音色', 'link wide')}
-    <div class="wordStatus" role="status"></div>
-    <small>自动模式优先使用你选的音色。听音辨词使用内置语音。</small>
+    <label>默认口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
+    <label>发音方式<select name="voice">${option('auto', '自动选择', s.voice)}${option('offline', '仅用内置录音', s.voice)}</select></label>
+    <label class="localVoiceField">设备音色<select name="deviceVoice">${voiceOptions(s.accent)}</select></label>
+    <div class="voiceTry">
+      <div class="tryHeading"><strong lang="en">perfect</strong><span class="wordStatus" role="status"></span></div>
+      <span lang="en">The dancer’s every move was perfect.</span>
+      <div class="tryButtons">
+        <button type="button" data-act="audition">${icon('volume-2',16)}试听单词</button>
+        <button type="button" data-act="audition sentence">${icon('volume-2',16)}试听整句</button>
+      </div>
+    </div>
+    <small class="audioHint"></small>
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
     </fieldset>
     <button class="primary wide">保存设置</button></form>
     ${web ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册', 'sub wide') : ''}
-    <h2 class="section">离线与数据</h2>
+    <h2 class="section">备份与迁移</h2>
     <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出备份。' : cloud.signedIn ? '如需恢复游客备份，请先退出账号。' : '换设备前，请登录同步或导出备份。'}</small>
     <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${cloud.signedIn ? btn('cloud', '云端快照', 'sub') : btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
     <input id="backup" hidden type="file" accept=".json,application/json">
+    <h2 class="section">离线收听</h2>
+    ${web ? '<small>发音按需加载，听过的内容会尽量保存在这台设备上。想离线听全词库，可以在无线网络下下载。</small>' : ''}
     ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线词句语音包', 'sub wide')}
-    ${web ? '<div class="two">' + btn('pauseDownload', '暂停下载', 'link') + btn('removeAudio', '移除离线语音', 'link') + '</div>' : ''}
+    ${web ? '<div class="downloadActions">' + btn('pauseDownload', '暂停下载', 'link') + btn('removeAudio', '移除离线语音', 'link') + '</div>' : ''}
     ${btn('sources', '词库来源与许可', 'link wide')}`,
   )
+  refreshDeviceVoices()
+  downloadControls()
 }
 function sources() {
   show(
@@ -1404,40 +1518,138 @@ function sources() {
   <a href="./SOURCES.md" target="_blank" rel="noopener">完整来源、署名与许可文件</a></div>`,
   )
 }
+// Keep unsubmitted text in this tab. Bind the owner at boot so an identity
+// change in a different tab can never redirect a pending draft to that user.
+let addDraft = '', draftKey = '', tabSaved = false
+function readAddDraft() {
+  const owner = web && cloud.signedIn ? offlineIdentity()?.id : 'guest'
+  if (!owner) return
+  draftKey = 'yaji:add:v1:' + location.pathname + ':' + owner
+  try {
+    addDraft = sessionStorage.getItem(draftKey) || ''
+    tabSaved = true
+  } catch {}
+}
+function saveAddDraft(text) {
+  addDraft = text
+  if (!draftKey) return
+  try {
+    if (text) sessionStorage.setItem(draftKey, text)
+    else sessionStorage.removeItem(draftKey)
+    tabSaved = true
+  } catch {
+    // Do not bring back stale text if the tab runs out of storage.
+    try { sessionStorage.removeItem(draftKey) } catch {}
+    tabSaved = false
+  }
+}
+function draftHint(resumed) {
+  if (!addDraft) return ''
+  if (!tabSaved) return '已暂存，刷新页面后会丢失'
+  return resumed ? '已恢复这个标签页的草稿' : '草稿保留到关闭这个标签页'
+}
 function add() {
   show(
     '添加到自定义单词本',
-    `<form id="add"><small>每行一个英文单词。词库外的词请在英文和释义间加制表符或英文逗号。重复词会合并。</small>
-  <textarea aria-label="单词和释义" placeholder="achieve&#10;serendipity,意外的美好发现" required></textarea><button class="primary wide">添加单词</button></form>`,
+    `<form id="add" autocomplete="off">
+      <small>每行一个英文单词。自建词用逗号或制表符隔开释义，重复词会合并。</small>
+      <textarea aria-label="单词和释义" aria-describedby="draftHint" autocapitalize="off" spellcheck="false" placeholder="achieve&#10;serendipity,意外的美好发现" required></textarea>
+      <small id="draftHint" role="status">${draftHint(true)}</small>
+      <button class="primary wide">添加单词</button></form>`,
   )
+  $('#add textarea').value = addDraft
 }
 function addWords(text) {
-  const rows = text
-    .trim()
-    .split(/\r?\n/)
-    .filter((line) => line.trim())
+  const rows = text.split(/\r?\n/)
   const entries = []
-  for (const line of rows) {
+  for (const [index, line] of rows.entries()) {
+    if (!line.trim()) continue
     const [raw, ...rest] = line.split(/[,\t，]/)
     const w = raw.trim(),
       k = canonical(w.toLowerCase()),
       zh = rest.join('，').trim()
-    if (
-      !/^[a-z][a-z .'-]{0,79}$/.test(k) ||
-      k === 'constructor' ||
-      (!Object.hasOwn(dict, k) && !zh) ||
-      zh.length > 500
-    ) {
-      notify('请检查拼写和释义：' + line.slice(0, 24))
+    const hint =
+      !/^[a-z][a-z .'-]{0,79}$/.test(k) || k === 'constructor' ? '请检查英文拼写'
+        : !Object.hasOwn(dict, k) && !zh ? '自建词需要中文释义'
+        : zh.length > 500 ? '释义请控制在 500 字内'
+        : ''
+    if (hint) {
+      const input = $('#add textarea')
+      $('#draftHint').textContent = '第 ' + (index + 1) + ' 行 · ' + hint
+      input.setAttribute('aria-invalid', 'true')
+      const offset = rows.slice(0, index).join('\n').length + (index ? 1 : 0)
+      input.focus()
+      input.setSelectionRange(offset, offset + line.length)
+      // setSelectionRange alone can leave a bad line offscreen. Measure the
+      // wrapped prefix with the same font and content width, preserving undo.
+      if (input.scrollHeight > input.clientHeight) {
+        const prefix = input.cloneNode(false)
+        prefix.setAttribute('aria-hidden', 'true')
+        prefix.className = 'draftMeasure'
+        prefix.style.width = input.clientWidth + 'px'
+        prefix.value = text.slice(0, offset) + 'x'
+        input.parentNode.append(prefix)
+        input.scrollTop = prefix.scrollHeight - input.clientHeight / 2
+        prefix.remove()
+      }
       return
     }
     entries.push([k, { w: dict[k]?.w || w, zh: dict[k]?.zh || zh }])
   }
   if (!entries.length) return notify('请填写英文单词')
+  if (!allowFirstEdit()) return
   Object.assign(s.custom, Object.fromEntries(entries))
   persist()
+  saveAddDraft('')
   go('library')
   notify('已保存到自定义单词本')
+}
+function removable(k) {
+  if (!Object.hasOwn(s.custom, k)) return false
+  if (Object.hasOwn(dict, k)) return true
+  if (s.cards[k] || s.notes[k] || s.stars.includes(k) ||
+      s.session?.items.some((item) => item.k === k || item.choices?.includes(k))) {
+    notify('这个词仍有关联记录、笔记或练习，已保留')
+    return false
+  }
+  return true
+}
+function removeWord(k) {
+  if (!removable(k)) return
+  const entry = s.custom[k]
+  function remove() {
+    if (s.custom[k] !== entry || !removable(k)) return
+    delete s.custom[k]
+    persist()
+    results()
+    if (page === 'library') main.innerHTML = library()
+    if (page === 'stats') main.innerHTML = stats()
+    if (page === 'home') main.innerHTML = home()
+    modal.querySelector('.modalTitle .icon')?.focus({ preventScroll: true })
+  }
+  // Built-in words can always be collected again. A custom definition cannot.
+  if (Object.hasOwn(dict, k)) return remove()
+  const ask = document.createElement('dialog')
+  ask.className = 'removeWord'
+  ask.setAttribute('aria-labelledby', 'removeWordTitle')
+  ask.setAttribute('aria-describedby', 'removeWarning')
+  ask.innerHTML = `<h2 id="removeWordTitle">删除自建词？</h2>
+    <p id="removeWarning">删除后，<strong lang="en">${esc(entry.w)}</strong> 和你填写的释义都无法恢复。</p>
+    <div><button type="button" class="danger">确认删除</button><button type="button" class="sub" autofocus>保留</button></div>`
+  modal.append(ask)
+  ask.addEventListener('close', () => ask.remove(), { once: true })
+  ask.querySelector('.sub').onclick = () => ask.close()
+  ask.querySelector('.danger').onclick = () => {
+    if (!ask.open || !modal.open) return
+    ask.close()
+    remove()
+  }
+  ask.onclick = (e) => {
+    if (e.target !== ask) return
+    const r = ask.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) ask.close()
+  }
+  ask.showModal()
 }
 function exportData() {
   if (page === 'study') tick()
@@ -1478,16 +1690,28 @@ async function speechPacks() {
   for (const accent of ['us', 'gb']) {
     const voice = await voiceIndex(accent)
     const lines = await voiceIndex(accent, 'lines')
-    for (const [pack, bytes] of Object.entries({ [voice.pack]: voice.bytes, ...lines.packs })) {
+    for (const [pack, bytes] of Object.entries({ [voice.pack]: voice.bytes, ...voice.studio?.packs, ...lines.packs })) {
       packs.set(new URL('./data/' + pack, registration.scope).href, bytes)
     }
   }
   return { cache, packs, paths }
 }
+let localSpeech = false
+function downloadControls() {
+  const pause = $('[data-act="pauseDownload"]')
+  const remove = $('[data-act="removeAudio"]')
+  if (!pause || !remove) return
+  pause.hidden = !downloading
+  pause.disabled = pauseDownload
+  pause.textContent = pauseDownload ? '暂停中…' : '暂停下载'
+  remove.hidden = downloading || !localSpeech
+  $('[data-act="offline"]').disabled = downloading
+}
 function offlineStatus(value) {
   offline = value
   const target = $('[data-act="offline"]')
   if (target) target.textContent = value
+  downloadControls()
 }
 async function showDownloadStatus() {
   if (downloading || !navigator.serviceWorker?.controller) return
@@ -1495,6 +1719,7 @@ async function showDownloadStatus() {
   if (!data || downloading) return
   const { packs, paths } = data
   const count = [...packs.keys()].filter((path) => paths.has(path)).length
+  localSpeech = count > 0
   const total = packs.size
   const missing = [...packs].reduce((size, [name, bytes]) => size + (paths.has(name) ? 0 : bytes), 0)
   const size = (missing / 1e6).toFixed(1) + ' MB'
@@ -1532,6 +1757,7 @@ async function download() {
             throw Error()
           }
         }
+        localSpeech = true
         offlineStatus('检查与下载 ' + ++completed + ' / ' + packs.size)
       }
     }
@@ -1542,6 +1768,7 @@ async function download() {
     offlineStatus('下载中断 · 继续下载')
   }
   downloading = false
+  downloadControls()
   notify(offline)
 }
 let slowLine = false
@@ -1556,9 +1783,28 @@ function voiceChoice(accent) {
 
 function voiceOptions(accent) {
   const voices = localVoices(accent)
-  return '<option value="">' + (voices.length ? '自动选择' : '暂无本地音色') + '</option>' +
-    voices.map((v) => `<option value="${esc(v.voiceURI)}" ${voiceChoice(accent) === v.voiceURI ? 'selected' : ''}>${esc(v.name)}</option>`).join('')
+  const selected = pendingVoices.get(accent) ?? voiceChoice(accent)
+  const missing = selected && !voices.some(v => v.voiceURI === selected)
+  return '<option value="">优先词库录音</option>' +
+    (missing ? `<option value="${esc(selected)}" selected>原音色暂不可用</option>` : '') +
+    voices.map((v) => `<option value="${esc(v.voiceURI)}" ${selected === v.voiceURI ? 'selected' : ''}>${esc(v.name)}</option>`).join('')
 }
+function refreshDeviceVoices() {
+  const form = $('#settings')
+  if (!form || !modal.open) return
+  const local = form.querySelector('[name=deviceVoice]')
+  const accent = form.elements.accent.value
+  const only = form.elements.voice.value === 'offline'
+  local.innerHTML = voiceOptions(accent)
+  const hasVoice = !!local.value || local.options.length > 1
+  local.closest('label').hidden = only || !hasVoice
+  form.querySelector('.audioHint').textContent = only
+    ? '内置录音支持离线下载。自建词需要设备音色。'
+    : local.value
+      ? '听音辨词使用词库录音。设备音色仅在本机生效。'
+      : hasVoice ? '优先播放词库的自然录音，缺少时尝试设备音色。' : '默认播放词库录音。可用的设备音色会在此出现。'
+}
+window.speechSynthesis?.addEventListener?.('voiceschanged', refreshDeviceVoices)
 
 function play(k, accent = s.accent, example = null, preview = false) {
   const phrase = !!example
@@ -1567,7 +1813,8 @@ function play(k, accent = s.accent, example = null, preview = false) {
   const label = example?.querySelector('.listenLine span')
   const progress = example?.querySelector('progress')
   const status = example?.querySelector('.lineStatus') || host.querySelector('.wordStatus')
-  const target = example || host.querySelector('.pron') || host.querySelector('.speaker')
+  const target = preview ? host.querySelector(phrase ? '[data-act="audition sentence"]' : '[data-act="audition"]') :
+    example || host.querySelector('.pron') || host.querySelector('.speaker')
   const text = phrase ? word(k).ex[0] : word(k).w
   const deviceVoice = preview ? $('#settings [name=deviceVoice]').value : voiceChoice(accent)
   const update = (state, source, value) => {
@@ -1580,12 +1827,12 @@ function play(k, accent = s.accent, example = null, preview = false) {
       if (source === '设备本地语音' && active) progress.removeAttribute('value')
       else if (state !== 'paused') progress.value = value || 0
     }
-    const error = Object.hasOwn(dict, k) && !preview ? '请联网重试或下载离线包' : '请安装对应口音的本地英语语音'
+    const error = Object.hasOwn(dict, k) ? '请联网重试或下载离线包' : '请安装对应口音的本地英语语音'
     const name = accents[accent] + '音 · '
     const message = {
       idle: phrase ? name + '听整句' : '',
       loading: name + '正在加载…',
-      playing: name + '播放中',
+      playing: name + (preview && source ? source : '播放中'),
       paused: name + '已暂停',
       ended: name + '已播完',
       error,
@@ -1594,8 +1841,9 @@ function play(k, accent = s.accent, example = null, preview = false) {
       if (status.textContent !== message) status.textContent = message
     } else if (state === 'error') notify(message)
   }
-  speak(k, text, { accent, voice: s.voice, deviceVoice }, update, {
-    phrase, quiz, preview, speed: phrase && slowLine ? 0.8 : 1,
+  const voice = preview ? $('#settings [name=voice]').value : s.voice
+  speak(k, text, { accent, voice, deviceVoice }, update, {
+    phrase, quiz, builtin: Object.hasOwn(dict, k), speed: phrase && !preview && slowLine ? 0.8 : 1,
   })
 }
 
@@ -1648,7 +1896,9 @@ function act(action, button, event) {
       settings()
       break
     case 'theme': {
-      selectDisplay(themeNow() === 'dark' ? 'light' : 'dark')
+      const nextTheme = themeNow() === 'dark' ? 'light' : 'dark'
+      if (s.theme !== nextTheme && !allowFirstEdit()) return
+      selectDisplay(nextTheme)
       const restoreFocus = button.matches(':focus-visible')
       head()
       if (restoreFocus) $('[data-act=theme]').focus({ preventScroll: true })
@@ -1659,6 +1909,7 @@ function act(action, button, event) {
       show('切换词书', Object.keys(books).map((b) => bookRow(b)).join(''))
       break
     case 'setbook':
+      if (s.book !== k && !allowFirstEdit()) return
       s.book = k
       persist()
       go(page === 'library' ? 'home' : page)
@@ -1759,6 +2010,7 @@ function act(action, button, event) {
       if (answer?.grade !== undefined) advance(answer.grade)
       break
     case 'star': {
+      if (!allowFirstEdit()) return
       const focused = document.activeElement === button
       const parent = button.parentElement
       s.stars = s.stars.includes(k) ? s.stars.filter((v) => v !== k) : [...s.stars, k]
@@ -1790,24 +2042,25 @@ function act(action, button, event) {
       break
     case 'detail':
       listScroll = modal.scrollTop
+      listQuery = $('#query').value
       detailTrail = []
       detailFromList = true
       detail(k)
       break
     case 'backList': {
-      const scroll = listScroll
-      const old = filter,
-        n = limit
-      list(selected)
-      filter = old
-      limit = n
-      $('#query').value = old
-      results()
-      modal.scrollTop = scroll
+      list(selected, listQuery, limit, false)
+      modal.scrollTop = listScroll
+      const row = [...modal.querySelectorAll('.result button:first-child')].find(button => button.dataset.act === 'detail ' + detailKey)
+      row?.focus({preventScroll:true})
       break
     }
+    case 'searchAll':
+      list('all', $('#query').value)
+      break
     case 'clearQuery':
       filter = $('#query').value = ''
+      limit = 40
+      modal.scrollTop = 0
       results()
       $('#query').focus()
       break
@@ -1819,26 +2072,14 @@ function act(action, button, event) {
       add()
       break
     case 'collect':
+      if (!allowFirstEdit()) return
       s.custom[k] = { w: word(k).w, zh: word(k).zh }
       persist()
       detail(k)
       if (page === 'library') main.innerHTML = library()
       break
     case 'remove':
-      if (
-        !Object.hasOwn(dict, k) &&
-        (s.cards[k] ||
-          s.notes[k] ||
-          s.stars.includes(k) ||
-          s.session?.items.some((i) => i.k === k || i.choices?.includes(k)))
-      ) {
-        notify('这个词仍有关联记录、笔记或练习，已保留')
-        break
-      }
-      delete s.custom[k]
-      persist()
-      results()
-      main.innerHTML = library()
+      removeWord(k)
       break
     case 'restore':
       s.cards[k].skipped = false
@@ -1851,7 +2092,8 @@ function act(action, button, event) {
       play(k || current().k)
       break
     case 'audition':
-      play('achieve', $('#settings [name=accent]').value, null, true)
+      if (['loading', 'playing'].includes(button.dataset.playback)) silence()
+      else play('perfect', $('#settings [name=accent]').value, k === 'sentence' ? $('#settings .voiceTry') : null, true)
       break
     case 'translate': {
       const text = button.closest('.example').querySelector('.translation')
@@ -1866,13 +2108,13 @@ function act(action, button, event) {
       document.querySelectorAll('.rate').forEach((el) => { el.textContent = slowLine ? '0.8×' : '1.0×' })
       if (example.dataset.playback === 'loading' ||
           (['playing', 'paused'].includes(example.dataset.playback) && !changeSpeechRate(k, slowLine ? 0.8 : 1)))
-        play(k, s.accent, example)
+        play(k, example.dataset.accent || s.accent, example)
       break
     }
     case 'line': {
       const example = button.closest('.example')
       if (['playing', 'paused'].includes(example.dataset.playback)) togglePause()
-      else play(k, s.accent, example)
+      else play(k, example.dataset.accent || s.accent, example)
       break
     }
     case 'stop': {
@@ -1881,26 +2123,33 @@ function act(action, button, event) {
       example.dataset.playback = 'idle'
       example.querySelector('progress').value = 0
       example.querySelector('.listenLine span').textContent = '听整句'
-      example.querySelector('.lineStatus').textContent = accents[s.accent] + '音 · 已停止'
+      example.querySelector('.lineStatus').textContent = accents[example.dataset.accent || s.accent] + '音 · 已停止'
       break
     }
     case 'pauseDownload':
       pauseDownload = true
+      downloadControls()
       break
     case 'removeAudio':
+      if (downloading) return notify('请先暂停下载')
+      if (!window.confirm('移除本机的离线发音？学习记录会保留，之后可以重新下载。')) break
       clearAudio().catch(() => notify('请稍后重试'))
       break
-    case 'sound':
+    case 'sound': {
+      // Try a pronunciation for this card only. Never overwrite an account preference.
+      const accent = parts[0]
+      const key = parts.slice(1).join(' ')
+      const host = modal.open ? modal : main
       silence()
-      if (s.accent !== parts[0]) {
-        s.accent = parts[0]
-        persist()
-        document.querySelectorAll('.pron button').forEach((el) =>
-          el.classList.toggle('preferred', el.dataset.act.startsWith('sound ' + s.accent + ' ')))
-        document.querySelectorAll('.lineStatus').forEach((el) => { el.textContent = accents[s.accent] + '音 · 听整句' })
-      }
-      play(parts.slice(1).join(' '), parts[0])
+      button.closest('.pron')?.querySelectorAll('button').forEach(el => el.classList.toggle('preferred', el === button))
+      host.querySelectorAll('.example').forEach(el => {
+        if (el.querySelector('.listenLine')?.dataset.act !== 'line ' + key) return
+        el.dataset.accent = accent
+        el.querySelector('.lineStatus').textContent = accents[accent] + '音 · 听整句'
+      })
+      play(key, accent)
       break
+    }
     case 'sources':
       sources()
       break
@@ -1959,6 +2208,12 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('input', (e) => {
   if (e.target.matches('textarea[data-note]')) updateNote(e.target)
+  if (e.target.matches('#add textarea')) {
+    saveAddDraft(e.target.value)
+    e.target.removeAttribute('aria-invalid')
+    const status = $('#draftHint')
+    if (status.textContent !== draftHint(false)) status.textContent = draftHint(false)
+  }
   if (e.target.id === 'spelling') {
     s.session.draft = e.target.value
     clearTimeout(draftTimer)
@@ -1966,15 +2221,19 @@ document.addEventListener('input', (e) => {
   }
   if (e.target.id === 'query') {
     filter = e.target.value.trim().toLowerCase()
+    modal.scrollTop = 0
     limit = 40
     results()
   }
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'backup') restore(e.target.files[0])
-  if (e.target.name === 'accent') {
+  if (e.target.form?.id === 'settings' && ['accent','voice','deviceVoice'].includes(e.target.name)) {
     silence()
-    $('#settings [name=deviceVoice]').innerHTML = voiceOptions(e.target.value)
+    if (e.target.name === 'deviceVoice')
+      pendingVoices.set(e.target.form.elements.accent.value, e.target.value)
+    refreshDeviceVoices()
+    $('#settings .wordStatus').textContent = ''
   }
   if (e.target.name === 'order') $('.orderHint').hidden = e.target.value !== 'exam'
 })
@@ -1982,6 +2241,8 @@ document.addEventListener('submit', (e) => {
   e.preventDefault()
   if (e.target.id === 'quickPlan') {
     const data = new FormData(e.target)
+    if ((s.goal !== Number(data.get('goal')) || s.batch !== Number(data.get('batch'))) &&
+        !allowFirstEdit()) return
     s.goal = Number(data.get('goal'))
     s.batch = Number(data.get('batch'))
     adjustBatch(s)
@@ -1990,14 +2251,20 @@ document.addEventListener('submit', (e) => {
     notify('学习计划已更新')
   } else if (e.target.id === 'settings') {
     const data = new FormData(e.target)
+    const changesAccount =
+      (data.get('appearance') !== 'system' && s.theme !== data.get('appearance')) ||
+      s.goal !== Number(data.get('goal')) || s.batch !== Number(data.get('batch')) ||
+      ['accent', 'voice', 'order'].some(key => s[key] !== data.get(key)) ||
+      s.autoplay !== data.has('autoplay')
+    if (changesAccount && !allowFirstEdit()) return
     selectDisplay(data.get('appearance'))
     s.goal = Number(data.get('goal'))
     s.batch = Number(data.get('batch'))
     s.accent = data.get('accent')
     s.voice = data.get('voice')
     try {
-      if (localVoices(s.accent).length)
-        localStorage.setItem('yaji:voice:' + s.accent, data.get('deviceVoice'))
+      for (const [accent, uri] of pendingVoices)
+        localStorage.setItem('yaji:voice:' + accent, uri)
     } catch {
       notify('设备音色偏好保存失败')
     }
@@ -2086,6 +2353,12 @@ modal.addEventListener('close', () => {
   }
   cloud.schedule(4000)
   if (draftTimer !== undefined) persist()
+  if (page === 'practice') {
+    for (const mode of ['stars', 'stage', 'review']) {
+      const caption = main.querySelector(`[data-act="start ${mode}"] small`)
+      if (caption) caption.textContent = cardCaption(mode)
+    }
+  }
   const count = $('.noteCount')
   if (count) count.textContent = Object.keys(s.notes).length
   lastTick = lastActive = Date.now()
@@ -2115,7 +2388,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=31meadow4', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=31meadow5', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
@@ -2126,6 +2399,7 @@ async function boot() {
       fetch('./data/uk.tsv').then((r) => r.text()),
     ])
     dict = words
+    headwords = Object.keys(dict)
     uk = Object.fromEntries(
       ipa
         .trim()
@@ -2133,10 +2407,11 @@ async function boot() {
         .map((line) => line.split('\t')),
     )
     lists = Object.fromEntries(Object.keys(books).map((b) => [b, []]))
-    for (const [key, entry] of Object.entries(dict)) {
-      for (const book of entry.b) lists[book].push(key)
+    for (const key of headwords) {
+      for (const book of dict[key].b) lists[book].push(key)
     }
     s = await cloud.boot(dict, validate(stored, dict))
+    readAddDraft()
     // Keep a returning reader's saved theme. New devices start in system mode.
     if (!displayRoot.dataset.appearance && !cloud.signedIn && !s.revision && s.theme === 'light')
       selectDisplay('system')

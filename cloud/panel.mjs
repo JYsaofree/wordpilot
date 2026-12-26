@@ -1,6 +1,6 @@
-import { accountForms } from './access.mjs?v=31meadow4'
+import { accountForms } from './access.mjs?v=31meadow5'
 import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
-import { openDisk, createProfile } from './profile.mjs'
+import { openDisk, createProfile } from './profile.mjs?v=31meadow5'
 
 const count = (s) =>
   Object.keys(s.cards).length +
@@ -195,7 +195,7 @@ export function createPanel({
     return (
       '<button class="copyNudge" data-act="guestPreview">' +
       icon('book-open', 22) +
-      '<span><b>这台设备上有游客进度</b><small>云端还是空的，先看看哪些记录可以带走。</small></span><strong>查看</strong></button>'
+      '<span><b>这台设备上有游客进度</b><small>仅空账号可复制。开始学习或保存设置前，请先查看。</small></span><strong>查看</strong></button>'
     )
   }
   function subtitle() {
@@ -252,7 +252,7 @@ export function createPanel({
       if (profile.canImport)
         html +=
           (guestProgress
-            ? '<p class="importTip">本机还有一份游客存档。开始新学习前，先确认是否复制。</p>'
+            ? '<p class="importTip">仅空账号可复制游客进度。开始学习或保存设置前，请先查看。</p>'
             : '') + button('preview', '查看本机游客进度')
       html +=
         '<div class="two">' +
@@ -490,6 +490,9 @@ export function createPanel({
     panel,
     schedule,
     nudge,
+    get waitingForCopy() {
+      return Boolean(guestProgress && profile?.emptyForCopy)
+    },
     previewGuest() {
       if (!profile?.canImport) return panel()
       panel()

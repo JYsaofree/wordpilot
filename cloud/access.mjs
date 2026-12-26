@@ -140,6 +140,9 @@ export function accountForms({
         : '') +
         (recover ? '<div class="accessBack">' + link('login', '返回登录') + '</div>' : '') +
         banner(title, explain) +
+        (login || join
+          ? '<small class="deviceNotice">登录状态和学习记录会保存在这台设备上。共用设备建议使用游客模式。</small>'
+          : '') +
         (join ? '<div class="seatLine" aria-live="polite">正在检查注册状态…</div>' : '') +
         '<form class="accessForm" id="' +
         (login ? 'yajiLogin' : 'yajiAccess') +
