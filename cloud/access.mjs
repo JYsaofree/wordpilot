@@ -29,7 +29,7 @@ export async function capacity() {
     credentials: 'omit',
     cache: 'no-store',
     redirect: 'error',
-    signal: AbortSignal.timeout(7000),
+    signal: AbortSignal.timeout(18000),
   })
   if (!r.ok) throw Error()
   const { total, remaining } = await r.json()
@@ -195,23 +195,42 @@ export function accountForms({
     if (readyMessage) notice(readyMessage, true)
     const submitEl = form.querySelector('[type=submit]')
     let available = !join
-    if (join)
-      capacity()
-        .then(({ remaining }) => {
-          if (!form.isConnected) return
-          const line = root.querySelector('.seatLine')
-          line.textContent = remaining ? '' : messages.full
+    if (join) {
+      const line = root.querySelector('.seatLine')
+      // Retry only the read. Keep the same inputs and recovery code. Never replay signup.
+      async function checkCapacity() {
+        submitEl.disabled = true
+        submitEl.onclick = null
+        submitEl.textContent = '正在检查…'
+        line.textContent = '正在检查注册状态…'
+        try {
+          const { remaining } = await capacity()
+          if (!form.isConnected || !root.closest('dialog[open]')) return
           available = remaining > 0
+          line.textContent = available ? '' : messages.full
+          submitEl.textContent = submit
           submitEl.disabled = !available
-          if (!available) form.hidden = true
-        })
-        .catch(() => {
-          if (!form.isConnected) return
-          root.querySelector('.seatLine').textContent = navigator.onLine
-            ? '暂时无法注册，请稍后再试。'
-            : '当前离线，联网后再来注册。'
-          form.hidden = true
-        })
+          form.hidden = !available
+        } catch {
+          if (!form.isConnected || !root.closest('dialog[open]')) return
+          line.textContent = navigator.onLine ? '连接超时或中断，请重试。' : '当前离线，请联网后重试。'
+          const retry = document.createElement('button')
+          retry.className = 'link'
+          retry.type = 'button'
+          retry.textContent = '重试'
+          retry.onclick = checkCapacity
+          line.append(retry)
+          // The registration form can extend beyond a phone screen.
+          submitEl.disabled = false
+          submitEl.textContent = '重新检查注册状态'
+          submitEl.onclick = (event) => {
+            event.preventDefault()
+            checkCapacity()
+          }
+        }
+      }
+      checkCapacity()
+    }
     for (const el of root.querySelectorAll('[data-form]'))
       el.onclick = async () => {
         if (busy()) return
