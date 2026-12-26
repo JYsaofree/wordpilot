@@ -100,6 +100,23 @@ def motion(p):
     qa.check(not p.locator(".fd-fly").evaluate("(e) => e.getAnimations().some(a=>a.id==='hop')"),
              "Turning off motion clears butterfly and bunny immediately")
 
+    p.emulate_media(reduced_motion="no-preference")
+    box = p.locator(".greet").bounding_box()
+    cd = p.context.new_cdp_session(p)
+    cd.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{
+        "x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] * .42
+    }]})
+    p.wait_for_selector('.yj-live[data-motion="pet"]', state="attached")
+    p.emulate_media(reduced_motion="reduce")
+    p.locator(".yj-live[data-motion]").wait_for(state="detached", timeout=500)
+    cd.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    qa.check(p.locator(".greet").get_attribute("aria-expanded") == "false",
+             "Motion change cancels a held gesture through release")
+    act(p, "greet")
+    qa.check(p.locator(".greet").get_attribute("aria-expanded") == "true"
+             and not p.locator(".yj-live[data-motion]").count(),
+             "Next reduced-motion tap gives static feedback")
+
 
 def run():
     for test in (sticky_letter, detour, custom, interrupted_hold, motion):

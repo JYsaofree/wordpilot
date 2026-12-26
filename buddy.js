@@ -167,7 +167,10 @@ export const YajiBuddy = (() => {
     }
     function render(t) {
       raf=0
-      if (!svg.isConnected || !visible || document.hidden || motion.matches) return
+      if (!svg.isConnected || !visible || document.hidden) return
+      // The render loop can observe the new preference before its change event.
+      // Clear the current pose before stopping that loop.
+      if (motion.matches) { sleep(); return }
       const dt = cap((t-last)/1000,0,.05)
       last=t
       const r = 1-Math.exp(-dt*14)
