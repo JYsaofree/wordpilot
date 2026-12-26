@@ -2900,6 +2900,7 @@ body[data-page="study"] main {
   .legend > button:hover { color: var(--accent) }
 }
 .accountDialog button, .tools button { min-height: 44px }
+.tools .accountBadge, .tools .search { min-width: 44px }
 button:active { transition-duration: .1s }
 @media (min-width: 900px) {
   .wordSide .paper { display: grid; grid-template-columns: 43% 57%; grid-template-rows: minmax(0, 1fr); overflow: hidden }
