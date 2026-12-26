@@ -72,6 +72,25 @@ def custom(p):
              "Single word never leaks while active")
 
 
+def interrupted_hold(p):
+    button = p.locator(".greet")
+    box = button.bounding_box()
+    point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+    cd = p.context.new_cdp_session(p)
+    cd.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    p.wait_for_selector('.yj-live[data-motion="pet"]', state="attached")
+    p.evaluate("window.dispatchEvent(new Event('blur'))")
+    p.evaluate("window.dispatchEvent(new Event('focus'))")
+    cd.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    qa.check(button.get_attribute("aria-expanded") == "false"
+             and not p.locator(".yj-live[data-motion]").count(),
+             "Releasing a suspended hold gives no greeting")
+    button.tap()
+    qa.check(button.get_attribute("aria-expanded") == "true"
+             and p.locator(".yj-live").get_attribute("data-motion") == "wave",
+             "First fresh tap after suspension greets once")
+
+
 def motion(p):
     act(p, "greet")
     qa.check(p.locator(".fd-fly").evaluate("(e) => e.getAnimations().some(a=>a.id==='hop')"),
@@ -83,7 +102,7 @@ def motion(p):
 
 
 def run():
-    for test in (sticky_letter, detour, custom, motion):
+    for test in (sticky_letter, detour, custom, interrupted_hold, motion):
         p = qa.init(True)
         try:
             p.wait_for_selector(".hero")

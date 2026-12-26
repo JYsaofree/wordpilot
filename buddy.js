@@ -203,7 +203,11 @@ export const YajiBuddy = (() => {
       for(let i=0;i<2;i++){
         const side=i?1:-1
         const flop=snuggle*28 + doze*7 + shy*4 + (i?18:9)*hello + bounce*(i?6:14) + press*7
-        const beat=twitch ? (action===(i?'right':'left') ? wiggle*44+arc(u/.55)*23 : arc((u-.12)/.43)*12) : 0
+        // Keep the tapped ear leading as the head swings back.
+        const leading = action === (i ? 'right' : 'left')
+        const beat = !twitch ? 0 : leading
+          ? Math.max(0, wiggle) * 44 + arc(u / .55) * 23
+          : arc((u - .12) / .43) * 12
         const angle=flop+beat+side*x*5+(i?winkEye*27:0)+(listen ? 8+Math.sin(singing*12+side)*7:0)
         tr('ear'+i,`rotate(${round(angle)} 44 141)`)
         const shut=cap(Math.max(snuggle,blink,i===0?winkEye:0,shy*.92,(happy?hello:0)),0,1)
@@ -305,7 +309,7 @@ export const YajiBuddy = (() => {
         clearTimeout(intro)
         button.setAttribute('data-hold-tip','')
       }
-      quiet(); aim(e); point=null; ignoreUntil=0
+      quiet(); aim(e); point=null
       const rect=button.getBoundingClientRect()
       pressed={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),pet:false,
         side:(e.clientX-rect.left)/rect.width, high:(e.clientY-rect.top)/rect.height}
@@ -324,15 +328,16 @@ export const YajiBuddy = (() => {
       else if (button.hasAttribute('data-tip')) intro=setTimeout(dismiss,410)
       if(!cancel&&inside&&hit.pet) {
         pose('cuddle');say('把这颗心送给你')
-        ignoreUntil=performance.now()+285
-      }else if(cancel||!inside) {quiet();ignoreUntil=performance.now()+285;pose('blink')}
+      }else if(cancel||!inside) {quiet();pose('blink')}
       else {point=hit;schedule()}
       if(e?.pointerType!=='mouse')resetAim()
     }
-    let point,ignoreUntil=0
+    let point
     function greet(event){
+      // Only a completed tap can authorize a pointer click. A suspended hold
+      // can produce a delayed click after focus returns, even seconds later.
+      if(home && event?.detail && !point)return
       dismiss()
-      if(event?.detail && performance.now()<ignoreUntil)return
       const pt=event?.detail?point:null
       point=null
       if(!home){
@@ -369,7 +374,7 @@ export const YajiBuddy = (() => {
     }
     function sleep(){
       clearTimeout(idle);clearTimeout(holdTimer);clearTimeout(hide)
-      dismiss(); quiet(); pressed=null;point=null;ignoreUntil=0;action='';x=y=lookX=lookY=0
+      dismiss(); quiet(); pressed=null;point=null;action='';x=y=lookX=lookY=0
       flutter?.cancel()
       flutter=undefined
       breeze(0,0)
