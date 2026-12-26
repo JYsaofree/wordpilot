@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v31meadow4'
+const cacheName = prefix + 'app-v31meadow5'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -50,9 +50,9 @@ const shell = [
 ]
 self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
-  const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'tide.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/access.mjs'])
+  const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'sound.js', 'data/voice-us.json', 'data/voice-gb.json', 'tide.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/profile.mjs', 'cloud/access.mjs'])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=31meadow4' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=31meadow5' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()))
@@ -92,9 +92,9 @@ async function refreshSpeech() {
     )
   }
   for (const accent of ['us', 'gb']) {
-    const voice = await (await current.match('data/voice-' + accent + '.json')).json()
+    const voice = await (await current.match('data/voice-' + accent + '.json', { ignoreSearch: true })).json()
     const lines = await (await current.match('data/lines-' + accent + '.json')).json()
-    for (const name of [voice.pack, ...Object.keys(lines.packs)]) packs.add(name.slice(0, -4))
+    for (const name of [voice.pack, ...Object.keys(voice.studio?.packs || {}), ...Object.keys(lines.packs)]) packs.add(name.slice(0, -4))
   }
   for (const request of oldFiles) {
     if (!packs.has(request.url.split('/').pop().split('.')[0])) await audio.delete(request)
@@ -124,6 +124,15 @@ self.addEventListener('fetch', (event) => {
       if (hit) return hit
       const response = await fetch(request, speech ? { cache: 'reload' } : {})
       if (speech && response.status === 200) {
+        // Do not poison the offline cache if a rollout returns a partial file
+        // or a successful HTML response in place of a recording.
+        const garden = /\/garden-(?:us|gb)-([a-f0-9]{16})\.bin$/.exec(new URL(request.url).pathname)
+        if (garden) {
+          const data = await response.clone().arrayBuffer()
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
+          const prefix = [...digest.slice(0,8)].map(x => x.toString(16).padStart(2,'0')).join('')
+          if (prefix !== garden[1]) return Response.error()
+        }
         try {
           await cache.put(request, response.clone())
         } catch {
