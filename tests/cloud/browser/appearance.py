@@ -44,21 +44,56 @@ def journey():
     touch('Cancel', [])
     check(not p.locator('.fingerDown').count() and p.locator('.hero').is_visible(),
           'Cancelled drag releases the button without navigating')
+    def center(selector):
+        box = p.locator(selector).first.bounding_box()
+        return dict(x=box['x'] + box['width']/2, y=box['y'] + box['height']/2)
+
+    def drag(start, end, release=True):
+        touch('Start', [start])
+        for j in range(1, 10):
+            touch('Move', [{k: start[k] + (end[k] - start[k])*j/9 for k in start}])
+            p.wait_for_timeout(17)
+        if release:
+            touch('End', [])
+            p.wait_for_timeout(510)
+
+    original = center('.dropLens')
+    target = center('nav [data-act="go practice"]')
+    drag(original, target, False)
+    check(center('.dropLens')['x'] > original['x'] + 65, 'Lens physically follows a finger')
+    check(p.locator('nav .preview').inner_text() == '专项练习' and p.locator('.hero').is_visible(),
+          'Dragging previews a destination without leaving the page')
+    touch('End', [])
+    p.wait_for_timeout(530)
+    check(p.locator('nav [aria-current=page]').inner_text() == '专项练习' and
+          abs(center('.dropLens')['x'] - target['x']) < 1, 'Release selects and settles')
+    drag(dict(x=90, y=121), dict(x=264, y=121))
+    check(p.locator('nav [aria-current=page]').inner_text() == '我的词库',
+          'Right swipe opens the previous tab')
+    tap('go home')
+    p.wait_for_timeout(500)
+    tap('plan')
+    p.locator('[name=preset][value="30"]').tap()
+    p.locator('[name=batch][value="5"]').tap()
+    check('6 组' in p.locator('#quickPlan output').inner_text(), 'Daily plan updates group count')
+    p.locator('#quickPlan .primary').tap()
+    p.reload()
+    qa.home(p)
+    check('30' in p.locator('.hero h1').inner_text(), 'New plan survives reload')
     p.evaluate("""() => {
       window.animationsSeen = []
       document.addEventListener('animationstart', e => animationsSeen.push(e.animationName))
     }""")
-    tap('go practice')
-    p.wait_for_timeout(400)
-    check(p.evaluate("animationsSeen.includes('tabSlide')"), 'tabSlide runs on touch')
-    check(p.locator('nav [aria-current=page]').inner_text() == '专项练习',
-          'Active tab follows the selected practice view')
-    tap('go home')
     tap('daily')
     p.wait_for_timeout(400)
     title = p.locator('.flash h1')
     y = title.bounding_box()['y']
     action = p.locator('[data-act=reveal]').bounding_box()['y']
+    drag(dict(x=274,y=367),dict(x=122,y=367))
+    check(p.locator('.grade2').is_visible(), 'Drag card to reveal')
+    drag(dict(x=100,y=375),dict(x=273,y=375))
+    check(p.locator('[data-act=reveal]').is_visible() and '1 / 5' in p.locator('.lesson .section').first.inner_text(),
+          'Reverse drag hides the answer without grading')
     tap('reveal')
     p.wait_for_timeout(400)
     check(p.evaluate("animationsSeen.includes('gradeIn')"), 'gradeIn runs on touch')
@@ -69,6 +104,7 @@ def journey():
     p.wait_for_timeout(400)
     check(p.evaluate("document.documentElement.scrollWidth <= innerWidth"),
           'Next card fits viewport')
+    check('2 / 5' in p.locator('.lesson .section').first.inner_text(), 'Grade advances once')
     p.emulate_media(reduced_motion='reduce')
     tap('go home')
     tap('go library')
@@ -83,11 +119,27 @@ def journey():
     check(not p.evaluate("document.getAnimations().filter(a => a.playState === 'running').length"),
           'Reduced motion prevents panel and navigation effects')
     tap('account')
-    p.locator('.dataInfo summary').tap()
-    info = p.locator('.dataInfo').inner_text()
-    check('云端' in info and 'supabase' not in info.lower() and '首尔' not in info,
-          'Storage help describes what is saved without implementation details')
+    login = p.locator('#syncPanel').inner_text()
+    check(all(term not in login.lower() for term in ('supabase', '首尔', '我的进度存在哪里')),
+          'No infrastructure details or storage explainer on sign-in')
     check(not qa.errors, 'No unexpected requests or page errors')
+    desk = qa.init(False)
+    def coord(selector):
+        b = desk.locator(selector).first.bounding_box()
+        return b['x'] + b['width']/2, b['y'] + b['height']/2
+    for n in [3, 1, 2, 0]:
+        desk.mouse.move(*coord('nav .current'))
+        desk.mouse.down()
+        desk.mouse.move(*coord('nav button:nth-of-type(' + str(n+1) + ')'), steps=10)
+        check(desk.locator('nav .preview').count() == 1, 'Mouse drag has a preview')
+        desk.mouse.up()
+        desk.wait_for_timeout(520)
+        check(desk.locator('nav button').nth(n).get_attribute('aria-current') == 'page',
+              'Mouse release selects intended destination')
+    desk.locator('nav .current').focus()
+    desk.keyboard.press('ArrowRight')
+    check(desk.locator('nav .current:focus').inner_text() == '我的词库', 'Keyboard focus travels with selection')
+    check(not qa.errors, 'Desktop interactions have no script errors')
 
 
 if __name__ == '__main__':

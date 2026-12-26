@@ -2708,9 +2708,6 @@ dialog h1 {
 .keyBlock code {display:block;padding:4px 0 8px;font:600 15px/1.55 ui-monospace,Consolas,monospace;letter-spacing:.045em;user-select:all;color:var(--accent)}
 .keyBlock .agree {display:flex;align-items:center;gap:8px;margin-top:5px;min-height:38px;font-size:14px;cursor:pointer}
 .keyBlock input[type=checkbox] {width:20px;height:20px;accent-color:var(--green)}
-.dataInfo {border-top:1px solid var(--line);padding-top:12px;margin-top:12px;color:var(--muted);font-size:13px}
-.dataInfo summary {cursor:pointer;padding:4px 0}
-.dataInfo p {margin:8px 0 0;line-height:1.7}
 .accountDialog {scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .accountDialog .syncBanner>div {min-width:0}
 .accountDialog .syncBanner img {flex-shrink:0}
@@ -3374,19 +3371,9 @@ header { padding-top: env(safe-area-inset-top) }
     padding: 6px max(4px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
   }
   nav button { min-height: 49px; isolation: isolate; gap: 3px }
-  nav .current::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 17px;
-    background: var(--soft);
-    z-index: -1;
-    pointer-events: none;
-  }
   main { padding-bottom: calc(88px + env(safe-area-inset-bottom)) }
-  .accessTabs button, .accessLinks button, .dataInfo summary, .keyBlock button,
+  .accessTabs button, .accessLinks button, .keyBlock button,
   .accountSafety button, .recallHints button, .accessForm button { min-height: 44px }
-  .dataInfo summary { line-height: 44px; padding-block: 0 }
   .accessForm input, input:not([type=checkbox]), select, textarea { font-size: 16px }
   dialog {
     overscroll-behavior-y: contain;
@@ -3414,14 +3401,12 @@ header { padding-top: env(safe-area-inset-top) }
   dialog[open]::backdrop { animation: shadeIn .18s ease-out }
 }
 @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
-  nav .arrive::before { animation: tabSlide .27s cubic-bezier(.21,.78,.25,1) }
-  nav .arrive svg { animation: budTap .32s ease-out }
   .lesson .revealed .example { animation: unfold .22s ease-out .03s backwards }
   .lesson .revealed .grade { animation: gradeIn .21s ease-out backwards }
   .lesson .revealed .grade1 { animation-delay: .025s }
   .lesson .revealed .grade2 { animation-delay: .05s }
   .lesson .trail .here { animation: trailIn .24s ease-out }
-  .lesson .response details[open] > :not(summary), .dataInfo[open] p,
+  .lesson .response details[open] > :not(summary),
   .accessForm { animation: unfold .19s ease-out }
 }
 @media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
@@ -3431,11 +3416,543 @@ header { padding-top: env(safe-area-inset-top) }
 }
 @keyframes dawn { from { opacity: .4; transform: scale(.76) rotate(-48deg) } }
 @keyframes shadeIn { from { opacity: 0 } }
-@keyframes tabSlide { from { transform: translateX(var(--tab-shift)); opacity: .5 } }
-@keyframes budTap { 45% { transform: translateY(-2px) scale(1.15) } }
 @keyframes gradeIn { from { opacity: .6; transform: translateY(5px) } }
 @keyframes trailIn { from { transform: scaleX(.45) } }
 @media (prefers-reduced-motion: reduce) {
   button:active, .hero .big:active, .lesson .actions button:active, .shortcut:active img,
   .shortcut:nth-child(even):active img { transform: none }
+}
+
+/* The rail and its moving lens share the same inset and four equal tracks. */
+:root {
+  --glass: #f9fffcdb;
+  --rim: #fffffffa;
+  --tint: #10af7d;
+  --drop: #95edc9ca;
+  --lensText: #00573f;
+  --softGlow: #64d8ad38;
+  --wake: #149f78;
+  --pool: #c9f4e0;
+  --navShadow: 0 12px 32px #1748371c, 0 2px 6px #1c51421a, inset 0 -2px 4px #2273540c;
+}
+:root[data-theme=dark] {
+  --glass: #172f3ee8;
+  --rim: #92c6ca47;
+  --tint: #85f6c9;
+  --drop: #267764bf;
+  --lensText: #ceffeb;
+  --softGlow: #58d5b323;
+  --wake: #91ffda;
+  --pool: #165554;
+  --navShadow: 0 12px 32px #0005, 0 2px 4px #0004, inset 0 1px 3px #c8eaf216;
+}
+body { overflow-x: clip; min-height: 100svh }
+main, nav, nav button, .paper { touch-action: pan-y pinch-zoom }
+main:has(form:is(#test,#retype)) { touch-action: auto }
+body.tracking { user-select: none; -webkit-user-select: none }
+body:not([data-page=study]) header { position: sticky; top: 0; z-index: 8 }
+body:not([data-page=study]) header, [data-theme=dark] body:not([data-page=study]) header {
+  background: transparent;
+  border-color: transparent;
+  transition: box-shadow .26s, background-color .25s;
+}
+body.scrolled:not([data-page=study]) header, [data-theme=dark] body.scrolled:not([data-page=study]) header {
+  background-color: color-mix(in srgb,var(--card) 95%,transparent);
+  box-shadow: 0 3px 25px #08131b10;
+  border-color: var(--line);
+}
+header .top nav {
+  --gutter: 5px;
+  --track: calc((100% - 2 * var(--gutter)) / 4);
+  display: flex;
+  gap: 0;
+  padding: var(--gutter);
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--navShadow);
+  isolation: isolate;
+  border-radius: 40px;
+  align-items: stretch;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-backdrop-filter: blur(19px) saturate(165%);
+  backdrop-filter: blur(19px) saturate(165%);
+}
+header .top nav button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  font-weight: 620;
+  font-size: 14px;
+  background: transparent;
+  border-radius: 40px;
+  color: var(--muted);
+  position: relative;
+  z-index: 2;
+  transition: color .18s;
+  transform: none;
+  filter: none;
+  -webkit-user-drag: none;
+}
+header .top nav button > * { pointer-events: none }
+header .top nav button:is(.current,.preview) { color: var(--lensText); font-weight: 780 }
+header .top nav button:is(.current,.preview) svg { stroke-width: 2.45 }
+header .top nav.held button:not(.preview) { color: var(--muted) }
+header .top nav button.preview svg { transform: translateY(-3px) scale(1.21) }
+header .top nav button.preview span { transform: scale(1.05) }
+nav button span { transition: transform .22s cubic-bezier(.22,.96,.38,1.55) }
+.dropLens, .dropLens::before, .dropLens::after, nav::before, nav::after {
+  position:absolute;
+  pointer-events:none;
+  border-radius: inherit;
+}
+.dropLens {
+  left: var(--gutter);
+  width: var(--track);
+  top: var(--gutter);
+  bottom: var(--gutter);
+  z-index: 1;
+  background: linear-gradient(155deg, var(--pool), var(--drop) 62%, var(--softGlow));
+  border: 1px solid color-mix(in srgb, var(--tint) 34%,transparent);
+  box-shadow: inset 1px 2px 3px var(--rim), inset -2px -3px 7px #137d5c22, 0 2px 5px #155d4218;
+  transition: box-shadow .17s, opacity .22s;
+}
+.dropLens::before {
+  content:'';
+  inset: 0;
+  background: radial-gradient(ellipse 57% 95% at var(--glint,50%) 0%, var(--rim),transparent 90%);
+  opacity:.76;
+}
+.dropLens::after {
+  content:'';
+  inset: 0 7% 2px;
+  border-bottom: 2px solid color-mix(in srgb,var(--rim) 70%,transparent);
+  mask-image: linear-gradient(90deg,transparent 15%,black 75%,transparent 98%);
+}
+nav.held .dropLens {
+  box-shadow: 0 6px 15px #06775738, inset 0 2px 4px var(--rim), inset 0 -4px 8px var(--softGlow);
+}
+nav.atRest:not(.held) .dropLens { opacity: 0 }
+nav::before {
+  content: '';
+  inset: 0;
+  background: radial-gradient(ellipse 80px 100% at var(--hoverX,0) 50%, var(--softGlow), transparent);
+  opacity: 0;
+  transition: opacity .23s;
+}
+nav.hovering::before { opacity: 1 }
+nav::after {
+  content: '';
+  height: 3px;
+  bottom: 0;
+  left: 12%;
+  width: 76%;
+  background: var(--tint);
+  opacity: 0;
+  transform-origin: 0 50%;
+  transform: scaleX(var(--read,0));
+  transition: opacity .25s;
+}
+.moving nav::after { opacity: .86 }
+@media (min-width:701px) {
+  header .top nav { position: relative; width: min(40vw,490px); height:54px; flex-shrink:0 }
+  .top { height: 84px }
+  body:not([data-page=study]) main { padding-bottom: 42px }
+  .hero { margin-top: 16px }
+  .tools .icon { background:var(--card); border:1px solid var(--line); border-radius:50% }
+  .tools .icon:hover { background:var(--soft) }
+}
+@media (min-width:701px) and (max-width:1050px) {
+  .tools .search { background:none; border:none; padding:6px }
+  .tools .search span,.tools .search kbd { display:none }
+  header .top nav { width: 42vw }
+  header .top nav button { font-size:13px; gap:4px }
+  .top .tools { gap:3px }
+  .top .brand { font-size:18px }
+}
+@media (max-width:700px) {
+  header .top nav {
+    --gutter: 5px;
+    position:fixed;
+    width: auto;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    max-width: 480px;
+    margin: auto;
+    bottom: max(12px,env(safe-area-inset-bottom));
+    height: 70px;
+    z-index: 7;
+    box-shadow: var(--navShadow), 0 4px 32px #12392b1c;
+  }
+  header .top nav button { font-size:12px; gap:3px; line-height:1.35 }
+  header .top nav button svg { display:block; width:21px; height:21px }
+  body[data-page=study] .top nav { display:none }
+  body:not([data-page=study]) main { padding-bottom: calc(110px + env(safe-area-inset-bottom)) }
+  .top { height:64px }
+  .hero { margin-top: 10px }
+  #toast { bottom: calc(96px + env(safe-area-inset-bottom)) }
+  .lesson .wordFace { padding-block-end: 5px }
+  .top .tools .icon, .top .search { min-width:40px }
+}
+@media (max-width:360px) {
+  header .top nav { height: 62px; left: 8px; right: 8px }
+  header .top nav button { font-size: 11.5px }
+  .top .tools .icon, .top .search { min-width:36px }
+  .top .brand { gap:4px; font-size:18px }
+}
+@media (max-height:460px) and (orientation:landscape) {
+  .top { height: 54px }
+  header .top nav { height: 49px }
+  header .top nav button { min-height: 0 }
+  header .top nav button svg { width:16px; height:16px }
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  header .top nav { background: var(--card); backdrop-filter: none }
+  header .top nav .current { outline: 2px solid }
+}
+
+/* A short water ring survives a page switch. The inner dots follow motion only. */
+.touchBloom,.glints,.swipeHint {
+  pointer-events:none;
+  position:fixed;
+  z-index:30;
+  user-select:none;
+}
+.touchBloom { width:0; height:0; color:var(--wake) }
+.touchBloom.s0 { color:#ee725b }
+.touchBloom.s1 { color:#eb9b27 }
+.touchBloom::before,.touchBloom::after,.touchBloom i {
+  content:'';
+  position:absolute;
+  border-radius:50%;
+}
+.touchBloom::before, .touchBloom::after {
+  top:-31px; left:-31px;
+  width:62px; height:62px;
+  border: 2px solid currentColor;
+  box-shadow: inset 0 0 11px var(--softGlow), 0 1px 3px #fff6;
+  animation: ripple .46s cubic-bezier(.12,.55,.26,1) both;
+}
+.touchBloom::after { animation-delay:65ms; border-width:1px; background: var(--softGlow) }
+.touchBloom i { width:6px; height:6px; background:currentColor; animation: seed .39s ease-out both }
+.touchBloom i:nth-child(1) { --dx:-23px;--dy:-30px }
+.touchBloom i:nth-child(2) { --dx:31px;--dy:-20px; animation-delay:30ms }
+.touchBloom i:nth-child(3) { --dx:-30px;--dy:19px; animation-delay:60ms }
+@keyframes ripple { from {transform:scale(.15);opacity:.9} to {transform:scale(1.13);opacity:0} }
+@keyframes seed { from {opacity:.8} to {transform:translate(var(--dx),var(--dy)) scale(.5);opacity:0} }
+.glints { inset:0; overflow:clip; z-index:6 }
+.glints i {
+  position:absolute;
+  top:0;left:0;
+  width:10px;height:10px;
+  background:var(--wake);
+  box-shadow:0 0 8px var(--softGlow);
+  border-radius:100% 20% 100% 25%;
+  opacity:0;
+}
+.glints i:nth-child(even) { background:#f4b74a; clip-path:polygon(50% 0,64% 36%,100% 50%,64% 63%,50% 100%,36% 63%,0 50%,36% 36%) }
+.swipeHint {
+  top:48%;
+  right:12px;
+  color:var(--lensText);
+  background:var(--glass);
+  border:1px solid var(--rim);
+  box-shadow:var(--navShadow);
+  opacity:0;
+  border-radius:24px;
+  padding:9px 15px;
+  font-size:14px;
+  font-weight:650;
+  transform:scale(.88);
+  transition: opacity .15s, transform .21s;
+}
+.swipeHint.left { right:auto;left:12px }
+.swipeHint.on { opacity:1; transform:scale(1) }
+.gestureTip { display:flex; align-items:center; gap:7px; font-size:12px; margin-top:12px }
+.gestureTip svg { opacity:.7 }
+@media (max-height:720px) { .gestureTip { display:none } }
+.lesson .section { position:relative }
+.lesson .section > .gradeReceipt {
+  position:absolute;
+  inset:auto 50% auto auto;
+  transform:translateX(50%);
+  max-width:60%;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  border-radius:22px;
+  padding:6px 14px;
+  color:var(--lensText);
+  background:var(--pool);
+  text-align:center;
+  font-size:14px;
+  pointer-events:none;
+  animation: receipt 1.26s ease both;
+}
+.lesson .section > .receipt0 { background:#ffe2d9; color:#9a3323 }
+.lesson .section > .receipt1 { background:#ffedc6; color:#734508 }
+@keyframes receipt {
+  0% {opacity:0;translate:0 6px}
+  17%,82% {opacity:1;translate:0 0}
+  100% {opacity:0;translate:0 -6px}
+}
+.getUpdate { position:fixed; bottom:112px; left:50%; translate:-50% 0; background:var(--accent); color:var(--card); z-index:20; padding:12px 20px; border-radius:24px }
+body[data-page=study] .getUpdate { display:none }
+
+/* A reading garden. The same colours identify practice types on both screens. */
+:root {
+  --bg:#f6f9f5;
+  --sky:#d9f3e8;
+  --ink:#16392f;
+  --muted:#516b63;
+  --shadow:0 7px 21px #12483808,0 1px 3px #0b56330a;
+  --orchard:#61c997;
+  --dawn:#f4b85e;
+  --skyline:#67abeb;
+  --dusk:#ba8de6;
+  --coral:#fa8273;
+}
+:root[data-theme=dark] {
+  --bg:#0b1721;
+  --sky:#193a44;
+  --ink:#edf5f6;
+  --muted:#b0c5cf;
+  --shadow:0 9px 24px #010b141f,inset 0 1px #b8e0ff06;
+}
+body {
+  background-image:
+    radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--skyline) 9%,transparent),transparent 47%),
+    radial-gradient(ellipse at 6% 0%,var(--sky),transparent 58%);
+}
+.brand { letter-spacing:-.03em }
+.hero .big { border-radius: 32px; padding-inline: 26px; gap:16px; font-weight:750 }
+.hero .big svg { stroke-width:2.3 }
+.hero .link { border-radius:22px }
+.hero h1 { letter-spacing:-.025em; font-weight:850 }
+.hero .switch { backdrop-filter:blur(12px) }
+.hero .sway { position:absolute; inset:0; pointer-events:none; overflow:clip }
+.sway i { position:absolute; width:16px; height:8px; border-radius:100% 0; background:linear-gradient(165deg,#c6ed78 43%,#70bf73 48%); opacity:0 }
+.sway i:first-child { left:49%; top:17%; animation-delay:-1.2s }
+.sway i:nth-child(2) { left:86%; top:26%; animation-delay:-4.7s; width:12px }
+.sway i:nth-child(3) { left:62%; top:36%; animation-delay:-2.1s; width:10px; height:6px }
+.sway i:last-child { left:95%; top:11%; animation-delay:-3.1s; background:linear-gradient(165deg,#ffdf84 40%,#efad49 50%) }
+[data-theme=dark] .sway i { background:#ffe9a7; box-shadow:0 0 9px 2px #fed669; border-radius:50%; width:4px; height:4px }
+@media (prefers-reduced-motion:no-preference) {
+  .sway i { animation: drift 7.5s linear infinite }
+  [data-theme=dark] .sway i { animation-name: firefly }
+  .hero .big:after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; background:linear-gradient(110deg,transparent 39%,#ffffff4d,transparent 61%) -140% center/260% 100%; animation: sweep 6s ease-in-out infinite }
+  .hero .big { position:relative }
+  .hero .big:active { scale:.965 }
+}
+@keyframes drift {
+  10% { opacity:.8 }
+  32% { transform:translate(-30px,38px) rotate(-68deg) }
+  55% { transform:translate(8px,74px) rotate(80deg) }
+  76% { opacity:.72;transform:translate(-36px,122px) rotate(150deg) }
+  to { opacity:0;transform:translate(-17px,152px) rotate(214deg) }
+}
+@keyframes firefly {
+  26% {opacity:1;transform:translate(-32px,42px)}
+  43% {opacity:.33}
+  64% {opacity:.9;transform:translate(13px,61px)}
+  to {transform:translate(-28px,74px);opacity:0}
+}
+@keyframes sweep { from,73%{background-position:150% center} to{background-position:-60% center} }
+.summary.panel { border-radius:26px; border-color:color-mix(in srgb, var(--line) 75%, transparent) }
+.summary .metrics { margin-inline:0; gap:10px }
+.summary .metrics button, .overview > div { --shade:var(--orchard) }
+.summary .metrics button:nth-child(2), .overview > div:nth-child(2) { --shade:var(--skyline) }
+.summary .metrics button:nth-child(3), .overview > div:nth-child(3) { --shade:var(--dawn) }
+.overview > div:nth-child(4) { --shade:var(--coral) }
+.summary .metrics button {
+  background: linear-gradient(140deg, color-mix(in srgb,var(--shade) 15%,var(--card)),color-mix(in srgb,var(--shade) 6%,var(--card)));
+  margin:0;
+  min-width:0;
+  position:relative;
+  padding:12px;
+  gap:10px;
+  border-radius:18px;
+  transition: transform .19s, box-shadow .2s;
+}
+.summary .metrics .badge { border-radius:50%; background: color-mix(in srgb,var(--card) 80%,transparent); width:38px; height:38px }
+.metrics b { letter-spacing:-.04em }
+.week { gap:4px }
+.week button {
+  padding-block:5px;
+  border-radius:24px;
+  min-width:0;
+  transition:background .18s, transform .18s;
+}
+.week button.today { background:var(--soft) }
+.week button.today b { border:0; background:var(--accent); color:var(--card); box-shadow:0 3px 7px var(--softGlow) }
+.week button:not(.today) b:not(.done) { background:transparent; color:var(--ink) }
+.week b { margin-block:5px 0 }
+.week .today small { color:var(--accent) }
+.week button small { font-weight:580 }
+.week button b { font-size:15px }
+body:is([data-page=home],[data-page=practice]) .section h2,
+.books + .section h2, .memory h2, .calendar h2 { letter-spacing:.015em }
+body:not([data-page=study]) .title h1 { font-size:clamp(24px,2.25vw,32px); letter-spacing:-.03em }
+main .shortcuts .shortcut, .shelf, .challenges .contrastStart { --shade:var(--skyline) }
+main .shortcuts .shortcut:nth-child(2),.shelf:nth-child(2),.challenges .contrastStart:nth-child(2) { --shade:var(--dusk) }
+main .shortcuts .shortcut:nth-child(3),.shelf:nth-child(3) { --shade:var(--dawn) }
+main .shortcuts .shortcut:nth-child(4),.shelf:nth-child(5) { --shade:var(--coral) }
+main .shortcuts .shortcut:nth-child(5),.shelf:nth-child(4),.shelf.reading { --shade:var(--orchard) }
+main .shortcuts .shortcut, .shelf, .challenges .contrastStart {
+  position:relative;
+  isolation:isolate;
+  background:linear-gradient(122deg,color-mix(in srgb,var(--card) 84%,var(--shade)),var(--card) 105%);
+  border:1px solid color-mix(in srgb,var(--shade) 24%,var(--card));
+  transition: box-shadow .22s, transform .22s, border-color .2s, translate .22s;
+}
+main .shortcuts img { filter:drop-shadow(0 4px 4px #154d4314) }
+main .shortcuts .shortcut { border-radius:20px }
+main .shortcut small { margin-top:3px }
+.books .panel.shelf { overflow:hidden; background:radial-gradient(circle at 13% 20%,color-mix(in srgb, var(--shade) 16%,var(--card)), var(--card) 78%) }
+.shelf.reading { border-color:color-mix(in srgb,var(--tint) 55%,var(--card)) }
+.shelf .cover { transition:transform .36s cubic-bezier(.21,.85,.17,1.32); transform-origin:40% 80% }
+.shelf .bar i { background:linear-gradient(90deg,var(--accent),var(--orchard)) }
+.shelf .textGreen { background:var(--soft); border-radius:24px }
+.shelf button { min-height:40px }
+.challenges .compareSample { font-size:clamp(16px,1.8vw,22px) }
+.panel.overview { gap:7px; background:none; box-shadow:none; border:none; padding:0 }
+.overview > div {
+  border-radius:20px;
+  background:linear-gradient(128deg,color-mix(in srgb,var(--shade) 15%,var(--card)),var(--card));
+  padding:18px 10px;
+  box-shadow:var(--shadow);
+}
+.overview > div + div { border-left:none }
+.firstStudy { background:linear-gradient(110deg,var(--soft),var(--card)); border-color:var(--line) }
+.retention summary { margin-top:6px; font-size:13px }
+.retention p { margin:4px 0 }
+.ear { border: 2px solid var(--card); width:36px;height:36px }
+.companion { isolation:isolate }
+.companion:before {
+  content:'';
+  position:absolute;
+  inset:-12% -16%;
+  z-index:-1;
+  background:radial-gradient(ellipse 55% 52%,var(--soft),transparent);
+}
+.wordSide.questionSide .response:has(.thinking) {
+  background: radial-gradient(ellipse at 52% 52%,color-mix(in srgb,var(--soft) 61%,transparent),transparent 69%);
+}
+.ear svg { width:18px;height:18px }
+.thinking .companion img { width:clamp(100px,16vh,150px) }
+.recallHints button { background:var(--card); color:var(--accent); box-shadow:var(--shadow) }
+.lesson .section:has(.gradeReceipt) b { visibility:hidden }
+.lesson .section > .gradeReceipt { max-width:calc(100% - 168px); min-width:0 }
+.lesson .trail .here { box-shadow:0 0 0 4px var(--softGlow) }
+.gestureTip { color:var(--muted) }
+@media (prefers-reduced-motion:no-preference) {
+  .gestureTip svg:first-child { animation: nudgeLeft 2.7s ease-in-out 2 }
+  .gestureTip svg:last-child { animation: nudgeRight 2.7s ease-in-out 2 }
+  .ear { animation: earBounce .65s ease-out }
+  .thinking.think .companion img { animation: welcome .45s cubic-bezier(.27,.78,.3,1.35) }
+  body.listening .ear { animation: echo .72s ease-out infinite }
+  .lesson .wordSide.revealed .response { transform-origin: center top; animation: turnPage .28s ease-out }
+  .summary .metrics b { animation: amount .38s cubic-bezier(.2,.82,.39,1.25) }
+  .listening .companion img { animation: readAlong .47s ease-in-out infinite alternate }
+}
+@keyframes nudgeLeft { 16%,32% {transform:translateX(-5px)} }
+@keyframes nudgeRight { 16%,32% {transform:translateX(5px)} }
+@keyframes earBounce { 45% {transform:rotate(13deg) scale(1.18)} }
+@keyframes welcome { from{transform:translateY(9px) rotate(-5deg) scale(.91)} }
+@keyframes turnPage { from {opacity:.33; transform:perspective(700px) rotateX(-8deg) translateY(12px)} }
+@keyframes amount {from {opacity:.5;transform:translateY(6px)}}
+@keyframes readAlong {to {transform:translateY(-4px) rotate(-3deg)}}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  main .shortcuts .shortcut:hover, .challenges .contrastStart:hover,
+  .books .shortcut:hover, .shelf:hover, .personal:hover, .metrics button:hover {
+    translate:0 -4px;
+    border-color:color-mix(in srgb,var(--shade,var(--orchard)) 72%,var(--card));
+    box-shadow: 0 10px 25px color-mix(in srgb,var(--shade,var(--orchard)) 20%,transparent);
+  }
+  .shelf:hover .cover { transform:rotate(4deg) translateY(-4px) scale(1.06) }
+  .shelf button:hover svg,.contrastStart:hover > svg { transform:translateX(4px) }
+  .shelf svg,.contrastStart > svg,.brand img { transition:transform .25s }
+  .brand:hover img { transform: rotate(-10deg) scale(1.09) }
+  .week button:hover { background:var(--soft) }
+  .shortcut.glowing::before { background:radial-gradient(108px at var(--light-x) var(--light-y), color-mix(in srgb, var(--shade,var(--orchard)) 41%,transparent), transparent) }
+  .shelf.glowing:after,.contrastStart.glowing:after,.wordFace.glowing:after,.choice.glowing:after {
+    content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:radial-gradient(133px at var(--light-x) var(--light-y),var(--softGlow),transparent);
+  }
+}
+.choice { position:relative }
+@media (prefers-reduced-motion:no-preference) {
+  button:not(nav button).fingerDown { scale:.955; transition-duration:60ms }
+  button:is(.shortcut,.personal,.choice).fingerDown { box-shadow:0 1px 0 var(--line),inset 0 0 0 2px var(--accent) }
+  button.fingerDown .cover { transform:rotate(-7deg) }
+  button { transition-property:background,transform,scale,color,box-shadow,translate; transition-duration:.18s }
+}
+@media (max-width:1120px) {
+  .summary .metrics button { flex-direction:column; text-align:center; padding:9px 4px; gap:4px }
+  .summary .metrics .badge { display:grid; width:34px; height:34px }
+  .metrics .badge svg { width:20px; height:20px }
+  .summary .metrics div > span { font-size:12px }
+}
+@media (max-width:700px) {
+  .hero .big { padding-inline:20px; gap:12px }
+  .hero .link { background:var(--glass); padding:5px 10px }
+  .hero .switch, .hero .link { min-height:34px }
+  .hero .link { top:18px }
+  .summary.panel { padding:14px; border-radius:22px }
+  .summary .metrics { gap:7px }
+  .summary .metrics button { border-radius:16px }
+  .summary .metrics b { font-size:23px }
+  .summary .metrics .badge { width:29px;height:29px }
+  .summary .metrics .badge svg { width:18px;height:18px }
+  .summary .metrics small { font-size:12px }
+  .week b { width:32px; height:32px; margin-top:3px }
+  .summary section + section { padding-top:9px }
+  .summary section:first-child { padding-bottom:11px }
+  .week { margin-top:4px; margin-inline:-4px; gap:2px }
+  .summary .bar { height:4px }
+  .overview > div { padding:13px 2px; border-radius:15px }
+  .overview > div small { font-size:12px }
+  .overview > div b { font-size:20px }
+  .lesson .section > .gradeReceipt { max-width:calc(100% - 146px); font-size:12px;padding:5px 8px }
+  .books .panel.shelf { padding-block:16px 9px }
+  .books .panel.shelf .bar { margin-bottom:6px }
+  .shortcut small { font-size:12px }
+  .hero .inline .link { font-weight:650 }
+  .sway i { width:10px; height:6px }
+  .glints i { width:12px; height:12px }
+}
+@media (max-width:365px) {
+  .hero .inline .link { font-size:11px;padding-inline:6px }
+  .summary.panel { padding-inline:11px }
+  .overview { gap:4px }
+  .overview > div small { font-size:11px }
+}
+@media (max-height:650px) {
+  .thinking .companion img { width:64px }
+  .ear {width:30px; height:30px}
+}
+.planDialog { width:min(438px,93vw) }
+#quickPlan .row div { flex: none }
+#quickPlan .row label, #quickPlan legend { font-size:16px; font-weight:660 }
+#quickPlan fieldset { border:0; padding:0; margin:16px 0; min-width:0 }
+#quickPlan #dailyTarget { width:76px; text-align:center; font-weight:750; padding:7px; color:var(--accent) }
+.planChoices { display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-block:10px }
+.planChoices label { position:relative;margin:0 }
+.planChoices input { position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer }
+.planChoices span { width:100%;text-align:center;padding:12px 0;background:var(--gray);border-radius:14px;font-weight:700;border:1px solid transparent;transition:background-color .18s, transform .2s }
+.planChoices input:checked + span { background:var(--pool);border-color:var(--accent);color:var(--lensText) }
+.planChoices input:active + span { transform:scale(.93) }
+.planChoices input:focus-visible + span { outline:2px solid var(--accent);outline-offset:2px }
+#quickPlan output { padding:15px 12px;display:block;background:var(--soft);border-radius:16px;color:var(--accent);font-size:14px }
+#quickPlan button.link { justify-content:center;margin-block:4px }
+.touchBloom.quiet { scale:.77 }
+.touchBloom.quiet i { display:none }
+.memory details { margin-top:12px }
+.memory details summary,.retention details summary { padding-block:5px;font-size:14px }
+#quickPlan output + small { margin-top:8px }
+@media (prefers-reduced-motion:reduce) {
+  button.fingerDown,summary.fingerDown { outline:2px solid var(--accent); outline-offset:-3px; filter:brightness(.94) }
+  .planChoices input:active + span { transform:none }
 }
