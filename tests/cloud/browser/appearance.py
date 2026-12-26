@@ -2,6 +2,32 @@
 import run as qa
 
 
+def trace_input(p, book=False):
+    """Record even a failed first tap, before any assertion or wait for a dialog."""
+    p.on('console', lambda msg: print(msg.text, flush=True) if msg.text.startswith('TRACE ') else None)
+    p.evaluate("""book => {
+        let last
+        for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
+            document.addEventListener(type, e => {
+                const target = e.target.closest('button')?.dataset.act
+                if (!book && target !== 'reveal' && !target?.startsWith('grade')) return
+                const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('button')?.dataset.act
+                const row = {type, at:e.timeStamp, pointerType:e.pointerType, x:e.clientX, y:e.clientY,
+                             detail:e.detail, target, hit}
+                if (type === 'click') {
+                    row.gap = last == null ? null : e.timeStamp - last
+                    last = e.timeStamp
+                }
+                // A timer runs after click dispatch, including canceled events.
+                setTimeout(() => console.log('TRACE ' + JSON.stringify({...row,
+                    score:!!document.querySelector('.touchBloom.score'),
+                    dialog:document.querySelector('dialog[open] #title')?.textContent || null
+                })), 0)
+            }, true)
+        }
+    }""", book)
+
+
 def reveal_gestures():
     # Touchscreen.tap exercises Chromium's own click count, hit testing and
     # compatibility mouse events on two different DOM nodes.
@@ -10,6 +36,7 @@ def reveal_gestures():
         p = qa.init(True)
         p.tap('[data-act=daily]')
         p.wait_for_selector('.flash h1')
+        trace_input(p)
         p.evaluate("""() => {
             window.taps = []
             document.addEventListener('click', e => {
@@ -35,6 +62,7 @@ def reveal_gestures():
     mouse = qa.init()
     mouse.set_viewport_size(dict(width=390, height=844))
     qa.act(mouse, 'daily')
+    trace_input(mouse)
     for dx in (0, 6, 11, -14):
         rect = mouse.locator('[data-act=reveal]').bounding_box()
         x, y = rect['x'] + rect['width']/2, rect['y'] + rect['height']/2
@@ -76,6 +104,7 @@ def reveal_burst():
         p.set_viewport_size(dict(width=390, height=844))
         qa.act(p, 'daily')
         p.wait_for_selector('.flash h1')
+        trace_input(p)
         p.evaluate("""() => {
             window.times = []
             document.addEventListener('click', e => times.push(e.timeStamp), true)
@@ -159,6 +188,7 @@ def companion_gestures():
 def book_controls():
     for touch in (True, False):
         p = qa.init(touch)
+        trace_input(p, book=True)
         cdp = p.context.new_cdp_session(p)
         for selector in ('.bookPlate .cover', '.bookTitle', '.bookCaption .link', '.greet'):
             control = p.locator(selector)
@@ -197,6 +227,47 @@ def book_controls():
                     assert p.locator('dialog[open] #title').inner_text() == expected
                     qa.act(p, 'close')
                 qa.check(p.locator('.hero').is_visible(), f'{mode} {selector} independent after drag-out')
+        p.context.close()
+
+
+def reading_surfaces():
+    for width, height in [(320, 568), (390, 844), (1366, 768)]:
+        p = qa.init(width < 701)
+        p.set_viewport_size(dict(width=width, height=height))
+        p.emulate_media(reduced_motion='reduce')
+        qa.act(p, 'go library')
+        volume = p.locator('.shelf button[data-act="list cet4"]')
+        volume.locator('.cover').click()
+        assert p.locator('dialog[open] #title').inner_text() == '大学英语四级'
+        qa.act(p, 'close')
+        volume.focus()
+        p.keyboard.press('Enter')
+        assert p.locator('dialog[open] #title').inner_text() == '大学英语四级'
+        qa.act(p, 'close')
+        qa.act(p, 'account')
+        p.locator('[data-form="recover"]').click()
+        back = p.locator('[data-form="login"]').bounding_box()
+        panel = p.locator('dialog[open]').bounding_box()
+        assert back['y'] >= panel['y'] and back['y'] + back['height'] <= panel['y'] + panel['height']
+        p.locator('[data-form="login"]').click()
+        assert p.locator('#yajiLogin').is_visible()
+        qa.act(p, 'close')
+        qa.act(p, 'go home')
+        qa.act(p, 'daily')
+
+        def positions():
+            return p.locator('.flash h1, .pron, .actions').evaluate_all(
+                'els => els.map(e => [e.getBoundingClientRect().x, e.getBoundingClientRect().y])')
+
+        start = positions()
+        qa.act(p, 'context')
+        assert p.locator('.companion').is_visible() and p.locator('.example').is_visible()
+        assert positions() == start
+        qa.act(p, 'context')
+        assert positions() == start
+        qa.act(p, 'reveal')
+        assert positions() == start
+        qa.check(True, f'{width}px cover, recovery back, stationary recall and reveal')
         p.context.close()
 
 
@@ -422,6 +493,7 @@ def journey():
     companion_gestures()
     book_controls()
     home_layout()
+    reading_surfaces()
     check(not qa.errors, 'Repeated touch and pointer gestures have no script errors')
 
 

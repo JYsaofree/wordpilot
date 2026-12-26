@@ -18,8 +18,9 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=29'
-import { installTide } from './tide.js?v=29'
+import { createPanel } from './cloud/panel.mjs?v=30'
+import { YajiBuddy } from './buddy.js?v=30'
+import { installTide } from './tide.js?v=30'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -169,6 +170,7 @@ systemNight.addEventListener('change', () => {
   if (s && !failed && displayMode() === 'system') head()
 })
 
+YajiBuddy.attach(main, reduceMotion, modal)
 const tide = installTide({ main, modal, routes: nav, go, reduced: reduceMotion })
 function head() {
   paintTheme()
@@ -213,6 +215,8 @@ function go(to) {
   if (page === 'study') tick()
   if (page !== 'stats') monthOffset = 0
   const from = document.body.dataset.page
+  const garden = from === 'home' && to === 'study' && !reduceMotion.matches
+    ? main.querySelector('.currentBook .yj-body')?.getBoundingClientRect() : null
   page = to
   if (canApply()) cloud.schedule()
   document.body.dataset.page = page
@@ -223,7 +227,7 @@ function go(to) {
   window.scrollTo(0, 0)
   if (page === 'study') readyQuestion()
   else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
-  tide.enter(from, to)
+  tide.enter(from, to, garden)
 }
 function shortcut(m) {
   const symbols = { spell: 'notebook-pen', listen: 'volume-2', blank: 'book-open', errors: 'refresh-cw', random: 'repeat' }
@@ -282,7 +286,19 @@ function when(time) {
   return label + ' ' + date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-let greetingTimer
+function greeting(message) {
+  return `<button class="greet" data-act="greet" aria-label="和小兔打招呼，按住可以摸摸头" aria-expanded="false">
+          <span hidden role="status">${esc(message)}</span>
+        </button>`
+}
+
+function readingBuddy(message) {
+  return `<div class="bookPlate budGarden yj-small">
+    ${YajiBuddy.draw('garden', s.days[day()]?.new || 0, s.goal)}
+    ${greeting(message)}
+  </div>`
+}
+
 function home() {
   const now = new Date()
   const today = s.days[day()] || {}
@@ -346,11 +362,10 @@ function home() {
     </div>
     ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
     <div class="currentBook">
-      <div class="bookPlate">
+      <div class="bookPlate budGarden">
+        ${YajiBuddy.draw('garden', today.new || 0, s.goal)}
         ${btn('list ' + s.book, books[s.book][1] + bookmark, 'cover ' + s.book, '打开' + name(s.book))}
-        <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
-          <span hidden role="status">${message}</span>
-        </button>
+        ${greeting(message)}
       </div>
       <div class="bookCaption">
         ${btn('list ' + s.book, '<b>' + name(s.book) + '</b><small>' + bookCount + '</small>', 'bookTitle')}
@@ -376,22 +391,25 @@ function home() {
     <div class="week">${week()}</div>
   </section>` : ''}`
 }
-function bookRow(b) {
-  return `<div class="row bookrow"><div class="inline"><span class="cover ${b}">${books[b][1]}</span><div><b>${name(b)}</b><small>${fmt(keys(b).length)} 词${studied(b).length ? ' · 已学 ' + studied(b).length : ''}</small></div></div>
-  ${btn('setbook ' + b, b === s.book ? icon('check', 16) + '学习中' : '选择', b === s.book ? 'textGreen' : 'sub')}</div>`
+function bookRow(b, browse = false) {
+  const learned = studied(b).length
+  const total = keys(b).length
+  const caption = !total ? '添加或导入自己的词汇'
+    : learned === total ? '已学完整本' : '还有 ' + fmt(total - learned) + ' 个新词'
+  const label = `<span class="cover ${b}">${books[b][1]}</span>
+    <span class="bookInfo"><b>${name(b)}${browse ? icon('chevron-right', 14) : ''}</b>
+    <small>${browse ? caption : fmt(total) + ' 词'}${learned ? ' · 已学 ' + fmt(learned) : ''}</small>
+    ${browse && learned ? bar(learned, total) : ''}</span>`
+  const volume = browse ? btn('list ' + b, label, 'inline volume', '查看单词 · ' + name(b))
+    : `<span class="inline">${label}</span>`
+  return `<div class="row bookrow">${volume}
+    ${btn('setbook ' + b, b === s.book ? icon('check', 16) + '学习中' : '选择', b === s.book ? 'textGreen' : 'sub')}
+  </div>`
 }
 function library() {
   return `<div class="row title"><h1>我的词库</h1>${btn('add', icon('plus', 17) + '添加单词', 'primary')}</div>
-  <div class="books">${Object.keys(books)
-    .map((b) => {
-      const total = keys(b).length
-      const learned = studied(b).length
-      const caption = !total ? '添加或导入自己的词汇'
-        : total === learned ? '已学完整本' : '还有 ' + fmt(total - learned) + ' 个新词'
-      return `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b)}
-    ${bar(learned, total)}
-    <div class="row"><small>${caption}</small>${btn('list ' + b, '查看单词' + icon('chevron-right', 15), 'link')}</div></section>`
-    })
+  <div class="books shelves">${Object.keys(books)
+    .map((b) => `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
     .join('')}</div>
     <div class="row section"><h2>个人词夹</h2>${btn('sources', '词库来源与许可', 'link')}</div>
     <div class="books">${btn('list stars', icon('star') + '我的收藏 · ' + s.stars.length + icon('chevron-right'), 'panel personal')}${btn('list errors', icon('notebook-pen') + '我的错词 · ' + errors().length + icon('chevron-right'), 'panel personal')}${btn('list notes', icon('book-open') + '我的笔记 · <span class="noteCount">' + Object.keys(s.notes).length + '</span>' + icon('chevron-right'), 'panel personal')}</div>`
@@ -463,7 +481,7 @@ function emptyList() {
     custom: ['收录你的第一个词', '可以一次粘贴多行英文单词和释义。'],
   }[selected]
   if (!text) return '<p class="empty">当前没有符合条件的单词</p>'
-  return `<div class="empty"><img src="./assets/bud.png" width="92" alt="">
+  return `<div class="empty">${readingBuddy(({ stars:'遇到喜欢的词就点星星', errors:'想试一题吗？', notes:'想起了什么？记下来吧', custom:'先收一个喜欢的词吧' })[selected])}
     <h2>${text[0]}</h2><small>${text[1]}</small>
     ${selected === 'custom' ? btn('add', '添加单词', 'primary') : btn(['stars', 'notes'].includes(selected) ? 'search' : 'go practice', ['stars', 'notes'].includes(selected) ? '搜索单词' : '专项练习', 'sub')}</div>`
 }
@@ -662,7 +680,7 @@ function practice() {
       ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>${keys('mix').length / 2} 组搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
       ${btn('start definition', `<span class="compareSample" lang="en">English <i>→</i> EN</span><div>英英释义<small>读英文解释，选单词</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
     </div>
-    <h2 class="section">单词卡片</h2><div class="books">${[
+    <h2 class="section">单词卡片</h2><div class="books cardModes">${[
       ['learn', 'sprout'],
       ['review', 'repeat'],
       ['recall', 'book-open'],
@@ -901,12 +919,13 @@ function companion(item) {
     <b>它是什么意思？</b>
     <div class="recallHints">
       ${tag ? btn('clue', item.hint ? '词性 · ' + esc(tag) : '看看词性', 'link') : ''}
-      ${word(item.k).ex ? btn('context', icon('book-open', 16) + '看看语境', 'link') : ''}
+      ${word(item.k).ex ? '<button class="link" data-act="context" aria-expanded="false">' + icon('book-open', 16) + '看看语境</button>' : ''}
     </div>
     <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
-      <img src="./assets/bud.png" alt="" width="44" draggable="false">
+      ${YajiBuddy.draw('word')}
+      <i class="yj-tone" aria-hidden="true">${icon('volume-2',14)}</i>
     </button>
-    <small class="gestureTip" aria-hidden="true">${icon('arrow-left',14)} 左右滑动翻卡 ${icon('arrow-right',14)}</small>
+    ${!s.session.index && !Object.keys(s.cards).length ? '<small class="gestureTip" aria-hidden="true">' + icon('arrow-left',14) + ' 左右滑动翻卡 ' + icon('arrow-right',14) + '</small>' : ''}
   </div>`
 }
 
@@ -1064,9 +1083,11 @@ function finish() {
   ]
   return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
     <div class="finishScene">
-      <div class="trophy"><img src="./assets/bud.png" width="108" alt=""></div>
+      <button class="trophy yj-finish" type="button" data-act="greet" aria-label="和小兔击掌" aria-expanded="false">
+        ${YajiBuddy.draw('finish')}<span role="status" hidden>击掌！</span>
+      </button>
       <div>
-        <h1>${modes[mode]}完成</h1>
+        <h1>${first ? (goalMet ? '今日目标达成' : '这组学完了') : modes[mode] + '完成'}</h1>
         <div class="headlines">${headlines || '本组全部标为熟词'}</div>
       </div>
     </div>
@@ -1191,7 +1212,7 @@ function stats() {
   const heading = `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>`
   if (!cards.length) {
     return `${heading}<section class="firstPage">
-      <div class="scene" aria-hidden="true"></div>
+      ${readingBuddy(s.session ? '还记得上一张卡吗？' : '陪你从第一个词开始')}
       <h2>从第一组单词开始</h2>
       <p>给单词评分后，就能在这里查看掌握情况和下次复习时间。</p>
       ${btn('daily', (s.session ? '继续学习' : '开始学习') + icon('arrow-right'), 'primary big')}
@@ -1217,8 +1238,9 @@ function stats() {
   return `${heading}
     <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
     <section class="panel retention">
-      <div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
-      <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '还没有独立作答的到期词'} · 用过提示 ${tested.length - independent.length} 词</p>
+      ${tested.length ? `<div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
+      <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '本次均使用了提示'}${independent.length && tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
+        : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${dueList(s).length ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
       <details><summary>如何统计？</summary><small>每个到期词只看今天第一次作答。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
     </section>
@@ -1282,10 +1304,14 @@ function settings() {
     '学习设置',
     `<form id="settings">
     <label>外观<select name="appearance">${option('system', '跟随系统', displayMode())}${option('light', '浅色', displayMode())}${option('dark', '深色', displayMode())}</select></label>
+    <fieldset><legend>学习计划</legend>
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
     <label>新词顺序<select name="order">${option('book', '词书顺序', s.order)}${option('exam', '进阶词优先', s.order)}${option('example', '例句优先', s.order)}${option('random', '随机抽取', s.order)}</select></label>
     <small class="orderHint" ${s.order === 'exam' ? '' : 'hidden'}>与高频核心重合的词稍后学习。六级和考研还会优先安排四级以外的词。条件相同时优先有例句和英英释义的词。</small>
+    <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
+    </fieldset>
+    <fieldset><legend>朗读与听音</legend>
     <label>听音口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
     <label>发音方式<select name="voice">${option('auto', '自动选择', s.voice)}${option('offline', '内置语音', s.voice)}</select></label>
     <label>设备音色<select name="deviceVoice">${voiceOptions(s.accent)}</select></label>
@@ -1293,7 +1319,7 @@ function settings() {
     <div class="wordStatus" role="status"></div>
     <small>自动模式优先使用你选的音色。听音辨词使用内置语音。</small>
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
-    <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
+    </fieldset>
     <button class="primary wide">保存设置</button></form>
     ${web ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册', 'sub wide') : ''}
     <h2 class="section">离线与数据</h2>
@@ -1484,6 +1510,7 @@ function play(k, accent = s.accent, example = null, preview = false) {
   const update = (state, source, value) => {
     const active = ['loading', 'playing', 'paused'].includes(state)
     document.body.classList.toggle('listening', state === 'playing')
+    YajiBuddy.voice(state === 'playing')
     if (target) target.dataset.playback = state
     if (label) {
       label.textContent = { idle: '听整句', loading: '加载中', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
@@ -1519,7 +1546,7 @@ async function clearAudio() {
   notify('已移除离线语音，仍可联网收听')
 }
 
-function act(action, button) {
+function act(action, button, event) {
   const [cmd, ...parts] = action.split(' '),
     k = parts.join(' ')
   switch (cmd) {
@@ -1554,7 +1581,7 @@ function act(action, button) {
       break
     }
     case 'switch':
-      show('切换词书', Object.keys(books).map(bookRow).join(''))
+      show('切换词书', Object.keys(books).map((b) => bookRow(b)).join(''))
       break
     case 'setbook':
       s.book = k
@@ -1575,20 +1602,9 @@ function act(action, button) {
     case 'day':
       dayDetail(k)
       break
-    case 'greet': {
-      const bubble = button.querySelector('span')
-      bubble.hidden = !bubble.hidden
-      button.setAttribute('aria-expanded', String(!bubble.hidden))
-      if (!bubble.hidden) {
-        const dismiss = () => {
-          bubble.hidden = true
-          button.setAttribute('aria-expanded', 'false')
-        }
-        clearTimeout(greetingTimer)
-        greetingTimer = setTimeout(dismiss, 2800)
-      }
+    case 'greet':
+      YajiBuddy.hello(event)
       break
-    }
     case 'daily':
       if (s.session) resume()
       else if (dueList(s).length) start('review')
@@ -1607,16 +1623,19 @@ function act(action, button) {
       silence()
       const response = button.closest('.response')
       const example = response.querySelector('.example')
+      const prompt = response.querySelector('.thinking')
+      const before = prompt.getBoundingClientRect().top
       if (example) {
         example.remove()
       } else {
         item.hint = true
         persist()
         response.insertAdjacentHTML('beforeend', exampleText(item.k, true))
-        response.querySelector('.example').scrollIntoView({ block: 'nearest' })
       }
       button.setAttribute('aria-expanded', String(!example))
       button.innerHTML = icon('book-open', 16) + (example ? '看看语境' : '收起语境')
+      const offset = before - prompt.getBoundingClientRect().top
+      if (offset) tide.animate(prompt, [{ translate: '0 ' + Math.sign(offset) * 14 + 'px' }, { translate: 'none' }], 210)
       break
     }
     case 'clue':
@@ -1852,7 +1871,7 @@ document.addEventListener('click', (e) => {
       tide.burst(e, button)
     }
     pointerReveal = undefined
-    act(button.dataset.act, button)
+    act(button.dataset.act, button, e)
     if (button.dataset.act === 'reveal' && e.detail && answer) {
       pointerReveal = { answer, x: e.clientX, y: e.clientY, time: e.timeStamp, type: e.pointerType }
     }
@@ -2021,7 +2040,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=29', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=30', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
