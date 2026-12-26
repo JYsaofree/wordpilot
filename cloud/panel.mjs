@@ -1,4 +1,4 @@
-import { accountForms } from './access.mjs?v=26'
+import { accountForms } from './access.mjs?v=27'
 import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
 import { openDisk, createProfile } from './profile.mjs'
 
