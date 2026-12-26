@@ -67,6 +67,16 @@ def journey():
     p.wait_for_timeout(530)
     check(p.locator('nav [aria-current=page]').inner_text() == '专项练习' and
           abs(center('.dropLens')['x'] - target['x']) < 1, 'Release selects and settles')
+    home_target, study_target = center('nav [data-act="go home"]'), target
+    touch('Start', [study_target])
+    touch('Move', [home_target])
+    touch('Move', [study_target])
+    touch('End', [])
+    check(p.locator('nav [aria-current=page]').inner_text() == '专项练习',
+          'Fast reversal back to the start keeps the selected page')
+    drag(study_target, dict(x=home_target['x'], y=study_target['y'] - 130))
+    check(p.locator('nav [aria-current=page]').inner_text() == '专项练习',
+          'Releasing outside the navigation cancels selection')
     drag(dict(x=90, y=121), dict(x=264, y=121))
     check(p.locator('nav [aria-current=page]').inner_text() == '我的词库',
           'Right swipe opens the previous tab')
@@ -89,6 +99,7 @@ def journey():
     title = p.locator('.flash h1')
     y = title.bounding_box()['y']
     action = p.locator('[data-act=reveal]').bounding_box()['y']
+    voice_y = p.locator('.pron button').first.bounding_box()['y']
     drag(dict(x=274,y=367),dict(x=122,y=367))
     check(p.locator('.grade2').is_visible(), 'Drag card to reveal')
     drag(dict(x=100,y=375),dict(x=273,y=375))
@@ -100,6 +111,8 @@ def journey():
     check(abs(y - title.bounding_box()['y']) < 1, 'Reveal keeps the word anchored')
     check(abs(action - p.locator('.grade2').bounding_box()['y']) < 1,
           'Reveal keeps the primary action anchored')
+    check(abs(voice_y - p.locator('.pron button').first.bounding_box()['y']) < 1,
+          'Reveal keeps pronunciation controls anchored')
     tap('grade 2')
     p.wait_for_timeout(400)
     check(p.evaluate("document.documentElement.scrollWidth <= innerWidth"),

@@ -81,7 +81,7 @@ def synced(p):
 
 
 def one(p):
-    act(p, "start learn")
+    act(p, "daily")
     act(p, "reveal")
     act(p, "grade 2")
     p.reload(wait_until="domcontentloaded")

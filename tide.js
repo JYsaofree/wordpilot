@@ -23,8 +23,9 @@ export function installTide({main, modal, routes, go, reduced}) {
   function paint() {
     const lifted = rail.classList.contains('held') && !reduced.matches
     const stretch = reduced.matches ? 1 : wide
+    const lead = lifted ? Math.sign(speed) * (stretch - 1) * .32 : 0
     const height = (lifted ? 1.1 : 1) / Math.pow(stretch, .55)
-    lens.style.transform = 'translate3d(' + (x * 100) + '%,0,0) scale(' +
+    lens.style.transform = 'translate3d(' + (clamp(x + lead, 0, labels.length - 1) * 100) + '%,0,0) scale(' +
       stretch * (lifted ? 1.04 : 1) + ',' + height + ')'
     lens.style.setProperty('--glint', (50 + clamp(speed * 3.8, -33, 33)) + '%')
   }
@@ -32,7 +33,7 @@ export function installTide({main, modal, routes, go, reduced}) {
     let dt = Math.min(.046, (t - (lastFrame ?? t - 16)) / 1000)
     lastFrame = t
     const held = rail.classList.contains('held')
-    const frequency = held ? 34 : 21
+    const frequency = held ? 49 : 21
     while (dt > 0) {
       const h = Math.min(.005, dt)
       speed += ((target - x) * frequency * frequency - speed * frequency * (held ? 1.7 : 1.43)) * h
@@ -105,7 +106,7 @@ export function installTide({main, modal, routes, go, reduced}) {
     const bloom = document.createElement('span')
     bloom.className = 'touchBloom'
     bloom.setAttribute('aria-hidden','true')
-    if (!button) bloom.classList.add('quiet')
+    host.querySelector('.touchBloom')?.remove()
     const grade = button?.classList.contains('grade')
     if (grade) bloom.classList.add('score', 's' + button.dataset.act.split(' ')[1])
     bloom.style.left = (e.clientX - (rect?.left || 0) + (rect ? modal.scrollLeft : 0)) + 'px'
@@ -123,6 +124,7 @@ export function installTide({main, modal, routes, go, reduced}) {
   // Native vertical scrolling, text selection, form controls and system edge navigation win.
   function down(e) {
     if (!e.isPrimary) return cancel()
+    if (e.pointerType === 'touch' && (e.clientX < 20 || e.clientX > innerWidth - 20)) return
     if (e.button !== 0 || e.ctrlKey || e.altKey || e.metaKey || !rail) return
     if (gesture) cancel()
     lastClick = null
@@ -132,8 +134,6 @@ export function installTide({main, modal, routes, go, reduced}) {
     if (pressed) {
       pressed.classList.add('fingerDown')
       burst(e, pressed)
-    } else if (!modal.open && el.closest('main,header') && !el.closest('form,details,label')) {
-      burst(e, null)
     }
     if (modal.open) return
     let kind
@@ -204,7 +204,7 @@ export function installTide({main, modal, routes, go, reduced}) {
       const pos = (e.clientX - g.rect.left) / g.rect.width * buttons.length
       const valid = onRail(g,e)
       if (!valid) { unpress(); reset(); return }
-      if (Math.abs(dx) > 5) {
+      if (g.drag || Math.abs(dx) > 5) {
         g.drag = true
         unpress()
         rail.classList.add('held')
@@ -299,14 +299,8 @@ export function installTide({main, modal, routes, go, reduced}) {
     }
   })
 
-  // Only one local light and a short trail. No repeating rendering loop at rest.
-  let lightFrame, previous, currentSurface, clearTrail
-  const trail = document.createElement('div')
-  trail.className = 'glints'
-  trail.setAttribute('aria-hidden','true')
-  trail.innerHTML = '<i></i>'.repeat(5)
-  document.body.append(trail)
-  let cursor = 0
+  // Restrict hover lighting to navigation and practice links.
+  let lightFrame, currentSurface
   function glow(point) {
     lightFrame = undefined
     const {clientX:px, clientY:py, target:el} = point
@@ -319,7 +313,7 @@ export function installTide({main, modal, routes, go, reduced}) {
       }
       return
     }
-    const surface = el.closest('.shortcut,.hero,.personal,.contrastStart,.books section,.metrics button,.choice,.wordFace,.paper,.brand,.summary,.panel')
+    const surface = el.closest('.drill,.shortcut,.personal,.contrastStart')
     if (surface !== currentSurface) {
       currentSurface?.classList.remove('glowing')
       currentSurface = surface
@@ -330,25 +324,12 @@ export function installTide({main, modal, routes, go, reduced}) {
       surface.style.setProperty('--light-y', (py - box.top) + 'px')
       surface.classList.add('glowing')
     }
-    if (!el.closest('main') || el.closest('input,textarea,form,details,.example,.meaning,.question,a')) return
-    if (previous && Math.hypot(px-previous.x,py-previous.y)<21) return
-    previous = {x:px,y:py}
-    const dot = trail.children[cursor++ % trail.childElementCount]
-    dot.style.transform = 'translate3d(' + (px-5) + 'px,' + (py-5) + 'px,0)'
-    dot.getAnimations().forEach(a=>a.cancel())
-    dot.animate?.([{opacity:.85,scale:'1'}, {opacity:0,scale:'.2'}], {duration:315,easing:'ease-out'})
-    clearTimeout(clearTrail)
-    clearTrail = setTimeout(() => currentSurface?.classList.remove('glowing'), 480)
   }
   function queueLight(point) {
-    if (reduced.matches || modal.open || lightFrame || (gesture?.kind === 'nav')) return
+    if (point.pointerType !== 'mouse' || reduced.matches || modal.open || lightFrame || (gesture?.kind === 'nav')) return
     lightFrame = requestAnimationFrame(() => glow(point))
   }
   document.addEventListener('pointermove',queueLight,{passive:true})
-  // Native vertical scrolling cancels Pointer Events. Keep its feedback non-blocking.
-  document.addEventListener('touchmove',e => {
-    if (e.touches.length === 1 && !gesture) queueLight(e.touches[0])
-  },{passive:true})
   document.addEventListener('pointerout',e => {
     if (currentSurface && !currentSurface.contains(e.relatedTarget)) currentSurface.classList.remove('glowing')
   })
