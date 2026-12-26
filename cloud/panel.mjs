@@ -125,15 +125,16 @@ export function createPanel({
     if (kind === 'setting')
       return (
         {
+          book: '词书顺序', exam: '进阶词优先', example: '例句优先', random: '随机抽取',
           dark: '深色',
           light: '浅色',
           true: '开启',
           false: '关闭',
           gb: '英音',
           us: '美音',
-          auto: '自动 · 优先神经合成',
-          offline: '仅基础合成',
-        }[value] ?? String(value)
+          auto: '自动选择',
+          offline: '内置语音',
+        }[value] ?? engine.books[value]?.[0] ?? String(value)
       )
     return String(value)
   }
@@ -167,7 +168,7 @@ export function createPanel({
   })
   function login() {
     if (!navigator.locks)
-      return render('<p>此浏览器暂不支持账号同步，仍可使用游客模式和 JSON 备份。</p>')
+      return render('<p>此浏览器暂不支持账号同步，仍可使用游客模式和本地备份。</p>')
     status = ''
     forms()
   }
@@ -223,26 +224,17 @@ export function createPanel({
         accent: '口音',
       }
       const key = c.kind === 'setting' ? field[c.key] : c.kind === 'session' ? '' : c.key
-      const pretty = (v) => {
-        const summary = esc(describeConflict(c.kind, v))
-        if (!v || typeof v !== 'object') return summary
-        return (
-          summary +
-          '<details><summary>完整记录</summary><pre>' +
-          esc(JSON.stringify(v, null, 2)) +
-          '</pre></details>'
-        )
-      }
+      const pretty = (v) => esc(describeConflict(c.kind, v))
       html +=
         '<h3>' +
         esc(title[c.kind] || c.kind) +
         (key ? ' · ' + esc(key) : '') +
         '</h3>' +
         '<p>两台设备修改了同一项。请选择保留的版本，其他记录会继续同步。</p>' +
-        '<div class="versions"><div><small>本机提交</small><div class="choiceText">' +
+        '<div class="versions"><div><small>本机版本</small><div class="choiceText">' +
         pretty(c.mine) +
         '</div>' +
-        button('mine', '保留本机提交') +
+        button('mine', '保留本机版本') +
         '</div><div><small>云端版本</small><div class="choiceText">' +
         pretty(c.theirs) +
         '</div>' +
@@ -443,7 +435,7 @@ export function createPanel({
                       (s.reason === 'manual' ? '手动' : '自动') +
                         ' · ' +
                         fmt(s.at) +
-                        ' · 下载 JSON',
+                        ' · 下载备份',
                     ),
                   )
                   .join('')

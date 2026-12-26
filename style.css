@@ -6,6 +6,7 @@
     'Noto Sans CJK SC',
     sans-serif;
   color-scheme: light;
+  accent-color: var(--green);
   --bg: #f8f9f4;
   --sky: #e7f2e8;
   --card: white;
@@ -21,17 +22,19 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #11211f;
-  --sky: #183439;
-  --card: #1c312b;
-  --ink: #edf8f1;
-  --muted: #aec1b9;
-  --soft: #244d40;
-  --accent: #75dfb0;
-  --line: #30473f;
-  --gray: #253d35;
-  --green: #137f5b;
-  --red: #ff9988;
+  accent-color: var(--accent);
+  --bg: #0b1721;
+  --sky: #173340;
+  --card: #142834;
+  --ink: #edf5f6;
+  --muted: #b0c5cf;
+  --soft: #1d4245;
+  --accent: #82e5bd;
+  --line: #2b4553;
+  --gray: #1d3543;
+  --green: #08765c;
+  --red: #ffaba7;
+  --shadow: 0 6px 20px #02091126;
 }
 * {
   box-sizing: border-box;
@@ -157,9 +160,10 @@ nav button {
   position: relative;
   white-space: nowrap;
 }
+@media (hover: hover) and (pointer: fine) {
+  nav button:hover, .link:hover { color: var(--accent) }
+}
 nav .current,
-nav button:hover,
-.link:hover,
 .textGreen {
   color: var(--accent);
 }
@@ -199,11 +203,13 @@ kbd {
   color: var(--muted);
   flex-shrink: 0;
 }
-.icon:hover,
-.search:hover,
-.metrics button:hover {
-  color: var(--accent);
-  background: var(--soft);
+@media (hover: hover) and (pointer: fine) {
+  .icon:hover,
+  .search:hover,
+  .metrics button:hover {
+    color: var(--accent);
+    background: var(--soft);
+  }
 }
 h1 {
   font-size: 28px;
@@ -271,8 +277,10 @@ h2 {
   min-height: 36px;
   padding: 5px 13px;
 }
-.switch:hover {
-  background: white;
+@media (hover: hover) and (pointer: fine) {
+  .switch:hover {
+    background: white;
+  }
 }
 .hero h1 {
   font-size: clamp(32px, 3vw, 41px);
@@ -389,7 +397,7 @@ h2 {
   color: #c9e4e3;
 }
 [data-theme='dark'] .streak {
-  background: #553823;
+  background: #422f23;
   color: #ffcf90;
 }
 .summary.panel {
@@ -415,8 +423,10 @@ h2 {
   flex: 1;
   gap: 0;
 }
-.week button:hover b {
-  box-shadow: 0 0 0 3px var(--soft);
+@media (hover: hover) and (pointer: fine) {
+  .week button:hover b {
+    box-shadow: 0 0 0 3px var(--soft);
+  }
 }
 .bookProgress {
   display: flex;
@@ -463,9 +473,11 @@ h2 {
   background: var(--green);
   color: white;
 }
-.primary:hover {
-  background: #09694c;
-  box-shadow: 0 5px 12px #00814d23;
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover {
+    background: #09694c;
+    box-shadow: 0 5px 12px #00814d23;
+  }
 }
 .big {
   min-height: 52px;
@@ -483,9 +495,11 @@ h2 {
   background: var(--soft);
   color: var(--accent);
 }
-.sub:hover,
-.grade:hover {
-  box-shadow: inset 0 0 0 1px currentColor;
+@media (hover: hover) and (pointer: fine) {
+  .sub:hover,
+  .grade:hover {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
 }
 .danger {
   background: #ffeae6;
@@ -885,8 +899,10 @@ textarea {
   border-radius: 13px;
   overflow-wrap: anywhere;
 }
-.choice:hover {
-  background: var(--soft);
+@media (hover: hover) and (pointer: fine) {
+  .choice:hover {
+    background: var(--soft);
+  }
 }
 .primary kbd {
   font-size: 12px;
@@ -1392,8 +1408,10 @@ dialog h1 {
   background: var(--soft);
   padding: 5px 11px;
 }
-.pron button:hover {
-  box-shadow: inset 0 0 0 1px var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .pron button:hover {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
 }
 .questionSide {
   background: radial-gradient(ellipse at 50% 0%, var(--soft), transparent 66%), var(--card);
@@ -1812,8 +1830,10 @@ dialog h1 {
   font-size: 15px;
   font-weight: 700;
 }
-.wordLink:hover {
-  box-shadow: inset 0 0 0 1px var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .wordLink:hover {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
 }
 .contrastStart {
   justify-content: flex-start;
@@ -1826,8 +1846,10 @@ dialog h1 {
 .contrastStart svg {
   margin-left: auto;
 }
-.contrastStart:hover {
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .contrastStart:hover {
+    border-color: var(--accent);
+  }
 }
 .compareSample {
   font: 800 21px var(--latin);
@@ -1970,8 +1992,10 @@ dialog h1 {
 .reviewList button svg {
   flex: none;
 }
-.reviewList button:hover {
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .reviewList button:hover {
+    color: var(--accent);
+  }
 }
 .trophy {
   position: relative;
@@ -2224,8 +2248,10 @@ dialog h1 {
   background: #087354;
   color: white;
 }
-.heat .currentDay,
-.heat button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .heat button:hover { box-shadow: inset 0 0 0 2px var(--accent) }
+}
+.heat .currentDay {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 .heat .currentDay {
@@ -2252,8 +2278,10 @@ dialog h1 {
   padding-bottom: 2px;
   border-radius: 10px;
 }
-.graph button:hover {
-  background: var(--soft);
+@media (hover: hover) and (pointer: fine) {
+  .graph button:hover {
+    background: var(--soft);
+  }
 }
 .graph i {
   min-height: 3px;
@@ -2297,8 +2325,10 @@ dialog h1 {
 .bookTotals h2 {
   grid-column: 1/-1;
 }
-.bookTotals button:hover {
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .bookTotals button:hover {
+    color: var(--accent);
+  }
 }
 .compact {
   min-height: 34px;
@@ -2730,9 +2760,9 @@ dialog h1 {
 }
 [data-theme='dark'] {
   --landscape: url(./assets/night.webp);
-  --paperSky: #213a38;
-  --paperEdge: #3a5750;
-  --paperGlow: #303c39;
+  --paperSky: #1a3b43;
+  --paperEdge: #34555f;
+  --paperGlow: #233951;
 }
 .todayPath {
   display: flex;
@@ -2911,7 +2941,10 @@ body[data-page='study'] main {
   border-radius: 24px;
   border: 1px solid var(--paperEdge);
 }
-.recallHints .link:hover, .recallHints [aria-expanded=true] { background: var(--soft) }
+@media (hover: hover) and (pointer: fine) {
+  .recallHints .link:hover { background: var(--soft) }
+}
+.recallHints [aria-expanded=true] { background: var(--soft) }
 .response:has(.thinking) .example { text-align: left; margin-top: 14px; animation: unfold .2s ease-out }
 .response:has(.example) .companion { display: none }
 .thinking.grow .companion:before, .corrected:after {
@@ -3000,6 +3033,7 @@ body[data-page='study'] main {
   justify-content: center;
 }
 .lesson .actions button {
+  align-self: stretch;
   min-height: 62px;
   max-width: 440px;
   padding: 7px 4px;
@@ -3009,7 +3043,9 @@ body[data-page='study'] main {
 .lesson .actions .link { flex: none; min-width: 104px }
 .lesson .grade { max-width: 222px }
 .lesson .grade2, .listenLine { background: var(--green); color: white }
-.lesson .grade:hover { box-shadow: inset 0 0 0 2px currentColor }
+@media (hover: hover) and (pointer: fine) {
+  .lesson .grade:hover { box-shadow: inset 0 0 0 2px currentColor }
+}
 .lesson .keyHelp { margin: 16px 0 2px }
 .lesson .flash :is(summary, button, input) { scroll-margin-block: 12px }
 .lesson .flash .question { min-height: 90px; margin: 0 auto 20px }
@@ -3032,7 +3068,9 @@ body[data-page='study'] main {
   font-size: 14px;
   font-weight: 700;
 }
-.listenRow button:hover { box-shadow: inset 0 0 0 1px currentColor }
+@media (hover: hover) and (pointer: fine) {
+  .listenRow button:hover { box-shadow: inset 0 0 0 1px currentColor }
+}
 .listenRow .rate { color: var(--accent); background: var(--card) }
 .listenRow .translate { margin-left: auto }
 .example progress {
@@ -3104,7 +3142,9 @@ body[data-page='study'] main {
 .retention p { margin-bottom: 6px; font-weight: 650; color: var(--accent) }
 .retention .link { margin: 0 }
 .legend > button { min-height: 44px }
-.legend > button:hover { color: var(--accent) }
+@media (hover: hover) and (pointer: fine) {
+  .legend > button:hover { color: var(--accent) }
+}
 .accountDialog button, .tools button { min-height: 44px }
 button:active { transition-duration: .1s }
 @media (min-width: 900px) {
@@ -3241,9 +3281,9 @@ button:active { transition-duration: .1s }
 }
 @media (hover: hover) and (pointer: fine) {
   .greet:hover {
-    --leaf-opacity: 1;
-    --leaf-position: rotate(-10deg);
-  }
+      --leaf-opacity: 1;
+      --leaf-position: rotate(-10deg);
+    }
 }
 .shortcut:focus-visible img, .hero .big:focus-visible svg { transform: translateX(4px) }
 .shortcut:active { background-color: var(--soft); transform: scale(.97) }
@@ -3277,4 +3317,125 @@ button:active { transition-duration: .1s }
   .companion:active, .listening .companion, .companion:focus-visible {
     transform: none;
   }
+}
+
+/* Night palette. Keep the moonlit illustration and quiet the surrounding surfaces. */
+[data-theme=dark] header, [data-theme=dark] nav { background: #11232e }
+[data-theme=dark] .tone0 { background: #1b4540; color: #86e7b9 }
+[data-theme=dark] .tone1 { background: #223e5b; color: #98caff }
+[data-theme=dark] .tone2 { background: #49392a; color: #ffd08f }
+[data-theme=dark] .tone3 { background: #4b3334; color: #ffb599 }
+[data-theme=dark] .hero { box-shadow: inset 0 0 0 1px #bfeafe1a, var(--shadow) }
+[data-theme=dark] .hero .big { background: #84e6bd; color: #092e28; box-shadow: 0 4px 0 #338168 }
+[data-theme=dark] .hero .big:active { box-shadow: 0 1px 0 #338168 }
+[data-theme=dark] .hero .switch { background: #173345cf; border-color: #7fbdc066 }
+[data-theme=dark] .hero h1 { text-shadow: 0 1px 6px #11232e88 }
+[data-theme=dark] .calendar .heat1 { color: #bef3db; background: #21494a }
+[data-theme=dark] .calendar .heat2 { color: #e2fff3; background: #21604f }
+[data-theme=dark] .calendar .heat3 { color: #0b302a; background: #7fdbb1 }
+[data-theme=dark] .scoreStrip > div:nth-child(2) b { color: #ffca81 }
+[data-theme=dark] .danger, [data-theme=dark] .correction mark { background: #522e38; color: #ffb9b2 }
+[data-theme=dark] .correction > div:last-of-type mark { background: #17493f; color: #93f1c4 }
+[data-theme=dark] .lesson .flash { box-shadow: 0 3px 0 #233f4e, 0 12px 28px #030f1833 }
+[data-theme=dark] .lesson .grade2, [data-theme=dark] .listenLine,
+[data-theme=dark] .example[data-playback=playing] .listenLine {
+  background: #83dfbc;
+  color: #082e27;
+}
+[data-theme=dark] :is(.lesson, .summary, .finish) .bar i {
+  background: linear-gradient(90deg, #50bfa3, #9be9c0);
+}
+[data-theme=dark] .example { background: #1a3440; border: 1px solid #304d59 }
+[data-theme=dark] .example progress { accent-color: var(--accent) }
+[data-theme=dark] .example progress::-webkit-progress-value { background: var(--accent) }
+[data-theme=dark] .example progress::-moz-progress-bar { background: var(--accent) }
+[data-theme=dark] .today b { border-color: var(--accent) }
+[data-theme=dark] .trail .again { background: #ffc76b }
+[data-theme=dark] .ear { color: var(--accent); background: #214c4a }
+[data-theme=dark] .companion img, [data-theme=dark] .shortcut img { filter: brightness(.91) saturate(.9) }
+[data-theme=dark] ::placeholder { color: #a8bec9; opacity: 1 }
+[data-theme=dark] dialog { border: 1px solid #355360; box-shadow: 0 24px 80px #010911aa }
+[data-theme=dark] dialog::backdrop { background: #030b15aa }
+[data-theme=dark] #toast { background: #d4f3eb; color: #10352e }
+[data-theme=dark] :is(input,textarea,select) { border-color: #486373 }
+[data-theme=dark] :is(input,textarea,select):focus { border-color: var(--accent) }
+[data-theme=dark] .accessTabs [aria-pressed=true] { background: #295058; color: #abffdc }
+[data-theme=dark] .keyBlock { background: #10222c }
+.seatLine:empty { display: none }
+
+/* Keep important controls out of the notch and home indicator areas. */
+header { padding-top: env(safe-area-inset-top) }
+@media (orientation: landscape) {
+  body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right) }
+}
+@media (max-width: 700px) {
+  nav {
+    box-shadow: 0 -5px 22px #061a2410;
+    padding: 6px max(4px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  }
+  nav button { min-height: 49px; isolation: isolate; gap: 3px }
+  nav .current::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 17px;
+    background: var(--soft);
+    z-index: -1;
+    pointer-events: none;
+  }
+  main { padding-bottom: calc(88px + env(safe-area-inset-bottom)) }
+  .accessTabs button, .accessLinks button, .dataInfo summary, .keyBlock button,
+  .accountSafety button, .recallHints button, .accessForm button { min-height: 44px }
+  .dataInfo summary { line-height: 44px; padding-block: 0 }
+  .accessForm input, input:not([type=checkbox]), select, textarea { font-size: 16px }
+  dialog {
+    overscroll-behavior-y: contain;
+    max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px));
+    scrollbar-width: thin;
+  }
+  .lesson .paper { scroll-padding-block: 10px 20px }
+  .lesson .wordFace { padding-block-end: 6px }
+  .lesson .response { padding-bottom: max(22px, env(safe-area-inset-bottom)) }
+  #toast { bottom: calc(80px + env(safe-area-inset-bottom)); font-size: 14px }
+}
+@media (pointer: coarse) {
+  button, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+  button.fingerDown, summary.fingerDown { filter: brightness(.92); transition-duration: 65ms }
+  [data-theme=dark] :is(button, summary).fingerDown { filter: brightness(1.24) }
+  :is(.tools button, .link, .pron button, .icon, .metrics button, .choice, summary).fingerDown {
+    background-color: var(--soft); border-radius: 14px; color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .changingPalette :is(body, header, nav, .panel, .paper, .wordFace, .example, .actions, .bar, .badge, .week b) {
+    transition: background-color .2s, border-color .2s, color .18s;
+  }
+  .changingPalette [data-act=theme] svg { animation: dawn .24s ease-out }
+  dialog[open]::backdrop { animation: shadeIn .18s ease-out }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+  nav .arrive::before { animation: tabSlide .27s cubic-bezier(.21,.78,.25,1) }
+  nav .arrive svg { animation: budTap .32s ease-out }
+  .lesson .revealed .example { animation: unfold .22s ease-out .03s backwards }
+  .lesson .revealed .grade { animation: gradeIn .21s ease-out backwards }
+  .lesson .revealed .grade1 { animation-delay: .025s }
+  .lesson .revealed .grade2 { animation-delay: .05s }
+  .lesson .trail .here { animation: trailIn .24s ease-out }
+  .lesson .response details[open] > :not(summary), .dataInfo[open] p,
+  .accessForm { animation: unfold .19s ease-out }
+}
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  .fingerDown :is(svg, .badge, img), .week .fingerDown b { transform: scale(.89); transition-duration: 75ms }
+  .shortcut.fingerDown img { transform: rotate(-5deg) scale(.92) }
+  .tools .fingerDown[data-act=settings] svg { transform: rotate(32deg) }
+}
+@keyframes dawn { from { opacity: .4; transform: scale(.76) rotate(-48deg) } }
+@keyframes shadeIn { from { opacity: 0 } }
+@keyframes tabSlide { from { transform: translateX(var(--tab-shift)); opacity: .5 } }
+@keyframes budTap { 45% { transform: translateY(-2px) scale(1.15) } }
+@keyframes gradeIn { from { opacity: .6; transform: translateY(5px) } }
+@keyframes trailIn { from { transform: scaleX(.45) } }
+@media (prefers-reduced-motion: reduce) {
+  button:active, .hero .big:active, .lesson .actions button:active, .shortcut:active img,
+  .shortcut:nth-child(even):active img { transform: none }
 }

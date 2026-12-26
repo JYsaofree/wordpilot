@@ -134,18 +134,106 @@ function focusReadingStart(container) {
   container.tabIndex = -1
   container.focus({ preventScroll: true })
 }
+const displayRoot = document.documentElement
+const systemNight = matchMedia('(prefers-color-scheme: dark)')
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const handset = matchMedia('(max-width: 700px), (pointer: coarse)')
+function displayMode() {
+  return displayRoot.dataset.appearance === 'system' ? 'system' : s.theme
+}
+function selectDisplay(value) {
+  if (!['light', 'dark', 'system'].includes(value)) return
+  displayRoot.dataset.appearance = value
+  if (value !== 'system') s.theme = value
+}
+function themeNow() {
+  return displayMode() === 'system' ? (systemNight.matches ? 'dark' : 'light') : s.theme
+}
+let paletteTimer
+function paintTheme() {
+  const value = themeNow()
+  if (displayRoot.dataset.theme !== value && document.body.dataset.page && !reduceMotion.matches) {
+    clearTimeout(paletteTimer)
+    displayRoot.classList.add('changingPalette')
+    paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
+  }
+  displayRoot.dataset.theme = value
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#11232e' : '#ffffff'
+  if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
+  try {
+    if (localStorage.getItem('yaji:appearance') !== displayMode())
+      localStorage.setItem('yaji:appearance', displayMode())
+  } catch {}
+}
+systemNight.addEventListener('change', () => {
+  if (s && !failed && displayMode() === 'system') head()
+})
+
+// Animate the new content only. No screenshots of account forms, no delayed input or writes.
+function motionIn(el, frames, duration = 230) {
+  if (!el || !handset.matches || reduceMotion.matches || !el.animate) return
+  el.animate(frames, { duration, easing: 'cubic-bezier(.2,.75,.24,1)' })
+}
+function enterScreen(from, to) {
+  if (!from || !handset.matches || reduceMotion.matches) return
+  const pages = Object.keys(nav)
+  const distance = pages.indexOf(to) - pages.indexOf(from)
+  if (from === to) {
+    if (to === 'study') {
+      motionIn($('.lesson .response'), [
+        { transform: 'translateX(16px)', opacity: .36 }, { transform: 'none', opacity: 1 }
+      ])
+      motionIn($('.trail .here')?.previousElementSibling, [
+        { scale: '.55' }, { scale: '1.55', offset: .45 }, { scale: '1' }
+      ], 360)
+    }
+    return
+  }
+  const tabs = from in nav && to in nav
+  const offset = tabs ? 'translateX(' + Math.sign(distance) * 18 + 'px)' : 'translateY(12px)'
+  motionIn(main, [{ opacity: .55, transform: offset }, { opacity: 1, transform: 'none' }])
+  if (tabs && matchMedia('(max-width: 700px)').matches) {
+    const selectedTab = $('nav .current')
+    selectedTab.style.setProperty('--tab-shift', -distance * 100 + '%')
+    selectedTab.classList.add('arrive')
+  }
+}
+
+// Do not capture the pointer or prevent scrolling. A drag clears the pressed state.
+let finger
+function releaseFinger() {
+  if (!finger) return
+  finger.button.classList.remove('fingerDown')
+  finger = null
+}
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || !e.isPrimary) return
+  releaseFinger()
+  const button = e.target.closest('button:enabled,summary')
+  if (!button) return
+  finger = { button, id: e.pointerId, x: e.clientX, y: e.clientY }
+  button.classList.add('fingerDown')
+}, { passive: true })
+document.addEventListener('pointermove', (e) => {
+  if (finger?.id === e.pointerId && Math.hypot(e.clientX - finger.x, e.clientY - finger.y) > 10)
+    releaseFinger()
+}, { passive: true })
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  document.addEventListener(event, (e) => {
+    if (finger?.id === e.pointerId) releaseFinger()
+  }, { passive: true, capture: true })
+window.addEventListener('blur', releaseFinger)
+
 function head() {
-  document.documentElement.dataset.theme = s.theme
+  paintTheme()
   $('header').innerHTML = `<div class="top wrap">
     ${btn('go home', '<img src="./assets/mark.png" alt="">芽记单词', 'brand')}
     <nav>${Object.entries(nav)
       .map(([id, [text, i]]) => btn('go ' + id, icon(i, 19) + text, page === id ? 'current' : ''))
       .join('')}</nav>
     <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
-    ${web ? cloud.badge : ''}${ib('theme', s.theme === 'light' ? 'moon' : 'sun', '切换主题')}${ib('settings', 'settings', '设置')}</div></div>`
+    ${web ? cloud.badge : ''}${ib('theme', themeNow() === 'light' ? 'moon' : 'sun', themeNow() === 'light' ? '切换到深色模式' : '切换到浅色模式')}${ib('settings', 'settings', '设置')}</div></div>`
   $('nav .current')?.setAttribute('aria-current', 'page')
-  document.querySelector('meta[name="theme-color"]').content =
-    s.theme === 'dark' ? '#1c312b' : '#ffffff'
 }
 function show(title, body, cls = '') {
   silence()
@@ -153,8 +241,10 @@ function show(title, body, cls = '') {
   if (!modal.open) tick()
   modal.className = cls
   modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}</div>${body}`
-  if (!modal.open) modal.showModal()
-  else focusReadingStart($('#title'))
+  if (!modal.open) {
+    modal.showModal()
+    motionIn(modal, [{ opacity: .45, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }])
+  } else focusReadingStart($('#title'))
   modal.scrollTop = 0
 }
 function go(to) {
@@ -162,8 +252,10 @@ function go(to) {
   silence()
   modal.close()
   if (failed) return
+  releaseFinger()
   if (page === 'study') tick()
   if (page !== 'stats') monthOffset = 0
+  const from = document.body.dataset.page
   page = to
   if (canApply()) cloud.schedule()
   document.body.dataset.page = page
@@ -174,7 +266,8 @@ function go(to) {
   window.scrollTo(0, 0)
   if (page === 'study') readyQuestion()
   else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
-  if (page !== 'study' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  enterScreen(from, to)
+  if (page !== 'study' && !handset.matches && !reduceMotion.matches)
     main
       .querySelector('h1')
       ?.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
@@ -343,11 +436,15 @@ function bookRow(b) {
 function library() {
   return `<div class="row title"><h1>我的词库</h1>${btn('add', icon('plus', 17) + '添加单词', 'primary')}</div>
   <div class="books">${Object.keys(books)
-    .map(
-      (b) => `<section class="panel">${bookRow(b)}
-    ${bar(studied(b).length, keys(b).length)}
-    <div class="row"><small>${b === 'custom' ? '添加或导入自己的词汇' : b === 'mix' ? '80 组常见辨析' : b === 'core' ? '按当代语料词频筛选' : 'ECDICT 考试标签'}</small>${btn('list ' + b, '查看单词' + icon('chevron-right', 15), 'link')}</div></section>`,
-    )
+    .map((b) => {
+      const total = keys(b).length
+      const learned = studied(b).length
+      const caption = !total ? '添加或导入自己的词汇'
+        : total === learned ? '已学完整本' : '还有 ' + fmt(total - learned) + ' 个新词'
+      return `<section class="panel">${bookRow(b)}
+    ${bar(learned, total)}
+    <div class="row"><small>${caption}</small>${btn('list ' + b, '查看单词' + icon('chevron-right', 15), 'link')}</div></section>`
+    })
     .join('')}</div>
     <div class="row section"><h2>个人词夹</h2>${btn('sources', '词库来源与许可', 'link')}</div>
     <div class="books">${btn('list stars', icon('star') + '我的收藏 · ' + s.stars.length + icon('chevron-right'), 'panel personal')}${btn('list errors', icon('notebook-pen') + '我的错词 · ' + errors().length + icon('chevron-right'), 'panel personal')}${btn('list notes', icon('book-open') + '我的笔记 · <span class="noteCount">' + Object.keys(s.notes).length + '</span>' + icon('chevron-right'), 'panel personal')}</div>`
@@ -553,7 +650,7 @@ function info(k) {
     [
       '英英释义',
       w.en &&
-        `<div class="gloss" lang="en"><b>${esc(w.en[0])}</b> ${esc(w.en[1])}<small>WordNet 3.0 · 其中一个义项</small></div>`,
+        `<div class="gloss" lang="en"><b>${esc(w.en[0])}</b> ${esc(w.en[1])}<small lang="zh-CN">这里展示的是其中一种用法。</small></div>`,
     ],
     ['词形', changes && `<div class="wordForms">${changes}</div>`],
     ['派生关联', wordLinks(w.related)],
@@ -781,7 +878,7 @@ function front(item) {
   if (choices) {
     const content =
       type === 'definition'
-        ? `<small>根据英文释义选择单词 · WordNet</small><h2 class="definitionPrompt" lang="en"><em>${esc(w.en[0])}</em> ${esc(w.en[1])}</h2>`
+        ? `<small>根据英文释义选择单词</small><h2 class="definitionPrompt" lang="en"><em>${esc(w.en[0])}</em> ${esc(w.en[1])}</h2>`
         : type === 'contrast'
           ? `<small>选出符合搭配和释义的一项</small><h2 class="pairPrompt" lang="en">${esc(w.pair[2].replace(k, '______'))}</h2><p>${esc(short(k))}</p>`
           : type === 'listen'
@@ -1157,7 +1254,7 @@ function stats() {
     <section class="panel retention">
       <div class="row"><b>到期首答 · 今天</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
       <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '暂无独立到期作答'} · 用过提示 ${tested.length - independent.length} 词</p>
-      <small>仅统计新版到期复习中每词当天第一次做题。历史记录保留原口径。</small>
+      <small>每个到期词只看今天第一次作答。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small>
     </section>
     ${cards.length ? '' : `<div class="panel firstStudy row"><img src="./assets/bud.png" width="60" alt=""><div><b>从第一组单词开始</b><small>完成评分后，这里会显示你的记忆和复习安排。</small></div>${btn('daily', s.session ? '继续学习' : '开始学习', 'primary')}</div>`}
@@ -1190,26 +1287,27 @@ function settings() {
   show(
     '学习设置',
     `<form id="settings">
+    <label>外观<select name="appearance">${option('system', '跟随系统', displayMode())}${option('light', '浅色', displayMode())}${option('dark', '深色', displayMode())}</select></label>
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
     <label>新词顺序<select name="order">${option('book', '词书顺序', s.order)}${option('exam', '进阶词优先', s.order)}${option('example', '例句优先', s.order)}${option('random', '随机抽取', s.order)}</select></label>
     <small class="orderHint" ${s.order === 'exam' ? '' : 'hidden'}>与高频核心重合的词稍后学习。六级和考研还会优先安排四级以外的词。条件相同时优先有例句和英英释义的词。</small>
     <label>听音口音<select name="accent">${option('us', '美式', s.accent)}${option('gb', '英式', s.accent)}</select></label>
-    <label>发音方式<select name="voice">${option('auto', '自动 · 优先神经合成', s.voice)}${option('offline', '仅基础合成', s.voice)}</select></label>
+    <label>发音方式<select name="voice">${option('auto', '自动选择', s.voice)}${option('offline', '内置语音', s.voice)}</select></label>
     <label>设备音色<select name="deviceVoice">${voiceOptions(s.accent)}</select></label>
     ${btn('audition', '试听本机英语音色', 'link wide')}
     <div class="wordStatus" role="status"></div>
-    <small>自动模式优先用选定的设备音色，再按神经合成、设备本地、基础合成顺序尝试。听音选择题使用已校对选项的基础音包。</small>
+    <small>自动模式优先使用你选的音色。听音辨词使用内置语音。</small>
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
     <small>各模式的新词计入每日目标，跳过的熟词除外。新词顺序和每组词数从下一组生效。</small>
     <button class="primary wide">保存设置</button></form>
     ${web ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册 · 游客进度保存在本机', 'sub wide') : ''}
     <h2 class="section">离线与数据</h2>
-    <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出 JSON。' : cloud.signedIn ? '账号记录在本机保存并尝试同步。要从 JSON 恢复到游客区，请先退出账号。' : '游客记录仅存在本浏览器。换设备前请导出 JSON，或登录后确认复制到空账号。'}</small>
+    <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出备份。' : cloud.signedIn ? '账号记录在本机保存并尝试同步。恢复游客备份前请先退出账号。' : '游客进度只保存在本机。换设备前请导出备份，或登录后将进度复制到空账号。'}</small>
     <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${cloud.signedIn ? btn('cloud', '云端快照', 'sub') : btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
     <input id="backup" hidden type="file" accept=".json,application/json">
     ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线词句语音包', 'sub wide')}
-    ${web ? '<div class="two">' + btn('pauseDownload', '暂停下载', 'link') + btn('removeAudio', '移除语音缓存', 'link') + '</div>' : ''}
+    ${web ? '<div class="two">' + btn('pauseDownload', '暂停下载', 'link') + btn('removeAudio', '移除离线语音', 'link') + '</div>' : ''}
     ${btn('sources', '词库来源与许可', 'link wide')}`,
   )
 }
@@ -1318,7 +1416,7 @@ async function showDownloadStatus() {
   const missing = [...packs].reduce((size, [name, bytes]) => size + (paths.has(name) ? 0 : bytes), 0)
   const size = (missing / 1e6).toFixed(1) + ' MB'
   if (count === total) offlineStatus('语音包已就绪 · 检查完整性')
-  else if (count) offlineStatus('补齐离线语音包 · 已缓存 ' + count + ' / ' + total + ' · ' + size)
+  else if (count) offlineStatus('继续下载 · ' + count + ' / ' + total + ' · ' + size)
   else offlineStatus('下载离线语音包 · ' + size)
 }
 let pauseDownload = false
@@ -1403,9 +1501,9 @@ function play(k, accent = s.accent, example = null, preview = false) {
     const message = {
       idle: phrase ? name + '听整句' : '',
       loading: name + '正在加载…',
-      playing: name + source + ' · 播放中',
-      paused: name + source + ' · 已暂停',
-      ended: name + source + ' · 已播完',
+      playing: name + '播放中',
+      paused: name + '已暂停',
+      ended: name + '已播完',
       error,
     }[state]
     if (status) {
@@ -1420,11 +1518,11 @@ function play(k, accent = s.accent, example = null, preview = false) {
 async function clearAudio() {
   if (downloading) return notify('请先暂停下载')
   const data = await speechPacks()
-  if (!data) return notify('尚未启用离线缓存')
+  if (!data) return notify('暂无离线语音')
   silence()
   for (const path of data.packs.keys()) await data.cache.delete(path)
   await showDownloadStatus()
-  notify('已移除缓存的发音，联网播放会重新缓存')
+  notify('已移除离线语音，仍可联网收听')
 }
 
 function act(action, button) {
@@ -1450,11 +1548,14 @@ function act(action, button) {
     case 'settings':
       settings()
       break
-    case 'theme':
-      s.theme = s.theme === 'dark' ? 'light' : 'dark'
+    case 'theme': {
+      selectDisplay(themeNow() === 'dark' ? 'light' : 'dark')
+      const restoreFocus = button.matches(':focus-visible')
       head()
+      if (restoreFocus) $('[data-act=theme]').focus({ preventScroll: true })
       persist()
       break
+    }
     case 'switch':
       show('切换词书', Object.keys(books).map(bookRow).join(''))
       break
@@ -1787,6 +1888,7 @@ document.addEventListener('submit', (e) => {
   e.preventDefault()
   if (e.target.id === 'settings') {
     const data = new FormData(e.target)
+    selectDisplay(data.get('appearance'))
     s.goal = Number(data.get('goal'))
     s.batch = Number(data.get('batch'))
     s.accent = data.get('accent')
@@ -1926,11 +2028,14 @@ async function boot() {
       for (const book of entry.b) lists[book].push(key)
     }
     s = await cloud.boot(dict, validate(stored, dict))
+    // Keep a returning reader's saved theme. New devices start in system mode.
+    if (!displayRoot.dataset.appearance && !cloud.signedIn && !s.revision && s.theme === 'light')
+      selectDisplay('system')
     go('home')
     if (cloud.signedIn) cloud.schedule(150)
     window.speechSynthesis?.getVoices()
     if (location.protocol !== 'file:' && 'serviceWorker' in navigator)
-      enableOffline().catch(() => notify('离线缓存未启用'))
+      enableOffline().catch(() => notify('暂时无法离线使用'))
     setInterval(() => {
       if (document.hidden || failed) return
       tick()
