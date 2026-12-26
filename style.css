@@ -410,30 +410,30 @@ main .hero {
   box-shadow: 0 3px 0 #537962;
 }
 @media (max-width:700px) {
-  .todayHeading { margin: 18px 0 18px }
+  .todayHeading { margin: 8px 0 12px }
   .todayHeading h1 { font-size: 26px }
   .todayHeading > .link { border: 0; background: none; padding: 0; font-size: 13px }
   .todayGrid { grid-template-columns: minmax(0, 1fr); gap: 14px }
   main .hero {
-    padding: 24px;
+    padding: 20px;
     border-radius: 20px;
-    min-height: 270px;
-    gap: 22px 4px;
+    min-height: 238px;
+    gap: 18px 4px;
   }
-  .agenda em { font-size: 72px }
+  .agenda em { font-size: 62px }
   .greet { width: 66px; height: 66px }
   .greet img { width: 60px; height: 60px }
-  .currentBook { padding: 16px 18px; border-radius: 16px; display: grid; grid-template-columns: 1fr auto; gap: 3px 14px }
-  .bookMeta { grid-column: 1 / -1 }
-  .bookMeta small { font-size: 12px }
+  .currentBook { position: relative; padding: 16px 18px; border-radius: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px }
+  .bookMeta { position: absolute; top: 18px; right: 18px }
+  .bookMeta small { display: none }
   .bookMeta .link { margin: -8px 0; font-size: 12px }
-  .bookPreview { margin: 8px 0 2px; gap: 14px }
+  .bookPreview { margin: 0; gap: 14px }
   .bookPreview .cover { width: 42px; font-size: 11px; padding-top: 12px; margin: 0; border-radius: 2px 5px 5px 2px }
   .bookPreview h2 { font-size: 16px; margin: 0 0 3px }
   .bookPreview p { font-size: 12px }
   .bookCompletion { align-self: end }
   .bookCompletion .bar, .bookCompletion small { display: none }
-  .bookCompletion .link { font-size: 12px }
+  .bookCompletion .link { font-size: 12px; margin-bottom: -10px }
   .quick, .journal { margin-top: 18px }
   .quick > .row { margin-bottom: 5px }
   .drills { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px }
@@ -449,20 +449,6 @@ main .hero {
   .quick .row { flex-wrap: wrap }
 }
 
-.bookProgress {
-  display: flex;
-  align-items: center;
-  color: var(--muted);
-  font-size: 14px;
-  gap: 18px;
-  margin-top: 24px;
-}
-.bookProgress .bar {
-  flex: 1;
-}
-.bookProgress b {
-  color: var(--accent);
-}
 .dayReport p {
   margin-top: 6px;
 }
@@ -1435,13 +1421,6 @@ dialog h1 {
     margin: 7px -6px 0;
   }
 
-  .bookProgress {
-    font-size: 12px;
-    gap: 6px;
-  }
-  .bookProgress .link {
-    font-size: 12px;
-  }
   .pron button {
     font-size: 14px;
     padding: 5px 8px;
@@ -1533,9 +1512,6 @@ dialog h1 {
   }
   .flash .question {
     min-height: clamp(145px, 31svh, 280px);
-  }
-  .bookProgress {
-    gap: 9px;
   }
 }
 
@@ -3325,6 +3301,15 @@ nav::after {
   .top .brand { font-size:18px }
 }
 @media (max-width:700px) {
+  body:not([data-page=study]) .top::after {
+    content: '';
+    position: fixed;
+    inset: auto 0 0;
+    height: calc(94px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--bg) 26%);
+    pointer-events: none;
+    z-index: 6;
+  }
   header .top nav {
     --gutter: 5px;
     position:fixed;
