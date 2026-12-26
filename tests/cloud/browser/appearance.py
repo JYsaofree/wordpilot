@@ -135,6 +135,14 @@ def journey():
     check(p.locator('.grade2').is_visible() and
           '3 / 5' in p.locator('.lesson .section').first.inner_text(),
           'Fast grading and next-card reveal each run once')
+    tap('grade 2')
+    tap('reveal')
+    p.wait_for_timeout(300)
+    tap('grade 1')
+    tap('reveal')
+    check(p.locator('.grade2').is_visible() and
+          '5 / 5' in p.locator('.lesson .section').first.inner_text(),
+          'A deliberate middle rating and same-position next reveal remain responsive')
     p.emulate_media(reduced_motion='reduce')
     tap('go home')
     tap('go library')

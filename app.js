@@ -18,8 +18,8 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=25'
-import { installTide } from './tide.js?v=25'
+import { createPanel } from './cloud/panel.mjs?v=26'
+import { installTide } from './tide.js?v=26'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -158,7 +158,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#142424' : '#faf8f0'
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#181e1a' : '#f6f7f3'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -175,7 +175,7 @@ function head() {
   // Preserve the rail, focus and in-flight gestures during screen and sync updates.
   if (!$('header nav')) {
     $('header').innerHTML = `<div class="top wrap">
-      ${btn('go home', '<img src="./assets/mark.png" alt="">芽记单词', 'brand')}
+      ${btn('go home', '<span class="brandMark">' + icon('sprout', 23) + '</span>芽记<span class="brandType">单词</span>', 'brand', '芽记单词首页')}
       <nav aria-label="主要页面"><span class="dropLens" aria-hidden="true"></span>${Object.entries(nav)
         .map(([id, [text, i]]) => btn('go ' + id, icon(i, 20) + '<span>' + text + '</span>'))
         .join('')}</nav>
@@ -291,12 +291,11 @@ function home() {
   const total = keys(s.book).length
   const remaining = Math.min(plan(), total - learned)
   const session = s.session
-  const progress = percent(learned, total)
-  let title = '今天的计划已完成'
+  let title = '<span>今日计划</span><strong class="taskDone">完成了</strong>'
   let action = '自由练习'
   let hint = '可以试试下方的专项练习'
   if (session) {
-    title = `还剩 <em>${session.items.length - session.index}</em> 个单词`
+    title = `<span>继续上次的学习</span><strong><em>${session.items.length - session.index}</em><small>词待完成</small></strong>`
     action = '继续学习'
     const bookLabel =
       session.book && session.book !== s.book && session.mode === 'learn'
@@ -307,19 +306,19 @@ function home() {
       modes[session.mode] +
       ' · 第 ' + (session.index + 1) + ' / ' + session.items.length + ' 词'
   } else if (due) {
-    title = `先复习 <em>${due}</em> 个单词`
+    title = `<span>到期复习优先</span><strong><em>${due}</em><small>词待复习</small></strong>`
     action = '开始复习'
     hint = '全部词书 · 本组 ' + Math.min(due, s.batch) + ' 词'
   } else if (!total) {
-    title = '建立自己的词书'
+    title = '<span>我的词书</span><strong class="taskDone">从一词开始</strong>'
     action = '添加单词'
     hint = '支持批量粘贴单词和释义'
   } else if (remaining) {
-    title = `今天学 <em>${remaining}</em> 个新词`
+    title = `<span>今天的新词计划</span><strong><em>${remaining}</em><small>词待学习</small></strong>`
     action = '开始学习'
     hint = '本组 ' + Math.min(remaining, s.batch) + ' 词'
   } else if (learned === total) {
-    title = '这本词书学完了'
+    title = '<span>这本词书</span><strong class="taskDone">学完了</strong>'
     hint = '切换词书或巩固已学单词'
   }
   const weak = weakWords()
@@ -329,29 +328,37 @@ function home() {
   const completed = today.new || today.answers || today.review
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
   return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
+  <div class="todayHeading row"><div><p class="dateline">${date}</p><h1>今日学习</h1></div>
+    ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
+  </div>
+  <div class="todayGrid">
   <section class="hero" data-due="${due}">
-    <div class="folio row">
-      ${btn('switch', icon('book-open', 18) + name(s.book) + icon('chevron-down', 15), 'switch', '切换词书')}
-      ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
-    </div>
     <div class="agenda">
-      <div class="dateline">${date}</div>
       <h1>${title}</h1>
       <p>${hint}${!session && !due && remaining > s.batch ? '　·　共 ' + Math.ceil(remaining / s.batch) + ' 组' : ''}</p>
       ${session ? bar(session.index, session.items.length) : ''}
     </div>
     <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
+      <img src="./assets/bud.png" alt="" width="80" height="80">
       <span hidden>${message}</span>
     </button>
     ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
   </section>
+  <section class="currentBook">
+    <div class="bookMeta"><small>正在学习</small>${btn('switch', '换本词书' + icon('arrow-right', 16), 'link', '切换词书')}</div>
+    <div class="bookPreview"><span class="cover ${s.book}" aria-hidden="true">${books[s.book][1]}</span>
+      <div><h2>${name(s.book)}</h2><p>${fmt(total)} 个单词${learned ? ' · 已学 ' + fmt(learned) : ''}</p></div>
+    </div>
+    <div class="bookCompletion">${bar(learned, total)}<div class="row"><small>${learned ? '已学 ' + fmt(learned) + ' 词' : '从第一组开始积累'}</small>${btn('list ' + s.book, '查看词书' + icon('chevron-right', 14), 'link')}</div></div>
+  </section>
+  </div>
   ${weak.length || next ? `<div class="todayPath">
     ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : ' · ' + esc(word(weak[0]).w)), 'link') : ''}
     ${next}
   </div>` : ''}
   <section class="quick">
     <div class="row"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
-    <div class="drills">${shortcuts.map(shortcut).join('')}</div>
+    <div class="drills">${shortcuts.filter((mode) => mode !== 'random').map(shortcut).join('')}</div>
   </section>
   ${completed ? `<section class="journal">
     <div class="row"><h2>今日足迹</h2>${btn('go stats', '连续 ' + streak(s.days) + ' 天' + icon('chevron-right', 16), 'link')}</div>
@@ -361,11 +368,7 @@ function home() {
       ${btn('go stats', today.seconds >= 60 ? Math.floor(today.seconds / 60) + ' 分钟' : '不足 1 分钟')}
     </div>
     <div class="week">${week()}</div>
-  </section>` : ''}
-  ${learned ? `<div class="bookProgress">
-    ${btn('go library', icon('library', 17) + name(s.book) + icon('chevron-right', 14), 'link')}
-    ${bar(learned, total)}<span>${fmt(learned)} / ${fmt(total)} 词</span><b>${progress}%</b>
-  </div>` : ''}`
+  </section>` : ''}`
 }
 function bookRow(b) {
   return `<div class="row bookrow"><div class="inline"><span class="cover ${b}">${books[b][1]}</span><div><b>${name(b)}</b><small>${fmt(keys(b).length)} 词${studied(b).length ? ' · 已学 ' + studied(b).length : ''}</small></div></div>
@@ -889,14 +892,14 @@ function companion(item) {
   const mood = last === 2 ? 'grow' : last === 0 || last === 1 ? 'again' : 'think'
   const tag = word(item.k).zh.match(/^[a-z]+\./i)?.[0]
   return `<div class="thinking ${mood}">
-    <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
-      <img src="./assets/bud.png" alt="" width="112">
-    </button>
     <b>它是什么意思？</b>
     <div class="recallHints">
       ${tag ? btn('clue', item.hint ? '词性 · ' + esc(tag) : '看看词性', 'link') : ''}
       ${word(item.k).ex ? btn('context', icon('book-open', 16) + '看看语境', 'link') : ''}
     </div>
+    <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
+      <img src="./assets/bud.png" alt="" width="44">
+    </button>
     <small class="gestureTip" aria-hidden="true">${icon('arrow-left',14)} 左右滑动翻卡 ${icon('arrow-right',14)}</small>
   </div>`
 }
@@ -1825,12 +1828,18 @@ let lastCardClick
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-act]')
   if (button) {
-    // A second click on the same spot must not rate the card that just flipped.
+    // Ignore the immediate second tap of a flip. Browser click counts can also
+    // include a deliberate rating, so scope the guard to this short transition.
     const cardAction = button.matches('[data-act^="grade "], [data-act="reveal"]')
     if (e.detail && cardAction) {
       const { clientX: x, clientY: y } = e
-      if (e.detail > 1 && lastCardClick && Math.hypot(x - lastCardClick.x, y - lastCardClick.y) <= 8) return
-      lastCardClick = { x, y }
+      const now = performance.now()
+      if (
+        e.detail > 1 && lastCardClick?.action === 'reveal' &&
+        button.dataset.act.startsWith('grade ') && now - lastCardClick.at < 250 &&
+        Math.hypot(x - lastCardClick.x, y - lastCardClick.y) <= 8
+      ) return
+      lastCardClick = { x, y, at: now, action: button.dataset.act }
     } else lastCardClick = undefined
     e.preventDefault()
     act(button.dataset.act, button)
@@ -1999,7 +2008,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=25', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=26', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
