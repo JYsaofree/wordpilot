@@ -18,9 +18,9 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=31meadow1'
-import { YajiBuddy, YajiField } from './buddy.js?v=31meadow1'
-import { installTide } from './tide.js?v=31meadow1'
+import { createPanel } from './cloud/panel.mjs?v=31meadow2'
+import { YajiBuddy, YajiField } from './buddy.js?v=31meadow2'
+import { installTide } from './tide.js?v=31meadow2'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -285,7 +285,6 @@ function when(time) {
   return label + ' ' + date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-
 // A short detour, deliberately independent of scheduling, scoring and the daily target.
 let mail = [], letterNo = 0
 function openMail() {
@@ -306,7 +305,8 @@ function openMail() {
   const candidates = illustrated.length >= 3 ? illustrated : source
   const start = dayNumber % candidates.length
   const step = Math.max(1, Math.floor(candidates.length / 3))
-  mail = Array.from({length: Math.min(3, candidates.length)}, (_, i) => candidates[(start+i*step) % candidates.length])
+  mail = Array.from({ length: Math.min(3, candidates.length) },
+    (_, i) => candidates[(start + i * step) % candidates.length])
   letterNo = 0
   displayMail()
 }
@@ -318,7 +318,7 @@ function displayMail() {
     <div class="fd-postmark"><span>${esc(name(s.book))}</span><span>${letterNo + 1} / ${mail.length}</span></div>
     <div class="fd-card">
       <div class="fd-cardFace">${YajiField.trail}${YajiField.seal}
-        <div class="fd-topline"><span>${Object.hasOwn(s.cards,k) ? '还记得我吗？' : '送你一个词'}</span>${star(k)}</div>
+        <div class="fd-topline"><span>${Object.hasOwn(s.cards, k) ? '还记得我吗？' : '送你一个词'}</span>${star(k)}</div>
         <h3 lang="en">${esc(entry.w)}</h3>${pronunciation(k)}
       </div>
       <div class="fd-letterBody" hidden>
@@ -328,25 +328,23 @@ function displayMail() {
     </div>
     <div class="fd-letterTools">${btn('openLetter','拆开看词义 ' + icon('chevron-down',16),'primary wide')}</div>
     <p class="fd-footnote">随手读一读，不计入学习进度</p></div>`, 'fd-mail')
-  modal.querySelector('#title').tabIndex = -1
-  modal.querySelector('#title').focus({preventScroll:true})
+  focusReadingStart(modal.querySelector('#title'))
 }
-function unfoldLetter(){
+function unfoldLetter() {
   const paper = modal.querySelector('.fd-letterBody')
   if (!paper || !paper.hidden) return
   paper.hidden = false
   modal.querySelector('.fd-letter').classList.add('is-open')
-  tide.animate(paper,[{opacity:.25,translate:'0 -9px'},{opacity:1,translate:'none'}],325)
+  tide.animate(paper, [{ opacity: .25, translate: '0 -9px' }, { opacity: 1, translate: 'none' }], 325)
   const tools = modal.querySelector('.fd-letterTools')
-  tools.innerHTML = letterNo+1 === mail.length
+  tools.innerHTML = letterNo + 1 === mail.length
     ? btn('close', '读完啦 ' + icon('check',18), 'primary wide')
     : btn('nextLetter', '下一封 ' + icon('arrow-right',17), 'primary wide')
-  paper.tabIndex=-1
-  paper.focus({preventScroll:true})
-  const diff=paper.getBoundingClientRect().top-modal.getBoundingClientRect().bottom+126
-  if(diff>0)modal.scrollBy(0,diff)
+  focusReadingStart(paper)
+  const readingSpace = Math.min(paper.offsetHeight, 126)
+  const overflow = paper.getBoundingClientRect().top + readingSpace - modal.getBoundingClientRect().bottom
+  if (overflow > 0) modal.scrollBy(0, overflow)
 }
-
 
 function greeting(message) {
   return `<button class="greet" data-act="greet" aria-label="和小兔打招呼，按住可以摸摸头" aria-expanded="false">
@@ -1622,7 +1620,7 @@ function act(action, button, event) {
       unfoldLetter()
       break
     case 'nextLetter':
-      if (modal.open && modal.classList.contains('fd-mail') && letterNo+1 < mail.length) {
+      if (modal.open && modal.classList.contains('fd-mail') && letterNo + 1 < mail.length) {
         letterNo++
         displayMail()
       }
@@ -2117,7 +2115,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=31meadow1', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=31meadow2', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {

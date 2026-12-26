@@ -20,8 +20,10 @@ def encoded(file):
     return base64.b64encode(file.read_bytes()).decode("ascii")
 
 
-html = read("index.html").replace(
-    '<script src="./appearance.js"></script>', '<script>' + read('appearance.js') + '</script>'
+html = re.sub(
+    r'<script src="\./appearance\.js(?:\?v=[^"]+)?"></script>',
+    lambda m: "<script>" + read("appearance.js") + "</script>",
+    read("index.html"),
 )
 # The self-contained, guest-only file inlines its local assets and scripts.
 html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", html)
