@@ -18,9 +18,9 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=30'
-import { YajiBuddy } from './buddy.js?v=30'
-import { installTide } from './tide.js?v=30'
+import { createPanel } from './cloud/panel.mjs?v=31meadow1'
+import { YajiBuddy, YajiField } from './buddy.js?v=31meadow1'
+import { installTide } from './tide.js?v=31meadow1'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -159,7 +159,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#1c1b28' : '#f7f5ee'
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0e1c26' : '#f6f8f1'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -177,7 +177,7 @@ function head() {
   // Preserve the rail, focus and in-flight gestures during screen and sync updates.
   if (!$('header nav')) {
     $('header').innerHTML = `<div class="top wrap">
-      ${btn('go home', '<span class="brandMark">' + icon('sprout', 23) + '</span>芽记<span class="brandType">单词</span>', 'brand', '芽记单词首页')}
+      ${btn('go home', '<span class="brandMark">' + YajiField.emblem + '</span>芽记<span class="brandType">单词</span>', 'brand', '芽记单词首页')}
       <nav aria-label="主要页面"><span class="dropLens" aria-hidden="true"></span>${Object.entries(nav)
         .map(([id, [text, i]]) => btn('go ' + id, icon(i, 20) + '<span>' + text + '</span>'))
         .join('')}</nav>
@@ -230,9 +230,8 @@ function go(to) {
   tide.enter(from, to, garden)
 }
 function shortcut(m) {
-  const symbols = { spell: 'notebook-pen', listen: 'volume-2', blank: 'book-open', errors: 'refresh-cw', random: 'repeat' }
   const description = m === 'errors' && errors().length ? errors().length + ' 个错词' : labels[m]
-  return btn('start ' + m, icon(symbols[m], 23) + `<div>${modes[m]}<small>${description}</small></div>`, 'drill')
+  return btn('start ' + m, YajiField.tool(m) + `<div>${modes[m]}<small>${description}</small></div>`, 'drill')
 }
 function week() {
   const offset = (new Date().getDay() + 6) % 7
@@ -285,6 +284,69 @@ function when(time) {
   const label = day(0, date) === day() ? '今天' : day(0, date) === day(1) ? '明天' : day(0, date)
   return label + ' ' + date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
+
+
+// A short detour, deliberately independent of scheduling, scoring and the daily target.
+let mail = [], letterNo = 0
+function openMail() {
+  const busy = new Set((s.session?.items || []).map(item => item.k))
+  const pool = keys(s.book).filter(k => !busy.has(k) && word(k)?.zh)
+  if (!pool.length) {
+    notify(s.session ? '先学完这一组，再来收信吧' : '收进几个单词后，小兔就能寄信啦')
+    return
+  }
+  const dayNumber = Math.floor(Date.parse(day()) / 86400000)
+  const recent = pool.filter(k => Object.hasOwn(s.cards, k))
+  const source = recent.length >= 3 ? recent : pool
+  // Give short, contextual examples priority in a pocket-sized reading break.
+  const illustrated = source.filter(k => {
+    const w = word(k)
+    return w.ex && w.ex[0].length <= 95 && w.zh.length <= 48
+  })
+  const candidates = illustrated.length >= 3 ? illustrated : source
+  const start = dayNumber % candidates.length
+  const step = Math.max(1, Math.floor(candidates.length / 3))
+  mail = Array.from({length: Math.min(3, candidates.length)}, (_, i) => candidates[(start+i*step) % candidates.length])
+  letterNo = 0
+  displayMail()
+}
+function displayMail() {
+  const k = mail[letterNo]
+  const entry = word(k)
+  if (!entry) return modal.close()
+  show('小兔来信', `<div class="fd-letter">
+    <div class="fd-postmark"><span>${esc(name(s.book))}</span><span>${letterNo + 1} / ${mail.length}</span></div>
+    <div class="fd-card">
+      <div class="fd-cardFace">${YajiField.trail}${YajiField.seal}
+        <div class="fd-topline"><span>${Object.hasOwn(s.cards,k) ? '还记得我吗？' : '送你一个词'}</span>${star(k)}</div>
+        <h3 lang="en">${esc(entry.w)}</h3>${pronunciation(k)}
+      </div>
+      <div class="fd-letterBody" hidden>
+        <strong>${esc(entry.zh)}</strong>
+        ${entry.ex ? exampleText(k) : ''}
+      </div>
+    </div>
+    <div class="fd-letterTools">${btn('openLetter','拆开看词义 ' + icon('chevron-down',16),'primary wide')}</div>
+    <p class="fd-footnote">随手读一读，不计入学习进度</p></div>`, 'fd-mail')
+  modal.querySelector('#title').tabIndex = -1
+  modal.querySelector('#title').focus({preventScroll:true})
+}
+function unfoldLetter(){
+  const paper = modal.querySelector('.fd-letterBody')
+  if (!paper || !paper.hidden) return
+  paper.hidden = false
+  modal.querySelector('.fd-letter').classList.add('is-open')
+  tide.animate(paper,[{opacity:.25,translate:'0 -9px'},{opacity:1,translate:'none'}],325)
+  const tools = modal.querySelector('.fd-letterTools')
+  tools.innerHTML = letterNo+1 === mail.length
+    ? btn('close', '读完啦 ' + icon('check',18), 'primary wide')
+    : btn('nextLetter', '下一封 ' + icon('arrow-right',17), 'primary wide')
+  paper.tabIndex=-1
+  paper.focus({preventScroll:true})
+  const diff=paper.getBoundingClientRect().top-modal.getBoundingClientRect().bottom+126
+  if(diff>0)modal.scrollBy(0,diff)
+}
+
 
 function greeting(message) {
   return `<button class="greet" data-act="greet" aria-label="和小兔打招呼，按住可以摸摸头" aria-expanded="false">
@@ -352,19 +414,22 @@ function home() {
   const completed = today.new || today.answers || today.review
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
   return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
-  <div class="todayHeading row"><p class="dateline">${date}</p>
+  <section class="todayGrid hero" data-due="${due}">
+  ${YajiField.field}
+  <div class="todayHeading row"><p class="dateline">${icon('sprout',16)}${date}</p>
     ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
   </div>
-  <section class="todayGrid hero" data-due="${due}">
     <div class="agenda">
       <h1>${title}</h1>
-      <div class="taskDetail">${hint}${session?.index ? bar(session.index, session.items.length) : ''}</div>
+      <div class="taskDetail"><span>${esc(hint)}</span>${session?.index ? bar(session.index, session.items.length) : ''}</div>
     </div>
     ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
     <div class="currentBook">
       <div class="bookPlate budGarden">
-        ${YajiBuddy.draw('garden', today.new || 0, s.goal)}
-        ${btn('list ' + s.book, books[s.book][1] + bookmark, 'cover ' + s.book, '打开' + name(s.book))}
+        ${YajiBuddy.draw('garden', today.new || 0, s.goal, true)}
+        ${YajiField.butterfly}
+        ${total ? btn('mail', YajiField.seal + '<span>拆信</span>', 'fd-envelope', '拆开小兔来信') : ''}
+        ${btn('list ' + s.book, YajiField.coverArt(s.book) + books[s.book][1] + bookmark, 'cover ' + s.book, '打开' + name(s.book))}
         ${greeting(message)}
       </div>
       <div class="bookCaption">
@@ -396,7 +461,7 @@ function bookRow(b, browse = false) {
   const total = keys(b).length
   const caption = !total ? '添加或导入自己的词汇'
     : learned === total ? '已学完整本' : '还有 ' + fmt(total - learned) + ' 个新词'
-  const label = `<span class="cover ${b}">${books[b][1]}</span>
+  const label = `<span class="cover ${b}">${YajiField.coverArt(b)}${books[b][1]}</span>
     <span class="bookInfo"><b>${name(b)}${browse ? icon('chevron-right', 14) : ''}</b>
     <small>${browse ? caption : fmt(total) + ' 词'}${learned ? ' · 已学 ' + fmt(learned) : ''}</small>
     ${browse && learned ? bar(learned, total) : ''}</span>`
@@ -944,7 +1009,7 @@ function study() {
     <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${modes[a.mode]}</b><span>${a.index + 1} / ${a.items.length}</span></div>${bar(a.index, a.items.length)}
     <section class="panel flash ${answer ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
       <div class="paper" tabindex="0" aria-label="单词卡">
-        <div class="wordFace">
+        <div class="wordFace">${visible ? YajiField.trail : ''}
           <div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>
           ${!answer && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : progress}
           ${visible ? star(k) : ''}</div>
@@ -1550,6 +1615,18 @@ function act(action, button, event) {
   const [cmd, ...parts] = action.split(' '),
     k = parts.join(' ')
   switch (cmd) {
+    case 'mail':
+      openMail()
+      break
+    case 'openLetter':
+      unfoldLetter()
+      break
+    case 'nextLetter':
+      if (modal.open && modal.classList.contains('fd-mail') && letterNo+1 < mail.length) {
+        letterNo++
+        displayMail()
+      }
+      break
     case 'go':
       go(k)
       break
@@ -2040,7 +2117,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=30', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=31meadow1', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {

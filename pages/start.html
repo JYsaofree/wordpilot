@@ -7,25 +7,25 @@
   <meta name="referrer" content="no-referrer">
   <title>打开芽记单词</title>
   <style>
-    body { margin:0; background:#f7f5ee; color:#22213a; display:grid; place-content:center; min-height:100svh; font:16px/1.6 system-ui; text-align:center }
+    body { margin:0; background:#f6f8f1; color:#22213a; display:grid; place-content:center; min-height:100svh; font:16px/1.6 system-ui; text-align:center }
     img { margin:auto; width:78px; border-radius:24px }
     a { color:inherit; padding:10px }
-    @media(prefers-color-scheme:dark){body{background:#1c1b28;color:#f2ebf9}}
+    @media(prefers-color-scheme:dark){body{background:#0e1c26;color:#f2ebf9}}
   </style>
 </head>
 <body>
   <img src="./yaji/assets/mark.png" alt="芽记单词">
   <p role="status">正在打开芽记单词…</p>
-  <a href="./yaji/?v=30">直接进入</a>
+  <a href="./yaji/?v=31meadow1">直接进入</a>
   <script>
     // Outside the old offline worker's scope. Keep data and authentication on the same origin.
     async function start() {
-      const enter = () => location.replace('./yaji/?v=30')
+      const enter = () => location.replace('./yaji/?v=31meadow1')
       const sw = navigator.serviceWorker
       if (!sw) return enter()
       const previous = await sw.getRegistration('./yaji/')
       if (!previous?.active || previous.scope !== new URL('./yaji/',location.href).href) return enter()
-      const reg = await sw.register('./yaji/sw.js?v=30', {scope: './yaji/', updateViaCache:'none'})
+      const reg = await sw.register('./yaji/sw.js?v=31meadow1', {scope: './yaji/', updateViaCache:'none'})
       const worker = reg.installing || reg.waiting || reg.active
       function check() {
         if (worker.state === 'activated') enter()
