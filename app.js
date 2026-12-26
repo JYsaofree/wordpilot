@@ -18,8 +18,8 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=28'
-import { installTide } from './tide.js?v=28'
+import { createPanel } from './cloud/panel.mjs?v=29'
+import { installTide } from './tide.js?v=29'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -292,13 +292,13 @@ function home() {
   const remaining = Math.min(plan(), total - learned)
   const session = s.session
   let title = '今日计划完成'
-  let workload = ''
   let action = '自由练习'
-  let hint = '可以试试下方的专项练习'
+  let hint = '今天新学了 ' + (today.new || 0) + ' 个词'
+  let message = '辛苦啦，明天见'
   if (session) {
-    title = '接着学吧'
-    workload = `还剩 ${session.items.length - session.index} 个词`
+    title = `这组还剩 <span class="taskCount"><em>${session.items.length - session.index}</em> 词</span>`
     action = '继续学习'
+    message = session.index ? '接着上次的进度来吧' : '从这组的第一个词开始吧'
     const bookLabel =
       session.book && session.book !== s.book && session.mode === 'learn'
         ? name(session.book) + ' · '
@@ -308,56 +308,58 @@ function home() {
       modes[session.mode] +
       ' · 第 ' + (session.index + 1) + ' / ' + session.items.length + ' 词'
   } else if (due) {
-    title = '先复习旧词'
-    workload = `${due} 个词到期`
+    title = `先复习 <span class="taskCount"><em>${due}</em> 个旧词</span>`
     action = '开始复习'
-    hint = '全部词书 · 本组 ' + Math.min(due, s.batch) + ' 词'
+    hint = '到期复习 · 本组 ' + Math.min(due, s.batch) + ' 词'
+    message = '先看看还记得多少'
   } else if (!total) {
     title = '写下第一个词'
     action = '添加单词'
     hint = '支持批量粘贴单词和释义'
+    message = '想把哪个词收进来？'
   } else if (remaining) {
     title = `今日学 <span class="taskCount"><em>${remaining}</em> 个新词</span>`
     action = '开始学习'
     hint = '本组 ' + Math.min(remaining, s.batch) + ' 词'
+    message = '一起学完这组吧'
   } else if (learned === total) {
     title = '这本词书学完了'
     hint = '切换词书或巩固已学单词'
+    message = '整本都学完啦！'
   }
+  let bookCount = total ? fmt(total) + ' 个单词' : '待添加单词'
+  if (learned) bookCount = '已学 ' + fmt(learned) + ' / ' + fmt(total) + ' 词'
+  const bookmark = learned || (session && session.book === s.book && total)
+    ? '<i class="bookmark" aria-hidden="true"></i>' : ''
   const weak = weakWords()
   const next = due ? '' : upcoming()
-  const message = session ? '上次那组，接着来吧' : due ? '先看看还记得多少' :
-    remaining ? '一起学完这组吧' : '今天的计划完成啦'
   const completed = today.new || today.answers || today.review
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
   return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
   <div class="todayHeading row"><p class="dateline">${date}</p>
     ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
   </div>
-  <div class="todayGrid">
-  <section class="hero" data-due="${due}">
+  <section class="todayGrid hero" data-due="${due}">
     <div class="agenda">
       <h1>${title}</h1>
-      <p>${workload ? workload + ' · ' : ''}${hint}</p>
-      ${session ? bar(session.index, session.items.length) : ''}
+      <div class="taskDetail">${hint}${session?.index ? bar(session.index, session.items.length) : ''}</div>
     </div>
     ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
-  </section>
-  <section class="currentBook">
-    <div class="bookPlate">
-      ${btn('list ' + s.book, books[s.book][1] + (session || completed ? '<i class="bookmark" aria-hidden="true"></i>' : ''), 'cover ' + s.book, '打开' + name(s.book))}
-      <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
-        <span hidden>${message}</span>
-      </button>
+    <div class="currentBook">
+      <div class="bookPlate">
+        ${btn('list ' + s.book, books[s.book][1] + bookmark, 'cover ' + s.book, '打开' + name(s.book))}
+        <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
+          <span hidden role="status">${message}</span>
+        </button>
+      </div>
+      <div class="bookCaption">
+        ${btn('list ' + s.book, '<b>' + name(s.book) + '</b><small>' + bookCount + '</small>', 'bookTitle')}
+        ${btn('switch', '换书' + icon('chevron-down', 16), 'link', '切换词书')}
+      </div>
     </div>
-    <div class="bookCaption">
-      ${btn('list ' + s.book, '<b>' + name(s.book) + '</b><small>' + (learned ? '已学 ' + fmt(learned) + ' / ' + fmt(total) + ' 词' : fmt(total) + ' 个单词') + '</small>', 'bookTitle')}
-      ${btn('switch', icon('chevron-down', 18), 'link', '切换词书')}
-    </div>
   </section>
-  </div>
   ${weak.length || next ? `<div class="todayPath">
-    ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : ' · ' + esc(word(weak[0]).w)), 'link') : ''}
+    ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : '<span>· ' + esc(word(weak[0]).w) + '</span>'), 'link') : ''}
     ${next}
   </div>` : ''}
   <section class="quick">
@@ -1832,17 +1834,23 @@ function act(action, button) {
 // particular answer, so another card (or a new reveal) can never inherit it.
 let pointerReveal
 function repeatsReveal(e) {
-  if (!pointerReveal || pointerReveal.answer !== answer || !e.detail) return false
+  if (!pointerReveal || pointerReveal.answer !== answer) return false
   const { x, y, time, type } = pointerReveal
   if (type !== e.pointerType || e.timeStamp - time >= 250) return false
-  // Click counts may restart when the DOM target changes.
-  return Math.hypot(e.clientX - x, e.clientY - y) <= (type === 'touch' ? 22 : 16)
+  if (Math.hypot(e.clientX - x, e.clientY - y) > (type === 'touch' ? 22 : 16)) return false
+  // Measure a burst between adjacent clicks, but keep the original center
+  // so that moving to another rating always works, even after a stray tap.
+  pointerReveal.time = e.timeStamp
+  return true
 }
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-act]')
   if (button) {
     e.preventDefault()
-    if (button.classList.contains('grade') && repeatsReveal(e)) return
+    if (button.classList.contains('grade') && e.detail) {
+      if (repeatsReveal(e)) return
+      tide.burst(e, button)
+    }
     pointerReveal = undefined
     act(button.dataset.act, button)
     if (button.dataset.act === 'reveal' && e.detail && answer) {
@@ -2013,7 +2021,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=28', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=29', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {

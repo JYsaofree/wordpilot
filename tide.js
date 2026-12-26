@@ -2,7 +2,7 @@
 export function installTide({main, modal, routes, go, reduced}) {
   let rail, lens, buttons, selected = -1, gesture, pressed, frame, lastFrame
   let x, target, speed = 0, wide = 1, lastClick, scrollFrame, scrollEnd
-  let preview = -1, stretchSpeed = 0
+  let preview = -1, stretchSpeed = 0, rebound
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
   const media = matchMedia('(max-width: 700px)')
   const active = () => document.body.dataset.page
@@ -137,7 +137,8 @@ export function installTide({main, modal, routes, go, reduced}) {
     pressed = el.closest('button:enabled,summary')
     if (pressed) {
       pressed.classList.add('fingerDown')
-      if (!pressed.matches('.companion')) burst(e, pressed)
+      // Ratings show their color only after the click passes the reveal guard.
+      if (!pressed.matches('.companion,.grade')) burst(e, pressed)
     }
     if (modal.open) return
     let kind
@@ -158,6 +159,7 @@ export function installTide({main, modal, routes, go, reduced}) {
     gesture = {kind, rect, id:e.pointerId, start:e.clientX, top:e.clientY, index:selected, dx:0,
       since:performance.now(), capture:pressed || el, original:el, node:kind==='card'?el.closest('.flash'):main}
     if (kind === 'nav') {
+      rebound?.cancel()
       const index = near((e.clientX - rect.left) / rect.width * labels.length)
       gesture.index = index
       rail.classList.add('held')
@@ -255,6 +257,13 @@ export function installTide({main, modal, routes, go, reduced}) {
       const idx = inside ? near((e.clientX - g.rect.left) / g.rect.width * buttons.length) : selected
       rail.classList.remove('held')
       light(-1)
+      // A quick tap can finish before the spring's first frame. Use the
+      // independent scale property so the lens keeps moving toward the tab.
+      if (inside && !g.drag) {
+        rebound = animate(lens, [
+          { scale: '.96 .89' }, { scale: '1.03 1.06', offset: .42 }, { scale: '1' }
+        ], 270)
+      }
       if (inside && idx !== selected) go(labels[idx])
       else {
         aim(Math.max(idx,0))
@@ -392,5 +401,5 @@ export function installTide({main, modal, routes, go, reduced}) {
       {scale:'.8'}, {scale:'1.22', translate:'0 -3px', offset:.47}, {scale:'1',translate:'0 0'}
     ], 390)
   }
-  return {select, enter, animate, cancel}
+  return {select, enter, animate, cancel, burst}
 }
