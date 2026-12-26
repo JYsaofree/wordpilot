@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v23-tide'
+const cacheName = prefix + 'app-v24-tide'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -50,7 +50,7 @@ self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
   const changed = new Set(['./', 'index.html', 'style.css', 'app.js', 'tide.js', 'cloud/panel.mjs', 'cloud/access.mjs'])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=23' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=24' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()))
