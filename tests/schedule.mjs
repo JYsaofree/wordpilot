@@ -153,7 +153,10 @@ assert.equal(study.cards.focus.dueTest, undefined)
 trial('review', 0, time + 600000, true)
 trial('review', 2, time + 1200000)
 assert.deepEqual(study.cards.focus.dueTest, { date: '2026-03-01', correct: false, hint: true })
-trial('review', 2, time + 86400000 * 400)
+// Advance local calendar days. A fixed number of hours can cross midnight after DST starts.
+const laterReview = new Date(time)
+laterReview.setDate(laterReview.getDate() + 400)
+trial('review', 2, laterReview.getTime())
 assert.deepEqual(study.cards.focus.dueTest, {
   date: day(400, time), correct: true, hint: false,
 })

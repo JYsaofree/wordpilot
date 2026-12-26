@@ -6,7 +6,7 @@ const messages = {
   invalid: '信息不匹配，请检查用户名和恢复码或当前密码。',
   unavailable: '该用户名或其大小写变体已被使用。请换个用户名或直接登录。',
   slow: '操作太频繁，请等一分钟再试。',
-  full: '20 个账号已满。你仍可以登录原账号或以游客身份学习。',
+  full: '注册名额已满。你仍可以登录原账号或以游客身份学习。',
   rotated: '恢复码已更新，密码还没有改好。请用刚保存的新恢复码重试。',
   code_incomplete: '恢复码未保存成功。请用密码登录后，选择「设置恢复码」。',
   closed: '注册还没有开放。可以先以游客身份学习。',
@@ -101,7 +101,7 @@ export function accountForms({
       'autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24"',
     )
   const info =
-    '<details class="dataInfo"><summary>我的进度存在哪里？</summary><p>游客记录只在这个浏览器中，清理网站数据后可能丢失。登录后，新进度、笔记和设置会同步到芽记的 Supabase 项目（韩国首尔）。旧游客记录需要你确认后才复制。</p><p>学习记录和登录状态会保存在设备上。请使用个人设备，换设备前先同步或导出备份。不要把密码或恢复码发给任何人。</p></details>'
+    '<details class="dataInfo"><summary>我的进度存在哪里？</summary><p>游客进度只保存在当前浏览器，清除网站数据会丢失。登录后，新进度、笔记和学习设置会同步到云端。原有游客记录经你确认后才会复制。</p><p>本机会保留学习记录和登录状态。请使用个人设备，换设备前先确认同步完成或导出备份。请妥善保管密码和恢复码。</p></details>'
   const link = (act, title) =>
     '<button type="button" class="link" data-form="' + act + '">' + title + '</button>'
   function mount(mode = 'login', account = '', readyMessage = '') {
@@ -141,7 +141,7 @@ export function accountForms({
           '">注册</button></div>'
         : '') +
         banner(title, explain) +
-        (join ? '<div class="seatLine" aria-live="polite">正在查询注册名额…</div>' : '') +
+        (join ? '<div class="seatLine" aria-live="polite">正在检查注册状态…</div>' : '') +
         '<form class="accessForm" id="' +
         (login ? 'yajiLogin' : 'yajiAccess') +
         '" method="post">' +
@@ -200,12 +200,10 @@ export function accountForms({
     let available = !join
     if (join)
       capacity()
-        .then(({ total, remaining }) => {
+        .then(({ remaining }) => {
           if (!form.isConnected) return
           const line = root.querySelector('.seatLine')
-          line.textContent = remaining
-            ? '本期共 ' + total + ' 个账号，还可注册 ' + remaining + ' 个'
-            : '本期 20 个账号已满，原有账号仍可登录。'
+          line.textContent = remaining ? '' : messages.full
           available = remaining > 0
           submitEl.disabled = !available
           if (!available) form.hidden = true
@@ -213,7 +211,7 @@ export function accountForms({
         .catch(() => {
           if (!form.isConnected) return
           root.querySelector('.seatLine').textContent = navigator.onLine
-            ? '暂时查不到名额，请稍后再试。'
+            ? '暂时无法注册，请稍后再试。'
             : '当前离线，联网后再来注册。'
           form.hidden = true
         })
