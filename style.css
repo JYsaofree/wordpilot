@@ -4216,10 +4216,31 @@ main .shelf .bookrow>.sub{border-radius:14px}
 }
 
 /* The short letter uses existing audio and star controls. */
-dialog.fd-mail {width:min(452px,94vw);padding:18px 22px 15px;background:var(--fd-surface);border-radius:27px;overflow-x:hidden;border:1px solid var(--line);box-shadow:0 18px 70px #102c3345}
-dialog.fd-mail .modalTitle{margin:0;min-height:44px;background:var(--fd-surface)}
+dialog.fd-mail {
+  --mail-gutter: 22px;
+  --mail-title-inset: 12px;
+  width: min(452px, 94vw);
+  padding: 0 var(--mail-gutter) 15px;
+  scroll-padding-top: calc(53px + var(--mail-title-inset));
+  background: var(--fd-surface);
+  border: 1px solid var(--line);
+  border-radius: 27px;
+  overflow-x: hidden;
+  box-shadow: 0 18px 70px #102c3345;
+}
+dialog.fd-mail .modalTitle {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  margin: 0 calc(-1 * var(--mail-gutter));
+  padding: var(--mail-title-inset) var(--mail-gutter) 4px;
+  border-bottom: 1px solid var(--line);
+  background: var(--fd-surface);
+}
+.fd-mail .modalTitle .icon { width: 44px; height: 44px }
 .fd-mail #title {outline:none;font-size:21px}
-.fd-postmark{display:flex;justify-content:space-between;align-items:center;margin:3px 3px 12px;color:var(--muted);font-size:13px;font-weight:600}
+.fd-postmark{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:9px 3px 12px;color:var(--muted);font-size:13px;font-weight:600}
+.fd-postmark span:last-child { white-space: nowrap }
 .fd-card {background:var(--card);border-radius:20px;overflow:hidden;border:1px solid var(--line);box-shadow:0 3px 0 var(--line)}
 .fd-cardFace{padding:18px 21px 50px;position:relative;isolation:isolate;background:linear-gradient(132deg,var(--paperSky),var(--fd-card))}
 .fd-topline{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;margin:-5px -8px 0 0;font-size:13px;color:var(--muted)}
@@ -4237,7 +4258,7 @@ dialog.fd-mail .modalTitle{margin:0;min-height:44px;background:var(--fd-surface)
 .fd-letterTools{margin:16px 0 0}
 .fd-letterTools button{min-height:48px;margin:0}
 .fd-footnote{text-align:center;color:var(--muted);font-size:12px;margin:13px 0 0}
-@media(max-width:390px){dialog.fd-mail{padding:13px 14px} .fd-cardFace,.fd-letterBody{padding-inline:16px}.fd-cardFace .pron button{font-size:13px;padding:4px 7px}}
+@media(max-width:390px){dialog.fd-mail{--mail-gutter:14px;--mail-title-inset:8px;padding-bottom:13px} .fd-cardFace,.fd-letterBody{padding-inline:16px}.fd-cardFace .pron button{font-size:13px;padding:4px 7px}}
 /* Keep the answer, audio and reveal rail fixed through every state. */
 body[data-page=study] header {background:transparent;border-bottom:none}
 body[data-page=study] .lesson .flash {border-radius:25px;box-shadow:0 3px 0 var(--line),0 14px 40px var(--fd-shadow)}
@@ -4353,7 +4374,7 @@ body .lesson .response button.companion .yj-tone{color:var(--accent);background:
  .fd-footnote{margin-top:8px}
 }
 @media(max-height:670px){
- dialog.fd-mail{padding-top:10px}
+ dialog.fd-mail{--mail-title-inset:6px}
  .fd-postmark{margin-bottom:8px}
  .fd-cardFace h3{font-size:30px}
  .fd-cardFace .fd-post{width:43px;bottom:10px}

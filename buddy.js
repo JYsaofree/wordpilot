@@ -242,20 +242,19 @@ export const YajiBuddy = (() => {
     function schedule(){
       if (!raf && visible && !document.hidden && !motion.matches && svg.isConnected) raf=requestAnimationFrame(render)
     }
+    const butterfly = home ? svg.parentNode.querySelector('.fd-fly') : null
+    let flutter
     function pose(name){
       if (motion.matches) return
-      if(home && ['wave','left','right','cuddle','turn','wink','shy'].includes(name)){
-        const fly=svg.parentNode.querySelector('.fd-fly')
-        if(fly?.animate) {
-          fly.getAnimations().filter(a=>a.id==='hop').forEach(a=>a.cancel())
-          const side=name==='left'?-1:1
-          fly.animate([
-            {translate:'0 0',rotate:'0deg'},
-            {translate:(-32*side)+'px -21px',rotate:'-24deg',offset:.32},
-            {translate:(-20*side)+'px -10px',rotate:'-8deg',offset:.72},
-            {translate:'0 0',rotate:'0deg'}
-          ],{duration:1190,id:'hop',easing:'ease-in-out'})
-        }
+      if(butterfly?.animate && ['wave','left','right','cuddle','turn','wink','shy'].includes(name)){
+        flutter?.cancel()
+        const side=name==='left'?-1:1
+        flutter=butterfly.animate([
+          {translate:'0 0',rotate:'0deg'},
+          {translate:(-32*side)+'px -21px',rotate:'-24deg',offset:.32},
+          {translate:(-20*side)+'px -10px',rotate:'-8deg',offset:.72},
+          {translate:'0 0',rotate:'0deg'}
+        ],{duration:1190,id:'hop',easing:'ease-in-out'})
       }
       action=name
       svg.dataset.motion=name
@@ -371,6 +370,8 @@ export const YajiBuddy = (() => {
     function sleep(){
       clearTimeout(idle);clearTimeout(holdTimer);clearTimeout(hide)
       dismiss(); quiet(); pressed=null;point=null;ignoreUntil=0;action='';x=y=lookX=lookY=0
+      flutter?.cancel()
+      flutter=undefined
       breeze(0,0)
       cancelAnimationFrame(raf);raf=0
       svg.removeAttribute('data-motion')
