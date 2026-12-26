@@ -18,9 +18,9 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=31meadow2'
-import { YajiBuddy, YajiField } from './buddy.js?v=31meadow2'
-import { installTide } from './tide.js?v=31meadow2'
+import { createPanel } from './cloud/panel.mjs?v=31meadow3'
+import { YajiBuddy, YajiField } from './buddy.js?v=31meadow3'
+import { installTide } from './tide.js?v=31meadow3'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -2115,7 +2115,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=31meadow2', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=31meadow3', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
