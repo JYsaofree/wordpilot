@@ -337,7 +337,6 @@ h2 {
 .bookPlate {
   position: relative;
   aspect-ratio: 960 / 590;
-  background: var(--landscape) center / contain no-repeat;
   container-type: inline-size;
 }
 .bookPlate .cover {
@@ -361,15 +360,15 @@ h2 {
 }
 .greet {
   position: absolute;
-  left: 35%;
-  bottom: 14%;
-  width: 29%;
-  height: 68%;
-  border-radius: 48%;
+  left: 32%;
+  bottom: 10%;
+  width: 36%;
+  height: 80%;
+  border-radius: 42%;
 }
-.greet span {
+.greet span, .yj-finish span {
   position: absolute;
-  bottom: 86%;
+  bottom: 92%;
   pointer-events: none;
   left: 50%;
   translate: -50% 0;
@@ -383,7 +382,7 @@ h2 {
   color: var(--ink);
   font-size: 13px;
 }
-.greet span::after {
+.greet span::after, .yj-finish span::after {
   content: '';
   position: absolute;
   left: calc(50% - 5px);
@@ -395,10 +394,105 @@ h2 {
   border-width: 0 1px 1px 0;
   rotate: 45deg;
 }
-.greet[aria-expanded=true], .greet.fingerDown { background: #ffda7926 }
+
 @media (prefers-reduced-motion: no-preference) {
-  .greet[aria-expanded=true] span { animation: greet .32s ease-out; transform-origin: center bottom }
+  .greet[aria-expanded=true] span, .yj-finish[aria-expanded=true] span { animation: greet .32s ease-out; transform-origin: center bottom }
 }
+/* Little sprout. The painting ignores input, so all actions stay native buttons. */
+.yj-live {
+  display:block;
+  pointer-events:none;
+  overflow:visible;
+  fill:none;
+  stroke:none;
+  stroke-width:0;
+  line-height:0;
+}
+.budGarden {
+  --yj-sky:#bce6de;
+  --yj-light:#fff1ca;
+  --yj-far:#93cabb;
+  --yj-mist:#75b6a7;
+  --yj-mid:#84b770;
+  --yj-grass:#d5dc78;
+  --yj-wood:#286253;
+  --yj-leaf:#448565;
+  --yj-new:#97bc52;
+}
+[data-theme=dark] .budGarden {
+  --yj-sky:#203558;
+  --yj-light:#4f6788;
+  --yj-far:#405d78;
+  --yj-mist:#294865;
+  --yj-mid:#286059;
+  --yj-grass:#75a36b;
+  --yj-wood:#143e42;
+  --yj-leaf:#308471;
+  --yj-new:#5ca882;
+}
+.budGarden .yj-live { width:100%; height:100%; position:absolute; inset:0 }
+.budGarden .cover { z-index:1 }
+.budGarden .greet { z-index:2; cursor:pointer; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-y pinch-zoom }
+.budGarden .greet span,.yj-finish span {
+  border:1px solid var(--line);
+  border-radius:15px;
+  padding:6px 12px;
+  line-height:1.45;
+  font-weight:550;
+  box-shadow:0 3px 12px #20212115;
+}
+.budGarden .greet:active,.budGarden button.greet.fingerDown { transform:none; scale:1; filter:none }
+[data-theme=dark] .yj-sun, :root:not([data-theme=dark]) .yj-moon { display:none }
+[data-theme=dark] .yj-live [id^="yjFur"] stop:first-child { stop-color:#fffaf4 }
+[data-theme=dark] .yj-live [id^="yjFur"] stop:nth-child(2) { stop-color:#f9efdf }
+.budGarden .greet span { bottom:min(92%, calc(112.5% - 2.8em)) }
+.greet[data-tip]::before {
+  content:"摸摸头";
+  position:absolute;
+  pointer-events:auto;
+  right:calc(100% - 9px); top:2%;
+  display:block; padding:4px 10px;
+  font-size:12px; font-weight:550; white-space:nowrap;
+  color:var(--accent); background:var(--card);
+  border:1px solid var(--line); border-radius:14px 14px 4px;
+  box-shadow:0 2px 9px #32226012;
+  rotate:-8deg;
+}
+.greet[data-hold-tip]::before { opacity:0; animation:none!important }
+.budGarden.yj-small { width:min(100%,220px); margin:12px auto; }
+.empty .budGarden.yj-small { width:min(100%,172px); margin:4px auto; }
+@container (max-width:270px) {
+  .budGarden .greet span { top:-11%; bottom:auto; left:calc(50% + 27cqw); font-size:12px; padding:4px 8px; max-width:min(132px,42vw) }
+  .budGarden .greet span::after { left:22% }
+}
+@media(prefers-reduced-motion:no-preference){
+ .greet[data-tip]::before { animation:yj-invite 3.8s both }
+ @keyframes yj-invite {
+  0%,100%{opacity:0;transform:translate(2px,4px) scale(.88)}
+  12%,89%{opacity:1;transform:none}
+ }
+}
+.thinking button.companion { opacity:1; width:54px; height:48px; display:grid; place-items:center }
+.thinking button.companion .yj-live { width:46px; height:52px }
+.companion .yj-tone {
+  background:var(--soft); color:var(--accent); width:21px; height:21px;
+  display:grid; place-items:center; position:absolute;
+  top:2px; right:-6px; border-radius:50%; pointer-events:none;
+}
+.companion .yj-tone svg { width:14px; height:14px }
+.listening .companion .yj-tone { background:var(--accent); color:var(--card) }
+@media(min-height:685px) and (min-width:360px){
+  .thinking button.companion { width:70px; height:66px }
+  .thinking button.companion .yj-live { width:62px; height:70px }
+}
+.finishScene .trophy.yj-finish { width:clamp(67px,22vw,104px); border-radius:45%; background:none; }
+.yj-finish .yj-live { width:100%; height:auto }
+.yj-finish span { bottom:90%; left:49%; z-index:1; padding:4px 10px }
+.finishScene .trophy.yj-finish { padding:0 }
+@media(prefers-reduced-motion:reduce) {
+  .greet span,.yj-finish span { animation:none }
+}
+
 .bookCaption {
   display: flex;
   align-items: center;
@@ -422,7 +516,7 @@ h2 {
   .bookPlate .cover:hover, .currentBook:has(.bookTitle:hover) .cover {
     transform: translateY(-4px) rotate(-5deg);
   }
-  .greet:hover { box-shadow: 0 0 0 3px #fff9de8a }
+
   .bookCaption button:hover { color: var(--accent); background: var(--soft) }
 }
 .quick, .journal { margin-top: 24px }
@@ -485,12 +579,33 @@ h2 {
   background: transparent;
   padding: 8px 2px;
 }
-.quick .drill > svg {
+.quick .drill > svg, [data-page=practice] .drill > svg {
   width: 36px;
   height: 36px;
   padding: 7px;
   border-radius: 11px;
   background: var(--soft);
+}
+@media (max-width: 700px) {
+  [data-page=practice] .drills { gap: 0 14px }
+  [data-page=practice] .drill {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding-inline: 0;
+    background: transparent;
+  }
+  [data-page=practice] .drill small { margin-top: 2px }
+  [data-page=practice] .drill > svg { width: 32px; height: 32px; padding: 6px }
+  .books.cardModes { gap: 0 }
+  .books.cardModes .shortcut {
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: 14px 0;
+  }
 }
 @media (max-width:700px) {
   .todayHeading { margin-top: 0 }
@@ -745,6 +860,27 @@ nav svg, .tools svg, .pron svg, .listenLine svg, .recallHints svg,
   font-size: 13px;
   flex-shrink: 0;
 }
+.bookrow .volume {
+  padding: 0;
+  flex: 1;
+  justify-content: start;
+  min-width: 0;
+  text-align: left;
+  font-size: 16px;
+}
+.bookInfo b { display: flex; align-items: center; gap: 5px }
+.bookInfo b svg { color: var(--muted) }
+.bookInfo small { font-weight: 400 }
+.bookInfo .bar { height: 4px; margin: 9px 0 0 }
+.bookInfo .bar i { min-width: 3px }
+@media (max-width: 1050px) and (min-width: 701px) {
+  .books.shelves { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (max-width: 360px) {
+  .bookrow .volume { font-size: 14px }
+  .bookInfo small { font-size: 12px }
+  .bookrow .textGreen { padding-inline: 3px }
+}
 
 .cover {
   --cover: #47725a;
@@ -820,6 +956,10 @@ body:has(dialog[open]) {
 .result {
   border-bottom: 1px solid var(--line);
 }
+.result .icon { min-width: 44px; min-height: 44px }
+.result .icon + .icon { margin-left: 0 }
+.result > button:first-child > div { font: 400 21px/1.3 var(--serif) }
+.result > button:first-child small { font: 400 13px/1.55 var(--latin) }
 .result > button:first-child {
   flex: 1;
   text-align: left;
@@ -1736,6 +1876,19 @@ dialog h1 {
 .question .pairPrompt {
   font: 800 30px var(--latin);
 }
+#settings fieldset {
+  min-inline-size: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 0;
+  margin: 20px 0 0;
+}
+#settings legend { font-size: 15px; font-weight: 700; color: var(--accent); padding-right: 12px }
+#settings label { min-height: 44px; font-size: 14px; margin: 8px 0; gap: 8px }
+#settings :is(select, input:not([type=checkbox])) { min-height: 44px; width: 56% }
+#settings small { line-height: 1.65 }
+#settings .wordStatus:empty { display: none }
+#settings .link { margin: 0; min-height: 44px; color: var(--accent) }
 #settings [type="checkbox"] {
   accent-color: var(--accent);
   width: 21px;
@@ -2578,6 +2731,8 @@ dialog .wordTitle h1 {
 .accessTabs,.accessLinks,.accountSafety,.keyBlock>div {
   display:flex; justify-content:space-between; align-items:center; gap:10px
 }
+.accessBack .link { min-height: 44px; margin: 0; font-size: 15px; color: var(--accent) }
+.accessBack .link::before { content: '‹'; font-size: 24px; line-height: 1 }
 .accessTabs {border-radius:14px;padding:4px;gap:4px;background:var(--gray)}
 .accessTabs button {flex:1;min-height:40px;border-radius:11px;color:var(--muted);font-size:15px;font-weight:650}
 .accessTabs [aria-pressed=true] {background:var(--card);color:var(--accent);box-shadow:0 2px 6px #123b2414}
@@ -2603,10 +2758,12 @@ dialog .wordTitle h1 {
 .accountDialog .syncBanner img {flex-shrink:0}
 .accountDialog:has(.accessForm) .syncBanner {margin:14px 0;padding:12px 15px}
 .accountDialog:has(.accessForm) .syncBanner img {height:64px;width:64px}
-.accountDialog .modalTitle {position:sticky;top:-24px;z-index:1;background:var(--card);box-shadow:0 -24px 0 1px var(--card);padding:6px 0;margin:-6px 0 10px}
+dialog:has(#settings, .detail, .searchbar), .accountDialog { scroll-padding-top: 74px }
+dialog:has(#settings, .detail, .searchbar) .modalTitle,
+.accountDialog .modalTitle {position:sticky;top:-24px;z-index:2;background:var(--card);box-shadow:0 -24px 0 1px var(--card);padding:6px 0;margin:-6px 0 10px}
 @media(max-width:620px){
   .accountDialog {padding:18px;max-height:92dvh}
-  .accountDialog .modalTitle {top:-18px}
+  dialog:has(#settings, .detail, .searchbar) .modalTitle, .accountDialog .modalTitle {top:-18px}
   .accountDialog:has(.accessForm) .syncBanner img {width:54px;height:54px}
   .accountDialog .accessForm {gap:12px}
   .accountDialog .syncStats small {font-size:12px}
@@ -2810,7 +2967,7 @@ body[data-page="study"] main {
 }
 .recallHints [aria-expanded=true] { background: var(--soft) }
 .response:has(.thinking) .example { text-align: left; margin-top: 14px; animation: unfold .2s ease-out }
-.response:has(.example) .companion { display: none }
+.response:has(.example) .companion { opacity: .95 }
 .thinking.grow .companion:before, .corrected:after {
   content: "";
   position: absolute;
@@ -3171,7 +3328,7 @@ button:active { transition-duration: .1s }
 [data-theme=dark] dialog { border: 1px solid var(--line); box-shadow: 0 24px 80px #010911aa }
 [data-theme=dark] dialog::backdrop { background: #030b15aa }
 [data-theme=dark] #toast { background: #d4f3eb; color: #10352e }
-[data-theme=dark] :is(input,textarea,select) { border-color: #706884; background-color: var(--bg) }
+[data-theme=dark] :is(input,textarea,select):not(#query) { border-color: #706884; background-color: var(--bg) }
 [data-theme=dark] :is(input,textarea,select):focus { border-color: var(--accent) }
 [data-theme=dark] .accessTabs [aria-pressed=true] { background: var(--soft); color: var(--accent) }
 [data-theme=dark] .keyBlock { background: var(--bg) }
@@ -3261,7 +3418,7 @@ header { padding-top: env(safe-area-inset-top) }
   --navShadow: 0 8px 28px #0003;
 }
 body { overflow-x: clip; min-height: 100svh }
-main, nav, nav button, .paper { touch-action: pan-y pinch-zoom }
+main, nav, nav button, .paper, .response { touch-action: pan-y pinch-zoom }
 main:has(form:is(#test,#retype)) { touch-action: auto }
 body.tracking { user-select: none; -webkit-user-select: none }
 body:not([data-page=study]) header { position: sticky; top: 0; z-index: 8 }
@@ -3530,12 +3687,16 @@ body[data-page=study] .getUpdate { display:none }
 
 /* Shelves and practice */
 .books .shelf {
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--card);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 14px;
   box-shadow: none;
 }
-.shelf.reading { border-color: var(--accent); background: var(--paperSky) }
+.shelf.reading { border-color: transparent; border-radius: 16px; background: var(--paperSky) }
+.shelves { row-gap: 4px }
+.shelf .volume:hover b { color: var(--accent) }
 .shelf button, .personal, .contrastStart { min-height: 44px }
 .challenges .contrastStart { border-radius: 15px; background: var(--paperSky); box-shadow: none }
 .panel.overview { background: var(--card); box-shadow: none; border: 1px solid var(--line); border-radius: 18px }
@@ -3608,12 +3769,12 @@ body[data-page=study] .getUpdate { display:none }
 
   .week { margin-top:4px; margin-inline:-4px; gap:2px }
 
-  .overview > div { padding:13px 2px; border-radius:15px }
+  .overview > div { padding:13px 2px }
   .overview > div small { font-size:12px }
   .overview > div b { font-size:20px }
   .lesson .section > .gradeReceipt { max-width:calc(100% - 146px); font-size:12px;padding:5px 8px }
-  .books .panel.shelf { padding-block:16px 9px }
-  .books .panel.shelf .bar { margin-bottom:6px }
+  .books .panel.shelf { padding: 4px 10px }
+  .shelves .bookrow { padding-block: 10px }
   .shortcut small { font-size:12px }
 }
 @media (max-width:365px) {
@@ -3647,4 +3808,76 @@ body[data-page=study] .getUpdate { display:none }
 @media (prefers-reduced-motion:reduce) {
   button.fingerDown,summary.fingerDown { outline:2px solid var(--accent); outline-offset:-3px; filter:brightness(.94) }
   .planChoices input:active + span { transform:none }
+}
+
+/* Keep the word pinned while the character and the two hints share the free space. */
+.listening .companion:has(.yj-live)::after { content: none }
+@media (min-width: 350px) and (min-height: 720px), (min-width: 900px) and (min-height: 640px) {
+  .wordSide.questionSide .response:has(.thinking) {
+    min-height:0;
+    overflow:auto;
+  }
+  .wordSide.questionSide .response:has(.thinking):not(:has(.example)) {
+    margin-block:auto;
+    padding-block:clamp(17px, 3vh, 34px);
+  }
+  .response > .thinking {
+    display:grid;
+    grid-template-columns:minmax(0,max-content) auto;
+    justify-content:center;
+    justify-items:center;
+    align-items:center;
+    gap:clamp(14px,2.6vh,26px) 12px;
+  }
+  .response .thinking b {
+    grid-area:1 / 1;
+    font-size:clamp(16px, 1.8vw, 20px);
+    position:relative;
+    color:var(--ink);
+    border:1px solid var(--line);
+    border-radius:19px 19px 6px 19px;
+    background:var(--card);
+    padding:11px 14px;
+    margin:0 0 9px;
+    font-weight:600;
+    box-shadow:0 3px 0 var(--line);
+  }
+  .response .thinking b::before {
+    content:""; position:absolute; width:10px; height:10px;
+    right:-6px; bottom:12px;
+    border-right:1px solid var(--line); border-bottom:1px solid var(--line);
+    background:inherit; transform:rotate(-45deg);
+  }
+  .response .thinking .companion {
+    grid-area: 1 / 2;
+    width:clamp(85px, 11.4vh, 122px);
+    height:clamp(103px, 14vh, 148px);
+    background-position:50% 93%;
+  }
+  .response .thinking button.companion .yj-live {
+    width:100%;height:100%;display:block;
+  }
+  .thinking .yj-tone {
+    width:26px; height:26px; top:0; right:0; left:auto;
+    box-shadow:0 2px 6px #4335810e;
+  }
+  .response .thinking .companion::before { inset:0 }
+  .response .thinking .recallHints { justify-content:center; width:100% }
+  .response .recallHints .link {
+    flex:1; min-width:100px; max-width:150px; padding:8px 10px;
+    background:var(--gray); color:var(--accent); border:1px solid var(--line);border-radius:13px;
+  }
+  .response .recallHints .link:is(:active,:focus-visible) { background:var(--soft) }
+  .response .thinking .gestureTip { justify-self:center; margin:0; gap:11px; font-size:13px }
+  .response .gestureTip svg { width:18px; height:18px }
+  .wordSide.questionSide .response:has(.thinking):has(.example) { padding-block: 10px }
+  .response:has(.example) .thinking { row-gap: 8px }
+  .response:has(.example) .thinking .companion { width: 65px; height: 76px }
+  .response:has(.example) .thinking .yj-tone { right: -8px }
+  .response:has(.example) .thinking b { font-size: 16px; padding: 8px 12px }
+  .response:has(.example) .thinking + .example { margin-top: 10px; padding-top: 10px }
+  .response:has(.example) .gestureTip, .response .thinking .recallHints:empty { display:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+ .listening .companion .yj-tone { animation:echo .68s ease-out 2 }
 }

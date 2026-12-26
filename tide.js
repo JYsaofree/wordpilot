@@ -138,7 +138,7 @@ export function installTide({main, modal, routes, go, reduced}) {
     if (pressed) {
       pressed.classList.add('fingerDown')
       // Ratings show their color only after the click passes the reveal guard.
-      if (!pressed.matches('.companion,.grade')) burst(e, pressed)
+      if (!pressed.matches('.companion,.grade,[data-act=greet]')) burst(e, pressed)
     }
     if (modal.open) return
     let kind
@@ -314,6 +314,9 @@ export function installTide({main, modal, routes, go, reduced}) {
     }
   },true)
   window.addEventListener('blur', cancel)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancel()
+  })
   window.addEventListener('resize', () => { if (gesture) cancel() })
   reduced.addEventListener('change', () => {
     cancel()
@@ -373,10 +376,23 @@ export function installTide({main, modal, routes, go, reduced}) {
   },{passive:true})
 
   let entrance
-  function enter(from, to) {
+  function enter(from, to, garden) {
     document.body.classList.toggle('scrolled',scrollY>7)
     rail.style.setProperty('--read',0)
     if (reduced.matches || !from) return
+    // Carry the illustration across, keeping the new card's hit areas stationary.
+    const buddy = garden && main.querySelector('.companion .yj-live')
+    if (buddy && garden.bottom > 0 && garden.top < innerHeight) {
+      entrance?.cancel()
+      const end = buddy.getBoundingClientRect()
+      const dx = garden.left + garden.width / 2 - end.left - end.width / 2
+      const dy = garden.top + garden.height / 2 - end.top - end.height / 2
+      animate(buddy, [
+        { translate: dx + 'px ' + dy + 'px', scale: Math.min(1.6, garden.height / end.height), opacity: .5 },
+        { translate: 'none', scale: 1, opacity: 1 }
+      ], 360)
+      return
+    }
     if (from === to) {
       if (to === 'study') {
         animate(main.querySelector('.lesson .response'), [

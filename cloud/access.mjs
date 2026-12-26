@@ -138,6 +138,7 @@ export function accountForms({
           join +
           '">注册</button></div>'
         : '') +
+        (recover ? '<div class="accessBack">' + link('login', '返回登录') + '</div>' : '') +
         banner(title, explain) +
         (join ? '<div class="seatLine" aria-live="polite">正在检查注册状态…</div>' : '') +
         '<form class="accessForm" id="' +
@@ -175,12 +176,12 @@ export function accountForms({
         '>' +
         submit +
         '</button></form>' +
-        '<div class="accessLinks">' +
+        (recover ? '' : '<div class="accessLinks">' +
         (login
           ? link('recover', '忘记密码') + link('guest', '继续使用游客模式')
           : link(change || rotate ? 'back' : 'login', change || rotate ? '返回账号' : '返回登录') +
             (join ? link('guest', '继续使用游客模式') : '')) +
-        '</div>',
+        '</div>'),
     )
     const root = open(),
       form = root.querySelector('form'),
