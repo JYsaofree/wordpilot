@@ -57,6 +57,14 @@ def journey():
             touch('End', [])
             p.wait_for_timeout(510)
 
+    # Cancellation returns the lens on a spring. Measure the next drag from
+    # its settled origin, rather than from an arbitrary frame of that return.
+    for _ in range(100):
+        if abs(center('.dropLens')['x'] - center('nav .current')['x']) < 1:
+            break
+        p.wait_for_timeout(20)
+    check(abs(center('.dropLens')['x'] - center('nav .current')['x']) < 1,
+          'Cancelled navigation settles back on the selected tab')
     original = center('.dropLens')
     target = center('nav [data-act="go practice"]')
     drag(original, target, False)
@@ -118,6 +126,15 @@ def journey():
     check(p.evaluate("document.documentElement.scrollWidth <= innerWidth"),
           'Next card fits viewport')
     check('2 / 5' in p.locator('.lesson .section').first.inner_text(), 'Grade advances once')
+    p.locator('[data-act=reveal]').dblclick()
+    check(p.locator('.grade2').is_visible() and
+          '2 / 5' in p.locator('.lesson .section').first.inner_text(),
+          'Double-clicking reveal cannot grade the card underneath')
+    tap('grade 2')
+    tap('reveal')
+    check(p.locator('.grade2').is_visible() and
+          '3 / 5' in p.locator('.lesson .section').first.inner_text(),
+          'Fast grading and next-card reveal each run once')
     p.emulate_media(reduced_motion='reduce')
     tap('go home')
     tap('go library')
