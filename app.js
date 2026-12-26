@@ -347,7 +347,7 @@ function home() {
   <section class="currentBook">
     <div class="bookMeta"><small>正在学习</small>${btn('switch', '换本词书' + icon('arrow-right', 16), 'link', '切换词书')}</div>
     <div class="bookPreview"><span class="cover ${s.book}" aria-hidden="true">${books[s.book][1]}</span>
-      <div><h2>${name(s.book)}</h2><p>${fmt(total)} 个单词${learned ? ' · 已学 ' + fmt(learned) : ''}</p></div>
+      <div><h2>${name(s.book)}</h2><p>${fmt(total)} 个单词${learned ? '<span class="mobileLearned"> · 已学 ' + fmt(learned) + '</span>' : ''}</p></div>
     </div>
     <div class="bookCompletion">${bar(learned, total)}<div class="row"><small>${learned ? '已学 ' + fmt(learned) + ' 词' : '从第一组开始积累'}</small>${btn('list ' + s.book, '查看词书' + icon('chevron-right', 14), 'link')}</div></div>
   </section>
