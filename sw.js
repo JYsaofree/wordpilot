@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v24-tide'
+const cacheName = prefix + 'app-v25-studio'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -28,8 +28,9 @@ const shell = [
   'data/voice-gb.json',
   'data/lines-us.json',
   'data/lines-gb.json',
-  'assets/meadow.webp',
-  'assets/night.webp',
+  'assets/field.webp',
+  'assets/moon.webp',
+  'assets/DMSerifText.woff2',
   'assets/Nunito.woff2',
   'assets/bud.png',
   'assets/covers.webp',
@@ -48,9 +49,9 @@ const shell = [
 ]
 self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
-  const changed = new Set(['./', 'index.html', 'style.css', 'app.js', 'tide.js', 'cloud/panel.mjs', 'cloud/access.mjs'])
+  const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'tide.js', 'cloud/panel.mjs', 'cloud/access.mjs'])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=24' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=25' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()))

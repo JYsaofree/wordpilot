@@ -18,8 +18,8 @@ import {
 } from './engine.js'
 import * as guest from './storage.js'
 import * as engine from './engine.js'
-import { createPanel } from './cloud/panel.mjs?v=24'
-import { installTide } from './tide.js?v=24'
+import { createPanel } from './cloud/panel.mjs?v=25'
+import { installTide } from './tide.js?v=25'
 import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -158,7 +158,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#11232e' : '#ffffff'
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#142424' : '#faf8f0'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -226,11 +226,9 @@ function go(to) {
   tide.enter(from, to)
 }
 function shortcut(m) {
-  return btn(
-    'start ' + m,
-    `<img src="./assets/${m}.png" alt=""><div>${modes[m]}<small>${m === 'errors' ? errors().length + ' 个错词' : labels[m]}</small></div>`,
-    'shortcut panel',
-  )
+  const symbols = { spell: 'notebook-pen', listen: 'volume-2', blank: 'book-open', errors: 'refresh-cw', random: 'repeat' }
+  const description = m === 'errors' && errors().length ? errors().length + ' 个错词' : labels[m]
+  return btn('start ' + m, icon(symbols[m], 23) + `<div>${modes[m]}<small>${description}</small></div>`, 'drill')
 }
 function week() {
   const offset = (new Date().getDay() + 6) % 7
@@ -307,11 +305,7 @@ function home() {
     hint =
       bookLabel +
       modes[session.mode] +
-      ' · 已完成 ' +
-      session.index +
-      ' / ' +
-      session.items.length +
-      ' 词'
+      ' · 第 ' + (session.index + 1) + ' / ' + session.items.length + ' 词'
   } else if (due) {
     title = `先复习 <em>${due}</em> 个单词`
     action = '开始复习'
@@ -328,63 +322,53 @@ function home() {
     title = '这本词书学完了'
     hint = '切换词书或巩固已学单词'
   }
-  const metrics = [
-    ['sprout', '今日新学', today.new || 0, ' / ' + s.goal, 'start learn'],
-    ['refresh-cw', '待复习', due, ' 词', 'start review'],
-    ['clock-3', '学习时长', Math.floor((today.seconds || 0) / 60), ' 分钟', 'go stats'],
-  ]
-  const streakDays = streak(s.days)
   const weak = weakWords()
-  const last = weak[0]
-  const next = upcoming()
+  const next = due ? '' : upcoming()
   const message = session ? '上次那组，接着来吧' : due ? '先看看还记得多少' :
     remaining ? '一起学完这组吧' : '今天的计划完成啦'
-  return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}<section class="hero">
-    <div class="sway" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="heroText">
-      ${btn('switch', icon('book-open', 17) + name(s.book) + '<span>' + books[s.book][1] + '</span>' + icon('chevron-down', 16), 'switch', '切换词书')}
+  const completed = today.new || today.answers || today.review
+  const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
+  return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
+  <section class="hero" data-due="${due}">
+    <div class="folio row">
+      ${btn('switch', icon('book-open', 18) + name(s.book) + icon('chevron-down', 15), 'switch', '切换词书')}
+      ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
+    </div>
+    <div class="agenda">
+      <div class="dateline">${date}</div>
       <h1>${title}</h1>
-      <div class="heroNote">${hint}${!session && !due && remaining ? '<span>共 ' + Math.ceil(remaining / s.batch) + ' 组</span>' : ''}</div>
-      <div class="inline">${btn('daily', action + icon('arrow-right', 22), 'primary big')}
-      ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}</div>
+      <p>${hint}${!session && !due && remaining > s.batch ? '　·　共 ' + Math.ceil(remaining / s.batch) + ' 组' : ''}</p>
+      ${session ? bar(session.index, session.items.length) : ''}
     </div>
     <button class="greet" data-act="greet" aria-label="和小兔打招呼" aria-expanded="false">
       <span hidden>${message}</span>
     </button>
+    ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
   </section>
-  ${last || next ? `<div class="todayPath">
-    ${last ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : ' · ' + esc(word(last).w)), 'link') : ''}
+  ${weak.length || next ? `<div class="todayPath">
+    ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : ' · ' + esc(word(weak[0]).w)), 'link') : ''}
     ${next}
   </div>` : ''}
-  <div class="summary panel">
-    <section>
-      <div class="row"><h2>今日学习</h2><span class="date">${now.getMonth() + 1} 月 ${now.getDate()} 日 · 星期${'日一二三四五六'[now.getDay()]}</span></div>
-      <div class="metrics">${metrics
-        .map(([i, t, n, u, a], j) =>
-          btn(
-            a,
-            `<span class="badge tone${j}">${icon(i, 23)}</span><div><small>${t}</small><b>${n}</b><span>${u}</span></div>`,
-          ),
-        )
-        .join('')}
-      </div>
-      ${bar(Math.min(today.new || 0, s.goal), s.goal)}
-    </section>
-    <section>
-      <div class="row"><h2>本周打卡</h2>${btn('go stats', icon('flame', 17) + '连续 ' + streakDays + ' 天' + icon('chevron-right', 14), 'streak')}</div>
-      <div class="week">${week()}</div>
-    </section>
-  </div>
-  <div class="row section"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
-  <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
-  <div class="bookProgress">
+  <section class="quick">
+    <div class="row"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
+    <div class="drills">${shortcuts.map(shortcut).join('')}</div>
+  </section>
+  ${completed ? `<section class="journal">
+    <div class="row"><h2>今日足迹</h2>${btn('go stats', '连续 ' + streak(s.days) + ' 天' + icon('chevron-right', 16), 'link')}</div>
+    <div class="totals">
+      ${btn('start learn', '新学 ' + (today.new || 0) + ' / ' + s.goal)}
+      ${btn('start review', '复习 ' + (today.review || 0) + ' 词')}
+      ${btn('go stats', today.seconds >= 60 ? Math.floor(today.seconds / 60) + ' 分钟' : '不足 1 分钟')}
+    </div>
+    <div class="week">${week()}</div>
+  </section>` : ''}
+  ${learned ? `<div class="bookProgress">
     ${btn('go library', icon('library', 17) + name(s.book) + icon('chevron-right', 14), 'link')}
     ${bar(learned, total)}<span>${fmt(learned)} / ${fmt(total)} 词</span><b>${progress}%</b>
-  </div>`
+  </div>` : ''}`
 }
 function bookRow(b) {
-  return `<div class="row bookrow"><div class="inline"><span class="cover ${b}">${books[b][1]}</span><div><b>${name(b)}</b><small>${fmt(keys(b).length)} 词 · 已学 ${studied(b).length}</small></div></div>
+  return `<div class="row bookrow"><div class="inline"><span class="cover ${b}">${books[b][1]}</span><div><b>${name(b)}</b><small>${fmt(keys(b).length)} 词${studied(b).length ? ' · 已学 ' + studied(b).length : ''}</small></div></div>
   ${btn('setbook ' + b, b === s.book ? icon('check', 16) + '学习中' : '选择', b === s.book ? 'textGreen' : 'sub')}</div>`
 }
 function library() {
@@ -541,6 +525,7 @@ function exampleText(k, hint = false) {
   const { before, original, after } = sentence(k)
   const via = credit.includes('Attribution:') ? ' · ManyThings' : ''
   return `<div class="example">
+    <div class="proseLabel">例句</div>
     <span lang="en">${before}<strong class="plain">${original}</strong>${after}</span>
     <div class="listenRow">
       ${btn('line ' + k, icon('volume-2', 18) + '<span>听整句</span>', 'listenLine')}
@@ -613,7 +598,7 @@ function info(k) {
   ].filter(([, value]) => value)
   const detailTitle = more.map(([title]) => title).join(' · ')
   return `<div class="detail">
-    <div class="meaning">${esc(w.zh)}</div>
+    <div class="meaning">${esc(w.zh).replace(/(\s|^)([a-z]{1,6}\.)\s+/g, '$1<span class="part">$2</span> ')}</div>
     ${w.ex ? exampleText(k) : ''}
     ${w.usage || w.pair || collocations.length || w.hint ? '<details class="usageFold"><summary>用法与助记</summary>' : ''}
     ${w.usage ? `<div class="usage"><strong>${esc(w.usage[0])}</strong><br>${esc(w.usage[1])}</div>` : ''}
@@ -642,7 +627,7 @@ function detail(k) {
   const c = s.cards[k]
   show(
     '单词详情',
-    `<div class="row"><h1 lang="en">${esc(word(k).w)}</h1>${star(k)}</div>${pronunciation(k)}${info(k)}
+    `<div class="row wordTitle"><h1 lang="en">${esc(word(k).w)}</h1>${star(k)}</div>${pronunciation(k)}${info(k)}
     <div class="row section wordActions"><small>${!c ? '未学' : c.skipped ? '已标熟词' : '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')}</small>
     ${c?.skipped ? btn('restore ' + k, '重新学习', 'sub') : ''}
     ${!Object.hasOwn(s.custom, k) ? btn('collect ' + k, '加入自定义本', 'sub') : ''}</div>
@@ -663,7 +648,7 @@ function practice() {
   return `<div class="row title"><h1>专项练习</h1>${btn('switch', name(s.book) + icon('chevron-down', 16), 'sub')}</div>
     ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide') : ''}
     <div class="section row"><h2>巩固与测验</h2>${btn('plan', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
-    <div class="shortcuts">${shortcuts.map(shortcut).join('')}</div>
+    <div class="drills">${shortcuts.map(shortcut).join('')}</div>
     <div class="two challenges">
       ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>${keys('mix').length / 2} 组搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
       ${btn('start definition', `<span class="compareSample" lang="en">English <i>→</i> EN</span><div>英英释义<small>读英文解释，选单词</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
@@ -902,14 +887,12 @@ function feedbackText(item) {
 function companion(item) {
   const last = s.session.results.at(-1)
   const mood = last === 2 ? 'grow' : last === 0 || last === 1 ? 'again' : 'think'
-  const hint = mood === 'again' ? '刚才的词，组末再试。' : mood === 'grow' ? '又长出一片新叶。' : '先在心里说出它的意思。'
   const tag = word(item.k).zh.match(/^[a-z]+\./i)?.[0]
   return `<div class="thinking ${mood}">
     <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
       <img src="./assets/bud.png" alt="" width="112">
-      <span class="ear" aria-hidden="true">${icon('volume-2', 16)}</span>
     </button>
-    <b>${hint}</b>
+    <b>它是什么意思？</b>
     <div class="recallHints">
       ${tag ? btn('clue', item.hint ? '词性 · ' + esc(tag) : '看看词性', 'link') : ''}
       ${word(item.k).ex ? btn('context', icon('book-open', 16) + '看看语境', 'link') : ''}
@@ -928,16 +911,16 @@ function study() {
   const progress = a.items.length <= 30 ? `<div class="trail" aria-hidden="true">${a.items.map((_, i) => `<i class="${previous[i] || (i === a.index ? 'here' : '')}"></i>`).join('')}</div>` : ''
   const controls = answer
     ? answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`
-    : recall ? `<div class="actions">${btn('grade skip', '已熟悉，跳过', 'link')}${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}</div>` : ''
+    : recall ? `<div class="actions">${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}</div>` : ''
   return `<div class="session lesson">
     <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${modes[a.mode]}</b><span>${a.index + 1} / ${a.items.length}</span></div>${bar(a.index, a.items.length)}
     <section class="panel flash ${answer ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
       <div class="paper" tabindex="0" aria-label="单词卡">
         <div class="wordFace">
           <div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>
-          ${progress}
+          ${!answer && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : progress}
           ${visible ? star(k) : ''}</div>
-          ${visible ? `<h1 lang="en">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
+          ${visible ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
           ${answer && recall ? btn('conceal', '收起答案', 'link conceal') : ''}
         </div>
         <div class="response">${answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
@@ -1065,10 +1048,10 @@ function finish() {
     summary('提示后认识或答对', (i) => i.hint),
   ].join('')
   const strip = [
-    [items.every(selfRated) ? '认识' : '通过', good],
-    ['模糊', unclear],
-    ['错词', wrong],
-    ['跳过', skips],
+    ['known', items.every(selfRated) ? '认识' : '通过', good],
+    ['unclear', '模糊', unclear],
+    ['wrong', '错词', wrong],
+    ['skipped', '跳过', skips],
   ]
   return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
     <div class="finishScene">
@@ -1081,7 +1064,7 @@ function finish() {
     <p>${retry.length ? '还有 ' + retry.length + ' 个词需要再试' : '连续学习 ' + streak(s.days) + ' 天'}${mode === 'retry' ? ' · 提前答对保留原复习时间' : ''}</p>
     <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
     ${results.length <= 30 ? `<div class="resultTrail" aria-hidden="true">${results.map((grade) => `<i class="result-${grade}"></i>`).join('')}</div>` : ''}
-    <div class="scoreStrip">${strip.map(([name, value]) => `<div><b>${value}</b><small>${name}</small></div>`).join('')}</div>
+    <div class="scoreStrip">${strip.filter(([, , value]) => value > 0).map(([style, name, value]) => `<div class="${style}"><b>${value}</b><small>${name}</small></div>`).join('')}</div>
     <div class="row"><b>${goalMet ? '今日新词目标已达成' : '今日新学'}</b><span>${learned} / ${s.goal} 词</span></div>
     ${bar(Math.min(s.goal, learned), s.goal)}
     ${upcoming()}
@@ -1196,6 +1179,15 @@ function forecast(cards) {
 
 function stats() {
   const cards = Object.values(s.cards)
+  const heading = `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>`
+  if (!cards.length) {
+    return `${heading}<section class="firstPage">
+      <div class="scene" aria-hidden="true"></div>
+      <h2>从第一组单词开始</h2>
+      <p>给单词评分后，就能在这里查看掌握情况和下次复习时间。</p>
+      ${btn('daily', (s.session ? '继续学习' : '开始学习') + icon('arrow-right'), 'primary big')}
+    </section>`
+  }
   const today = s.days[day()] || {}
   const levels = [0, 0, 0]
   for (const c of cards) levels[mastered(c) ? 0 : c.interval > 0 ? 1 : 2]++
@@ -1212,16 +1204,15 @@ function stats() {
     ],
     ['flame', '连续打卡', streak(s.days) + ' 天'],
   ]
-  const total = cards.length || 1
-  return `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>
+  const total = cards.length
+  return `${heading}
     <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
-    ${cards.length ? `<section class="panel retention">
+    <section class="panel retention">
       <div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
       <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '还没有独立作答的到期词'} · 用过提示 ${tested.length - independent.length} 词</p>
       <details><summary>如何统计？</summary><small>每个到期词只看今天第一次作答。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
-    </section>` : ''}
-    ${cards.length ? '' : `<div class="panel firstStudy row"><img src="./assets/bud.png" width="60" alt=""><div><b>从第一组单词开始</b><small>完成评分后，这里会显示你的记忆和复习安排。</small></div>${btn('daily', s.session ? '继续学习' : '开始学习', 'primary')}</div>`}
+    </section>
     <div class="two insights">
     <section class="panel memory"><div class="row"><h2>记忆掌握程度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
     <div class="balance">
@@ -1830,10 +1821,17 @@ function act(action, button) {
       break
   }
 }
+let lastCardClick
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-act]')
   if (button) {
-    if (e.detail > 1 && button.matches('[data-act^="grade "], [data-act="reveal"]')) return
+    // A second click on the same spot must not rate the card that just flipped.
+    const cardAction = button.matches('[data-act^="grade "], [data-act="reveal"]')
+    if (e.detail && cardAction) {
+      const { clientX: x, clientY: y } = e
+      if (e.detail > 1 && lastCardClick && Math.hypot(x - lastCardClick.x, y - lastCardClick.y) <= 8) return
+      lastCardClick = { x, y }
+    } else lastCardClick = undefined
     e.preventDefault()
     act(button.dataset.act, button)
   }
@@ -2001,7 +1999,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=24', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=25', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
@@ -2038,7 +2036,7 @@ async function boot() {
         !modal.open &&
         page === 'home' &&
         (lastDate !== day() ||
-          dueList(s).length !== Number($('.metrics button:nth-child(2) b')?.textContent))
+          dueList(s).length !== Number($('.hero')?.dataset.due))
       ) {
         main.innerHTML = home()
         lastDate = day()

@@ -45,3 +45,7 @@
 | 真人录音 | 附件的 Tatoeba 元数据仅用于候选筛选，网页和离线版共收录 0 条真人录音 | [Tatoeba 导出和录音条款](https://tatoeba.org/en/downloads#sentences-with-audio) |
 
 自定义词仅使用匹配的设备本地语音。无匹配音色时界面会提示。应用不会将自定义词或笔记发给外部服务。词音可能只适用于多义词的部分用法。设备音色无可靠播放时长时使用不定进度，MP3 显示整句进度。
+
+## 阅读版
+
+英文词头采用 [DM Serif Text](https://github.com/google/fonts/tree/main/ofl/dmseriftext) 的拉丁字符子集，SIL Open Font License 1.1，见 licenses/DMSerifText.txt。日景、月景为本项目原创插画。
