@@ -44,7 +44,7 @@
 | 设备本地 | 使用浏览器标记为本地并且匹配所选口音的系统音色。安装情况、离线支持和读法因设备而异 | 由系统提供，无随包录音 |
 | 真人录音 | 附件的 Tatoeba 元数据仅用于候选筛选，网页和离线版共收录 0 条真人录音 | [Tatoeba 导出和录音条款](https://tatoeba.org/en/downloads#sentences-with-audio) |
 
-本版每种口音共有 332 个词头与 326 条不同例句有神经合成录音（含原有录音）。分包见 data/voice-us.json 与 data/voice-gb.json。听音题优先用相应词库录音，缺失时仍可用基础合成音。播放录音不会把笔记或自定义词传给语音服务。新增录音由构建环境以 [Kokoro v1.0 ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) 的量化模型和 kokoro-js 1.2.1 的音色合成，许可文本见 licenses/Kokoro.txt。网页不提供模型权重。英文例句及音频文本沿用逐条署名的 CC BY 2.0 FR 来源。发音按单词和句子分别合成，读法可能受词性和上下文影响。
+本版每种口音共有 337 个词头与 331 条不同例句有神经合成录音（含原有录音）。分包见 data/voice-us.json 与 data/voice-gb.json。听音题优先用相应词库录音，缺失时仍可用基础合成音。播放录音不会把笔记或自定义词传给语音服务。新增录音由构建环境以 [Kokoro v1.0 ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) 的量化模型和 kokoro-js 1.2.1 的音色合成，许可文本见 licenses/Kokoro.txt。网页不提供模型权重。英文例句及音频文本沿用逐条署名的 CC BY 2.0 FR 来源。发音按单词和句子分别合成，读法可能受词性和上下文影响。
 
 31meadow6 追加 however、president、real 的词头和例句，共 6 个文本、12 段双口音 MP3。新增美音包 72,576 字节、英音包 78,288 字节，合计 150,864 字节。Studio 增量分包累计美音 63 包、英音 66 包，共 12,067,608 字节。构建使用 ONNX Runtime 1.22.1、lameenc 1.9.0，24 kHz 单声道、56 kbps。量化模型 SHA-256 为 `fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478`，模型及声线沿用 Apache-2.0，例句沿用上述逐条署名与 CC BY 2.0 FR 授权。
 
