@@ -3126,7 +3126,7 @@ body[data-page="study"] main {
 .example progress::-moz-progress-bar { background: var(--green) }
 .example[data-playback=playing] .lineStatus { color: var(--accent) }
 .example .stop { color: var(--muted) }
-.example:not([data-playback=playing],[data-playback=loading],[data-playback=paused]) .stop { visibility: hidden }
+.example:not([data-playback=playing],[data-playback=loading],[data-playback=paused],[data-playback=buffering]) .stop { visibility: hidden }
 .listenRow { flex-wrap: wrap }
 .example .translate { color: var(--accent) }
 .example > details { margin: 0 }
@@ -4447,7 +4447,7 @@ body .lesson .response button.companion .yj-tone{color:var(--accent);background:
   font-size:14px;padding:5px;min-height:44px;border-radius:12px;
   background:var(--card);color:var(--accent);border:1px solid var(--line)
 }
-#settings .tryButtons button:is([data-playback="playing"],[data-playback="loading"]) {
+#settings .tryButtons button:is([data-playback="playing"],[data-playback="loading"],[data-playback="buffering"]) {
   background:var(--green);color:#fff;border-color:var(--green)
 }
 #settings .audioHint {display:block;color:var(--muted)}
