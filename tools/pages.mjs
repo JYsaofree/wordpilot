@@ -73,9 +73,11 @@ function verifyPack(name, bytes, ranges) {
   assert.equal(cursor, bytes, name)
 }
 
+const voiceKeys = {}
 for (const accent of ['us', 'gb']) {
   const voice = JSON.parse(read('data/voice-' + accent + '.json'))
   const lines = JSON.parse(read('data/lines-' + accent + '.json'))
+  voiceKeys[accent] = new Set([...Object.keys(voice.clips), ...Object.keys(voice.studio?.clips || {})])
   verifyPack(voice.pack, voice.bytes, Object.values(voice.clips))
   for (const [id, [, , text]] of Object.entries(voice.clips)) {
     const entry = words[id.slice(2)]
@@ -117,3 +119,4 @@ for (const accent of ['us', 'gb']) {
   for (const [name, slices] of ranges) verifyPack(name, lines.packs[name], slices)
   console.log(accent, phrases.size, 'unique sentences,', Object.keys(voice.clips).length, 'neural clips')
 }
+assert.deepEqual(voiceKeys.us, voiceKeys.gb, 'Natural voice coverage must match across both accents')
