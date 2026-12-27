@@ -3372,7 +3372,6 @@ header { padding-top: env(safe-area-inset-top) }
     transition: background-color .2s, border-color .2s, color .18s;
   }
   .changingPalette [data-act=theme] svg { animation: dawn .24s ease-out }
-  dialog[open]::backdrop { animation: shadeIn .18s ease-out }
 }
 @media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
   .lesson .revealed .example { animation: unfold .22s ease-out .03s backwards }
@@ -4505,29 +4504,29 @@ dialog.removeWord { width: min(344px, 90vw) }
 .downloadActions .link {min-height:44px;font-size:14px;margin:4px 0}
 
 /* A shared, soft light moves over controls without moving their hit areas. */
-:is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label) {
+:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry) {
   position: relative;
   isolation: isolate;
 }
 .planChoices label { border-radius: 14px }
-:is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label)::before {
+:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry)::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  z-index: 3;
+  z-index: -1;
   opacity: 0;
-  background: radial-gradient(180px circle at var(--light-x,50%) var(--light-y,50%), #ffffff70, transparent 75%);
-  box-shadow: inset 0 1px 0 #ffffff80;
+  background: radial-gradient(160px circle at var(--light-x,50%) var(--light-y,50%), #fffed4b3, transparent 80%);
+  box-shadow: inset 0 1px 1px #ffffffd9;
   transition: opacity .28s ease-out;
 }
-:is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label).glowing::before {
+:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry).glowing::before {
   opacity: var(--light-strength,1);
 }
-[data-theme=dark] :is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label)::before {
-  background: radial-gradient(180px circle at var(--light-x,50%) var(--light-y,50%), #a6eac330, transparent 75%);
-  box-shadow: inset 0 1px 0 #b9f1d326;
+[data-theme=dark] :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry)::before {
+  background: radial-gradient(160px circle at var(--light-x,50%) var(--light-y,50%), #a6eac34d, transparent 80%);
+  box-shadow: inset 0 1px 1px #b9f1d34d;
 }
 @media (prefers-reduced-motion: no-preference) {
   button:is(.drill,.shortcut,.personal,.contrastStart,.choice):is(.fingerDown,:active) {
@@ -4537,7 +4536,7 @@ dialog.removeWord { width: min(344px, 90vw) }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label)::before { display: none }
+  :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry)::before { display: none }
 }
 .touchBloom:not(.score) i { display: none }
 .touchBloom:not(.score) { scale: .72 }
@@ -4556,4 +4555,34 @@ body .lesson .wordSide.revealed .response .meaning, body .lesson .response .exam
 .wordPager button:not(:disabled):hover { background: var(--soft) }
 @media (max-width:365px) {
   .lesson .section > .link { min-width: 0; gap: 4px; font-size: 12px }
+}
+
+/* Native dialog transitions retain the top-layer surface through dismissal. */
+@supports (transition-behavior: allow-discrete) {
+  @media (prefers-reduced-motion: no-preference) {
+    dialog {
+      opacity: 0;
+      transform: translateY(14px) scale(.98);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .22s cubic-bezier(.2,.7,.25,1),
+        display .22s allow-discrete, overlay .22s allow-discrete;
+    }
+    dialog[open] { opacity: 1; transform: none; pointer-events: auto }
+    dialog::backdrop {
+      opacity: 0;
+      transition: opacity .22s ease, display .22s allow-discrete, overlay .22s allow-discrete;
+    }
+    dialog[open]::backdrop { opacity: 1 }
+    dialog:not([open])::backdrop { pointer-events: none }
+    @starting-style {
+      dialog[open] { opacity: 0; transform: translateY(14px) scale(.98) }
+      dialog[open]::backdrop { opacity: 0 }
+    }
+  }
+}
+
+dialog.dialogFallback { transition: none }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.dialogFallback::backdrop { transition: opacity .18s ease }
+  dialog.dialogFallback[data-closing]::backdrop { opacity: 0 }
 }

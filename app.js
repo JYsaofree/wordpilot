@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=31meadow8'
-import { YajiBuddy, YajiField } from './buddy.js?v=31meadow8'
-import { installTide } from './tide.js?v=31meadow8'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow8'
+import { createPanel } from './cloud/panel.mjs?v=31meadow9'
+import { YajiBuddy, YajiField } from './buddy.js?v=31meadow9'
+import { installTide } from './tide.js?v=31meadow9'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow9'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -106,6 +106,8 @@ const web = location.protocol !== 'file:'
 const cloud = web
   ? createPanel({
       show,
+      transition: render => tide.swapDialog(render),
+      dismiss: dialog => tide.closeDialog(dialog),
       esc,
       notify,
       guest,
@@ -137,7 +139,7 @@ function persist() {
   if (failed) return
   cloud.save(s, (msg) => {
     failed = true
-    modal.close()
+    tide.closeDialog(modal)
     main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
     $('header').innerHTML = ''
   })
@@ -209,39 +211,43 @@ function show(title, body, cls = '') {
   $('#toast').classList.remove('show')
   if (!modal.open) tick()
   modal.className = cls
+  tide.prepareDialog(modal)
   modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}</div>${body}`
   if (!modal.open) {
-    modal.showModal()
-    tide.animate(modal, [{ opacity: .44, transform: 'translateY(30px) scale(.965)' }, { opacity: 1, transform: 'none' }], 290)
+    tide.openDialog(modal)
   } else {
     focusReadingStart($('#title'))
     tide.animate(modal, [{ opacity: .55 }, { opacity: 1 }], 200)
   }
   modal.scrollTop = 0
 }
-function go(to) {
+function go(to, {focusNavigation = false} = {}) {
   $('#toast').classList.remove('show')
   silence()
-  modal.close()
+  tide.closeDialog(modal)
   if (failed) return
   tide.cancel()
-  if (page === 'study') tick()
-  if (page !== 'stats') monthOffset = 0
   const from = document.body.dataset.page
   const garden = from === 'home' && to === 'study' && !reduceMotion.matches
     ? main.querySelector('.currentBook .yj-body')?.getBoundingClientRect() : null
-  page = to
-  historyIndex = null
-  if (canApply()) cloud.schedule()
-  document.body.dataset.page = page
-  answer = page === 'study' ? s.session.feedback || null : null
-  head()
-  document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
-  main.innerHTML = { home, library, practice, stats, study, finish }[page]()
-  window.scrollTo(0, 0)
-  if (page === 'study') readyQuestion()
-  else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
-  tide.enter(from, to, garden)
+  tide.navigate(from, to, () => {
+    if (failed) return
+    if (page === 'study') tick()
+    if (page !== 'stats') monthOffset = 0
+    page = to
+    historyIndex = null
+    if (canApply()) cloud.schedule()
+    document.body.dataset.page = page
+    answer = page === 'study' ? s.session.feedback || null : null
+    head()
+    document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
+    main.innerHTML = { home, library, practice, stats, study, finish }[page]()
+    window.scrollTo(0, 0)
+    if (page === 'study') readyQuestion()
+    else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
+    tide.enter(from, to, garden)
+    if (focusNavigation) $('nav [data-act="go ' + to + '"]')?.focus({preventScroll:true})
+  })
 }
 function shortcut(m) {
   let description = page === 'practice' && m === 'blank' ? '补全例句' : labels[m]
@@ -332,7 +338,7 @@ function openMail() {
 function displayMail() {
   const k = mail[letterNo]
   const entry = word(k)
-  if (!entry) return modal.close()
+  if (!entry) return tide.closeDialog(modal)
   show('小兔来信', `<div class="fd-letter">
     <div class="fd-postmark"><span>${esc(name(s.book))}</span><span>${letterNo + 1} / ${mail.length}</span></div>
     <div class="fd-card">
@@ -1675,19 +1681,22 @@ function removeWord(k) {
     <p id="removeWarning">删除后，<strong lang="en">${esc(entry.w)}</strong> 和你填写的释义都无法恢复。</p>
     <div><button type="button" class="danger">确认删除</button><button type="button" class="sub" autofocus>保留</button></div>`
   modal.append(ask)
-  ask.addEventListener('close', () => ask.remove(), { once: true })
-  ask.querySelector('.sub').onclick = () => ask.close()
+  tide.prepareDialog(ask)
+  ask.addEventListener('close', () => {
+    Promise.allSettled(ask.getAnimations().map(animation => animation.finished)).then(() => ask.remove())
+  }, { once: true })
+  ask.querySelector('.sub').onclick = () => tide.closeDialog(ask)
   ask.querySelector('.danger').onclick = () => {
     if (!ask.open || !modal.open) return
-    ask.close()
+    tide.closeDialog(ask)
     remove()
   }
   ask.onclick = (e) => {
     if (e.target !== ask) return
     const r = ask.getBoundingClientRect()
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) ask.close()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) tide.closeDialog(ask)
   }
-  ask.showModal()
+  tide.openDialog(ask)
 }
 function exportData() {
   if (page === 'study') tick()
@@ -1895,9 +1904,14 @@ async function clearAudio() {
   notify('已移除离线语音，仍可联网收听')
 }
 
-function act(action, button, event) {
+function act(action, button, event, ready = false) {
   const [cmd, ...parts] = action.split(' '),
     k = parts.join(' ')
+  const dialogStep = ['detail', 'backList', 'backWord', 'related', 'searchAll', 'nextLetter', 'openLetter', 'cloud', 'guestPreview', 'account']
+  if (!ready && modal.open && dialogStep.includes(cmd)) {
+    tide.swapDialog(() => act(action, button, event, true))
+    return
+  }
   switch (cmd) {
     case 'mail':
       openMail()
@@ -1918,7 +1932,7 @@ function act(action, button, event) {
       location.reload()
       break
     case 'close':
-      modal.close()
+      tide.closeDialog(modal)
       break
     case 'guestPreview':
       cloud.previewGuest()
@@ -2251,7 +2265,7 @@ document.addEventListener('click', (e) => {
   if (e.target === modal) {
     const r = modal.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-      modal.close()
+      tide.closeDialog(modal)
   }
 })
 document.addEventListener('input', (e) => {
@@ -2320,7 +2334,7 @@ document.addEventListener('submit', (e) => {
     s.autoplay = data.has('autoplay')
     adjustBatch(s)
     persist()
-    modal.close()
+    tide.closeDialog(modal)
     if (page === 'study' && !s.session) go('home')
     else go(page)
     notify('设置已保存')
@@ -2354,7 +2368,7 @@ document.addEventListener('keydown', (e) => {
     list('all')
     return
   }
-  if (page !== 'study') return
+  if (page !== 'study' || main.inert || !s.session) return
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault()
     browseWord(e.key === 'ArrowLeft' ? -1 : 1)
@@ -2442,7 +2456,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=31meadow8', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=31meadow9', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {

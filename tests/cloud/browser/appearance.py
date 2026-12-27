@@ -77,6 +77,8 @@ def reveal_gestures():
 
     p = qa.init(True)
     p.tap('[data-act=daily]')
+    # Wait only for the page exit/entry, then keep the rapid grading sequence.
+    p.wait_for_selector('[data-act=reveal]')
     for grade in range(3):
         # The middle rating is intentional too: move from the left of reveal.
         p.touchscreen.tap(92 if grade == 1 else 195, 787)
