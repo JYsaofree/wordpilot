@@ -1,6 +1,6 @@
-import { accountForms } from './access.mjs?v=31meadow9'
+import { accountForms } from './access.mjs?v=31meadow10'
 import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
-import { openDisk, createProfile } from './profile.mjs?v=31meadow9'
+import { openDisk, createProfile } from './profile.mjs?v=31meadow10'
 
 const count = (s) =>
   Object.keys(s.cards).length +
@@ -42,6 +42,7 @@ export function createPanel({
     timer,
     watch,
     working = false
+  const localExitNotice = 'yaji.localExitNotice'
   let loading
   function getAuth() {
     loading ??= createYajiAuth().catch((e) => {
@@ -395,8 +396,16 @@ export function createPanel({
         try {
           await auth.logout()
         } catch (e) {
-          if (profile) watch = auth.watch(identity.id, leave)
-          throw e
+          // A local sign-out may clear the device session before the
+          // remote acknowledgement arrives. Don't keep the signed-in
+          // editor open when its local credentials are already gone.
+          if (hasLogin()) {
+            if (profile) watch = auth.watch(identity.id, leave)
+            throw e
+          }
+          try {
+            sessionStorage.setItem(localExitNotice, '1')
+          } catch {}
         }
         profile?.close()
         location.reload()
@@ -522,7 +531,14 @@ export function createPanel({
         guestState.stars.length ||
         ['cards', 'custom', 'notes', 'days'].some((k) => Object.keys(guestState[k] || {}).length)
       )
-      if (!hasLogin()) return guestState
+      const signedIn = hasLogin()
+      try {
+        const localExit = sessionStorage.getItem(localExitNotice)
+        if (localExit) sessionStorage.removeItem(localExitNotice)
+        if (localExit && !signedIn)
+          setTimeout(() => notify('已在本机退出，未收到云端确认。'), 200)
+      } catch {}
+      if (!signedIn) return guestState
       let disk, api
       try {
         dictionary = dict

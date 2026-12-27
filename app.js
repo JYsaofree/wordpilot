@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=31meadow9'
-import { YajiBuddy, YajiField } from './buddy.js?v=31meadow9'
-import { installTide } from './tide.js?v=31meadow9'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow9'
+import { createPanel } from './cloud/panel.mjs?v=31meadow10'
+import { YajiBuddy, YajiField } from './buddy.js?v=31meadow10'
+import { installTide } from './tide.js?v=31meadow10'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow10'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -961,16 +961,29 @@ function current() {
 function viewedItem() {
   return s.session.items[historyIndex ?? s.session.index]
 }
+// Corrections are a second attempt, not an answer to sync. Keep the
+// live editor (including successful checks) only while reviewing this item.
+const pendingCorrections = new WeakMap()
 function browseWord(step) {
   const a = s.session
   const index = (historyIndex ?? a.index) + step
   if (index < 0 || index > a.index) return
   silence()
   tick()
+  if (historyIndex === null && answer) {
+    const panel = main.querySelector('.feedback.correction')
+    if (panel) pendingCorrections.set(answer, panel)
+  }
   historyIndex = index === a.index ? null : index
   main.innerHTML = study()
-  if (historyIndex === null) readyQuestion()
-  else focusReadingStart($('.flash'))
+  if (historyIndex === null) {
+    const panel = pendingCorrections.get(answer)
+    if (panel) {
+      main.querySelector('.feedback.correction')?.replaceWith(panel)
+      pendingCorrections.delete(answer)
+    }
+    readyQuestion()
+  } else focusReadingStart($('.flash'))
   tide.turn(step > 0)
 }
 function spellingPrompt(k) {
@@ -2238,7 +2251,8 @@ function act(action, button, event, ready = false) {
 // particular answer, so another card (or a new reveal) can never inherit it.
 let pointerReveal
 function repeatsReveal(e) {
-  if (!pointerReveal || pointerReveal.answer !== answer) return false
+  if (!pointerReveal || pointerReveal.answer !== answer ||
+      !s.session || historyIndex !== null || pointerReveal.item !== current()) return false
   const { x, y, time, type } = pointerReveal
   if (type !== e.pointerType || e.timeStamp - time >= 250) return false
   if (Math.hypot(e.clientX - x, e.clientY - y) > (type === 'touch' ? 22 : 16)) return false
@@ -2248,18 +2262,23 @@ function repeatsReveal(e) {
   return true
 }
 document.addEventListener('click', (e) => {
-  const button = e.target.closest('button[data-act]')
-  if (button) {
+  const button = e.target.closest('button')
+  // The return button can uncover an unanswered question, an exercise
+  // submit button, a rating or Next. Consume only the same pointer burst.
+  if (button && e.detail && (button.classList.contains('grade') ||
+      (pointerReveal?.returning && main.contains(button))) && repeatsReveal(e)) {
     e.preventDefault()
-    if (button.classList.contains('grade') && e.detail) {
-      if (repeatsReveal(e)) return
-      tide.burst(e, button)
-    }
+    return
+  }
+  if (button?.hasAttribute('data-act')) {
+    e.preventDefault()
+    if (button.classList.contains('grade') && e.detail) tide.burst(e, button)
     pointerReveal = undefined
     act(button.dataset.act, button, e)
-    const opensRatings = ['reveal', 'returnStudy', 'browse 1'].includes(button.dataset.act)
-    if (opensRatings && e.detail && answer && historyIndex === null) {
-      pointerReveal = { answer, x: e.clientX, y: e.clientY, time: e.timeStamp, type: e.pointerType }
+    const returning = button.dataset.act === 'returnStudy' || button.dataset.act === 'browse 1'
+    if (e.detail && s.session && historyIndex === null &&
+        (returning || (button.dataset.act === 'reveal' && answer))) {
+      pointerReveal = { item: current(), answer, returning, x: e.clientX, y: e.clientY, time: e.timeStamp, type: e.pointerType }
     }
   }
   if (e.target === modal) {
@@ -2456,7 +2475,13 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=31meadow9', { updateViaCache: 'none' })
+  // An update under an older query URL can already control the new
+  // shell. Installing a second worker for a query-only change can race
+  // an immediate offline reload. Reuse this site's active registration.
+  const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
+  const registration = own ? await sw.ready
+    : await sw.register('./sw.js?v=31meadow10', { updateViaCache: 'none' })
+  if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
