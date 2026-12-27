@@ -1,6 +1,6 @@
-import { accountForms } from './access.mjs?v=31meadow11'
+import { accountForms } from './access.mjs?v=32brook1voice'
 import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
-import { openDisk, createProfile } from './profile.mjs?v=31meadow11'
+import { openDisk, createProfile } from './profile.mjs?v=32brook1voice'
 
 const count = (s) =>
   Object.keys(s.cards).length +
