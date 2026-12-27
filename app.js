@@ -666,13 +666,20 @@ function exampleText(k, hint = false) {
       ${btn('line ' + k, icon('volume-2', 18) + '<span>听整句</span>', 'listenLine')}
       ${btn('rate ' + k, slowLine ? '0.8×' : '1.0×', 'rate', '切换整句语速')}
       ${btn('stop', '停止', 'stop')}
-      ${hint ? '' : btn('translate', icon('languages', 16) + '译文', 'translate')}
+      ${hint ? '' : '<button data-act="translate" class="translate" aria-expanded="false">' + icon('languages', 16) + '译文</button>'}
     </div>
     <progress aria-label="整句播放进度" max="1" value="0"></progress>
     <div class="lineStatus" role="status">${accents[s.accent]}音 · 整句跟读</div>
     ${hint ? '' : `<small class="translation" hidden>${esc(chinese)}</small>`}
     <details><summary>例句署名</summary>${esc(credit)}${via} · 简体转换</details>
   </div>`
+}
+function setTranslation(button, expanded) {
+  const text = button.closest('.example').querySelector('.translation')
+  text.hidden = !expanded
+  button.innerHTML = icon('languages', 16) + (expanded ? '收起' : '译文')
+  button.setAttribute('aria-expanded', String(expanded))
+  return text
 }
 function wordLinks(keys) {
   return keys?.map((k) => btn('related ' + k, esc(word(k).w), 'wordLink')).join(' ')
@@ -966,7 +973,7 @@ function resume() {
     }
   }
   if (repaired) persist()
-  if (page === 'home' || page === 'practice') resumePage = page
+  if (page === 'home' || page === 'practice' || page === 'stats') resumePage = page
   lastTick = lastActive = Date.now()
   go('study')
 }
@@ -1000,13 +1007,13 @@ function wordDirectory() {
       <span>${here ? '正在学' : i > a.index ? i===view?'正在预览':'预览' : marks[a.results[i]] || '已学'}</span>${icon('chevron-right',16)}</button>`
   })
   show('本组单词', `<div class="indexMeta"><span>已完成 ${a.index} / ${a.items.length}</span>${historyIndex!==null ? btn('jumpWord '+a.index,'回到当前词','link') : ''}</div>
-    <p class="indexTip">${last>a.index ? '预览不计分，学习进度停在第 '+(a.index+1)+' 词。' : '可以回看已答的词，原来的评分会保留。'}</p>
-    <div class="leafList">${rows.join('')}</div>`,'indexDialog')
+    <div class="indexScroll">
+      <p class="indexTip">${last>a.index ? '预览不计分，学习进度停在第 '+(a.index+1)+' 词。' : '可以回看已答的词，原来的评分会保留。'}</p>
+      <div class="leafList">${rows.join('')}</div>
+    </div>`,'indexDialog')
   const row = modal.querySelector('[aria-current=step]')
-  if(row) {
-    row.focus({preventScroll:true})
-    if (row.offsetTop > modal.clientHeight - 92) modal.scrollTop = Math.max(0, row.offsetTop - modal.clientHeight/2)
-  }
+  row?.focus({preventScroll:true})
+  row?.scrollIntoView({block:'nearest'})
 }
 function browseWord(step) {
   const a = s.session
@@ -1017,7 +1024,7 @@ function browseWord(step) {
   if (historyIndex === null) {
     const response = main.querySelector('.response')
     savedReading = {
-      scroll:response?.scrollTop || 0, pageY:scrollY,
+      scroll:response.scrollTop, paperScroll:main.querySelector('.paper').scrollTop, pageY:scrollY,
       details:[...response.querySelectorAll('details')].map(n=>n.open),
       context:!answer && response.querySelector('.example'),
       translation:!response.querySelector('.translation')?.hidden && !!response.querySelector('.translation'),
@@ -1052,12 +1059,14 @@ function browseWord(step) {
     }
     if (saved) {
       response.querySelectorAll('details').forEach((el,i)=>el.open=!!saved.details[i])
-      if (saved.translation && response.querySelector('.translation')?.hidden) response.querySelector('.translate')?.click()
+      const translate = response.querySelector('.translate')
+      if (saved.translation && translate) setTranslation(translate, true)
     }
     readyQuestion(true)
     if (saved) {
       if (saved.editor != null) $('#spelling')?.setSelectionRange(saved.editor,saved.editor)
       response.scrollTop = saved.scroll
+      main.querySelector('.paper').scrollTop = saved.paperScroll
       window.scrollTo(0, saved.pageY)
     }
   } else {
@@ -1515,7 +1524,7 @@ function stats() {
   if (!cards.length) {
     return `${heading}<section class="firstPage">
       ${readingBuddy(s.session ? '还记得上一张卡吗？' : '陪你从第一个词开始')}
-      <h2>从第一组单词开始</h2>
+      <h2>${s.session ? '接着上一组学习' : '从第一组单词开始'}</h2>
       <p>评完第一个词，就能看到下次复习时间。</p>
       ${btn('daily', (s.session ? '继续学习' : '开始学习') + icon('arrow-right'), 'primary big')}
     </section>`
@@ -2271,10 +2280,8 @@ function act(action, button, event, ready = false) {
       else play('perfect', $('#settings [name=accent]').value, k === 'sentence' ? $('#settings .voiceTry') : null, true)
       break
     case 'translate': {
-      const text = button.closest('.example').querySelector('.translation')
-      text.hidden = !text.hidden
-      button.innerHTML = icon('languages', 16) + (text.hidden ? '译文' : '收起')
-      button.setAttribute('aria-expanded', String(!text.hidden))
+      const text = setTranslation(button, button.getAttribute('aria-expanded') !== 'true')
+      if (!text.hidden && button.closest('.flash')) text.scrollIntoView({block:'nearest'})
       break
     }
     case 'rate': {
