@@ -534,7 +534,7 @@ export const YajiField = (() => {
       <path d="M50 12H63L71 53H43Z" fill="#fffbd9"/><path d="M47 31H67L65 22H49Z" fill="#de6645"/>
       <path d="M43 12L57 1L70 12Z" fill="#ffd77d"/><path d="M14 12Q20 10 25 14Q28 10 34 10" fill="none" stroke="#fffde4" stroke-width="2.8"/>
       <path d="M-2 55Q33 42 82 51H85V64H0Z" fill="#42594d"/>`,
-    mix: `<circle cx="32" cy="30" r="20" fill="#bb9bc9"/><circle cx="58" cy="26" r="14" fill="#ffcf82"/>
+    mix: `<circle cx="32" cy="30" r="20" fill="#66b5ad"/><circle cx="58" cy="26" r="14" fill="#ffcf82"/>
       <ellipse cx="32" cy="32" rx="32" ry="7" transform="rotate(-23 32 32)" fill="none" stroke="#fff8e5" stroke-width="2.6"/>
       <path d="M10 4L12 10L19 12L12 14L10 20L8 14L2 12L8 10M68 39L71 46L78 48L71 50L68 57L65 50L58 48L65 46Z" fill="#fff6be"/>`,
     custom: `<path d="M42 41Q38 21 55 8M42 36L27 20" stroke="#faf3bc" stroke-width="4" fill="none"/>
@@ -546,9 +546,9 @@ export const YajiField = (() => {
     spell: `<g transform="rotate(-10 32 32)"><rect x="9" y="10" width="39" height="48" rx="7" fill="#50a796"/><rect x="14" y="7" width="34" height="45" rx="6" fill="#fffff5"/>
       <path d="M9 18h9M9 27h9M9 36h9M9 45h9" stroke="#166358" stroke-width="3"/><path d="M24 18H40M24 26H34" stroke-width="2.5" stroke="#a1d3be"/></g>
       <g class="fd-tick"><path d="M30 51L34 38L53 13Q58 10 62 19L42 45Z" fill="#ffcb5e"/><path d="M34 38L42 45L30 51Z" fill="#ffebcc"/><path d="M32 46L35 48L30 51Z" fill="#24564c"/><path d="M50 17L58 24L62 19Q58 10 53 13Z" fill="#ff9569"/></g>`,
-    listen: `<path d="M9 37C5-2 60-1 55 37" fill="none" stroke-width="7" stroke="#463d7e"/><path d="M9 34C6-1 59 0 55 34" fill="none" stroke-width="5" stroke="#afa3fc"/>
-      <g class="fd-tick"><rect x="6" y="30" width="14" height="22" rx="6" fill="#9687ef"/><rect x="15" y="27" width="10" height="28" rx="5" fill="#e4dcff"/><rect x="44" y="30" width="14" height="22" rx="6" fill="#9687ef"/><rect x="39" y="27" width="10" height="28" rx="5" fill="#e4dcff"/></g>
-      <path d="M29 21V33M36 19V29" stroke-width="3" stroke="#756bc2"/>`,
+    listen: `<path d="M9 37C5-2 60-1 55 37" fill="none" stroke-width="7" stroke="#174a65"/><path d="M9 34C6-1 59 0 55 34" fill="none" stroke-width="5" stroke="#8fcede"/>
+      <g class="fd-tick"><rect x="6" y="30" width="14" height="22" rx="6" fill="#62a8c3"/><rect x="15" y="27" width="10" height="28" rx="5" fill="#d6f5f4"/><rect x="44" y="30" width="14" height="22" rx="6" fill="#62a8c3"/><rect x="39" y="27" width="10" height="28" rx="5" fill="#d6f5f4"/></g>
+      <path d="M29 21V33M36 19V29" stroke-width="3" stroke="#26818a"/>`,
     blank: `<path d="M5 19L30 22L58 17V52L32 57L5 52Z" fill="#df8738"/><path d="M32 20Q23 11 9 12V47Q25 47 32 54Q40 47 55 47V12Q38 11 32 20Z" fill="#fff7d9"/>
       <path d="M32 20V53M16 24L26 28M16 32L26 36M38 29L49 25M38 37L48 33" stroke="#d4a466"/><path class="fd-tick" d="M39 15L47 13V31L43 27L39 31Z" fill="#f18a54"/>`,
     errors: `<g class="fd-tick"><path d="M10 28L32 8Q35 6 39 10L56 29L31 55L10 36Q6 32 10 28Z" fill="#f28e73"/><path d="M9 29L18 21L39 43L31 52Q28 56 24 52L9 37Q5 33 9 29Z" fill="#fff8eb"/>

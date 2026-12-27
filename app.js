@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=31meadow11'
-import { YajiBuddy, YajiField } from './buddy.js?v=31meadow11'
-import { installTide } from './tide.js?v=31meadow11'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow11'
+import { createPanel } from './cloud/panel.mjs?v=32brook1voice'
+import { YajiBuddy, YajiField } from './buddy.js?v=32brook1voice'
+import { installTide } from './tide.js?v=32brook1voice'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook1voice'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -171,7 +171,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0e1c26' : '#f6f8f1'
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0c1c22' : '#f7f7ef'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -183,7 +183,7 @@ systemNight.addEventListener('change', () => {
 })
 
 YajiBuddy.attach(main, reduceMotion, modal)
-const tide = installTide({ main, modal, routes: nav, go, reduced: reduceMotion })
+const tide = installTide({ main, modal, routes: nav, go, reduced: reduceMotion, browse: browseWord })
 function head() {
   paintTheme()
   // Preserve the rail, focus and in-flight gestures during screen and sync updates.
@@ -217,7 +217,7 @@ function show(title, body, cls = '') {
     tide.openDialog(modal)
   } else {
     focusReadingStart($('#title'))
-    tide.animate(modal, [{ opacity: .55 }, { opacity: 1 }], 200)
+    tide.dialogIn(modal)
   }
   modal.scrollTop = 0
 }
@@ -228,6 +228,7 @@ function go(to, {focusNavigation = false} = {}) {
   if (failed) return
   tide.cancel()
   const from = document.body.dataset.page
+  const turnFrom = from === 'study' && to === 'study' ? tide.glide() : null
   const garden = from === 'home' && to === 'study' && !reduceMotion.matches
     ? main.querySelector('.currentBook .yj-body')?.getBoundingClientRect() : null
   tide.navigate(from, to, () => {
@@ -236,6 +237,7 @@ function go(to, {focusNavigation = false} = {}) {
     if (page !== 'stats') monthOffset = 0
     page = to
     historyIndex = null
+    savedReading = null
     if (canApply()) cloud.schedule()
     document.body.dataset.page = page
     answer = page === 'study' ? s.session.feedback || null : null
@@ -246,6 +248,7 @@ function go(to, {focusNavigation = false} = {}) {
     if (page === 'study') readyQuestion()
     else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
     tide.enter(from, to, garden)
+    if (turnFrom) tide.land(turnFrom, 1)
     if (focusNavigation) $('nav [data-act="go ' + to + '"]')?.focus({preventScroll:true})
   })
 }
@@ -421,7 +424,7 @@ function home() {
   } else if (remaining) {
     title = `今日学 <span class="taskCount"><em>${remaining}</em> 个新词</span>`
     action = '开始学习'
-    hint = '本组 ' + Math.min(remaining, s.batch) + ' 词'
+    hint = remaining > s.batch ? '分 ' + Math.ceil(remaining / s.batch) + ' 组学完 · 本组 ' + s.batch + ' 词' : '本组 ' + remaining + ' 词'
     message = '一起学完这组吧'
   } else if (learned === total) {
     title = '这本词书学完了'
@@ -628,9 +631,20 @@ function star(k) {
     s.stars.includes(k) ? 'gold' : '',
   )
 }
+// Show the isolated reading on the button. Keep usage notes on the answer side.
+const listeningNotes = new Map([
+  ['produce', {gb:'/ˈprɒdʒuːs/', us:'/ˈproʊduːs/', note:'名词 PRO·duce 重读前面。例句中表示“产生”，读作动词 pro·DUCE，重读后面。'}],
+  ['desert', {gb:'/ˈdezət/', us:'/ˈdɛzɚt/', note:'例句中是“沙漠”，读作 DES·ert。动词“遗弃”读作 de·SERT。'}],
+  ['effective', {gb:'/ɪˈfektɪv/', us:'/ɪˈfɛktɪv/', note:'重读中间的音节，读作 ef·FEC·tive。'}],
+])
+function listeningHint(k) {
+  if (!Object.hasOwn(dict, k)) return ''
+  const reading = listeningNotes.get(k)
+  return reading ? `<p class="listeningHint"><b>读音</b>　${esc(reading.note)}</p>` : ''
+}
 function pronunciation(k) {
   const w = word(k)
-  return `<div class="pron">${['gb', 'us'].map((l) => btn('sound ' + l + ' ' + k, accents[l] + ' ' + esc((l === 'gb' ? uk[k] : w.us) || '') + icon('volume-2', 17), l === s.accent ? 'preferred' : '')).join('')}</div>
+  return `<div class="pron">${['gb', 'us'].map((l) => btn('sound ' + l + ' ' + k, accents[l] + ' ' + esc((Object.hasOwn(dict,k) && listeningNotes.get(k)?.[l]) || (l === 'gb' ? uk[k] : w.us) || '') + icon('volume-2', 17), l === s.accent ? 'preferred' : '')).join('')}</div>
     <div class="wordStatus" role="status"></div>`
 }
 function sentence(k) {
@@ -729,6 +743,7 @@ function info(k) {
   return `<div class="detail">
     <div class="meaning">${esc(w.zh).replace(/(\s|^)([a-z]{1,6}\.)\s+/g, '$1<span class="part">$2</span> ')}</div>
     ${w.ex ? exampleText(k) : ''}
+    ${listeningHint(k)}
     ${w.usage || w.pair || collocations.length || w.hint ? '<details class="usageFold"><summary>用法与助记</summary>' : ''}
     ${w.usage ? `<div class="usage"><strong>${esc(w.usage[0])}</strong><br>${esc(w.usage[1])}</div>` : ''}
     ${w.pair ? `<p><b>辨析</b>${wordLinks([w.pair[0]])} ${esc(w.pair[1])}</p>` : ''}
@@ -964,12 +979,54 @@ function viewedItem() {
 // Corrections are a second attempt, not an answer to sync. Keep the
 // live editor (including successful checks) only while reviewing this item.
 const pendingCorrections = new WeakMap()
+// Keep the real question in place. Looking around is local view state only.
+// No preview of unsolved review, choice, cloze, listening or spelling tasks.
+let savedReading = null
+let previewDefinition = false
+function lastBrowsable(a) {
+  return ['learn','recall'].includes(a.mode) && a.items.every(item => item.type === 'card')
+    ? a.items.length - 1 : a.index
+}
+function wordDirectory() {
+  if (page !== 'study' || !s.session) return
+  const a = s.session, last = lastBrowsable(a), view = historyIndex ?? a.index
+  const marks = {0:'不认识', 1:'模糊', 2:'认识', skip:'熟词'}
+  const rows = a.items.slice(0,last+1).map(({k, type},i) => {
+    const here = i === a.index
+    const covered = (i > a.index && i !== view) || (here && !answer && type !== 'card')
+    const label = covered ? (here ? '当前题目' : '第 ' + (i + 1) + ' 词') : esc(word(k).w)
+    return `<button data-act="jumpWord ${i}" class="leafRow ${here?'leafHere':''}" ${i===view?'aria-current="step"':''}>
+      <small>${String(i+1).padStart(2,'0')}</small><b lang="${covered?'zh':'en'}">${label}</b>
+      <span>${here ? '正在学' : i > a.index ? i===view?'正在预览':'预览' : marks[a.results[i]] || '已学'}</span>${icon('chevron-right',16)}</button>`
+  })
+  show('本组单词', `<div class="indexMeta"><span>已完成 ${a.index} / ${a.items.length}</span>${historyIndex!==null ? btn('jumpWord '+a.index,'回到当前词','link') : ''}</div>
+    <p class="indexTip">${last>a.index ? '预览不计分，学习进度停在第 '+(a.index+1)+' 词。' : '可以回看已答的词，原来的评分会保留。'}</p>
+    <div class="leafList">${rows.join('')}</div>`,'indexDialog')
+  const row = modal.querySelector('[aria-current=step]')
+  if(row) {
+    row.focus({preventScroll:true})
+    if (row.offsetTop > modal.clientHeight - 92) modal.scrollTop = Math.max(0, row.offsetTop - modal.clientHeight/2)
+  }
+}
 function browseWord(step) {
   const a = s.session
+  if (page !== 'study' || !a || main.inert || !Number.isInteger(step) || !step) return
   const index = (historyIndex ?? a.index) + step
-  if (index < 0 || index > a.index) return
+  if (index < 0 || index > lastBrowsable(a)) return
+  const left = tide.glide()
+  if (historyIndex === null) {
+    const response = main.querySelector('.response')
+    savedReading = {
+      scroll:response?.scrollTop || 0, pageY:scrollY,
+      details:[...response.querySelectorAll('details')].map(n=>n.open),
+      context:!answer && response.querySelector('.example'),
+      translation:!response.querySelector('.translation')?.hidden && !!response.querySelector('.translation'),
+      editor: document.querySelector('#spelling')?.selectionStart,
+    }
+  }
   silence()
   tick()
+  previewDefinition = false
   if (historyIndex === null && answer) {
     const panel = main.querySelector('.feedback.correction')
     if (panel) pendingCorrections.set(answer, panel)
@@ -982,9 +1039,32 @@ function browseWord(step) {
       main.querySelector('.feedback.correction')?.replaceWith(panel)
       pendingCorrections.delete(answer)
     }
-    readyQuestion()
-  } else focusReadingStart($('.flash'))
-  tide.turn(step > 0)
+    const saved = savedReading
+    savedReading = null
+    const response = main.querySelector('.response')
+    if (saved?.context && !response.querySelector('.example')) {
+      const control = response.querySelector('[data-act=context]')
+      if (control) {
+        response.append(saved.context)
+        control.setAttribute('aria-expanded','true')
+        control.innerHTML = icon('book-open',16) + '收起语境'
+      }
+    }
+    if (saved) {
+      response.querySelectorAll('details').forEach((el,i)=>el.open=!!saved.details[i])
+      if (saved.translation && response.querySelector('.translation')?.hidden) response.querySelector('.translate')?.click()
+    }
+    readyQuestion(true)
+    if (saved) {
+      if (saved.editor != null) $('#spelling')?.setSelectionRange(saved.editor,saved.editor)
+      response.scrollTop = saved.scroll
+      window.scrollTo(0, saved.pageY)
+    }
+  } else {
+    focusReadingStart($('.flash'))
+    window.scrollTo(0,0)
+  }
+  tide.land(left, Math.sign(step))
 }
 function spellingPrompt(k) {
   return word(k).zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______')
@@ -1128,7 +1208,7 @@ function companion(item) {
       ${YajiBuddy.draw('word')}
       <i class="yj-tone" aria-hidden="true">${icon('volume-2',14)}</i>
     </button>
-    ${!s.session.index && !Object.keys(s.cards).length ? '<small class="gestureTip" aria-hidden="true">' + icon('arrow-left',14) + ' 左右滑动翻卡 ' + icon('arrow-right',14) + '</small>' : ''}
+    ${!s.session.index && !Object.keys(s.cards).length ? '<small class="gestureTip" aria-hidden="true">' + icon('arrow-left',14) + ' 滑词头换词 · 滑这里翻面 ' + icon('arrow-right',14) + '</small>' : ''}
   </div>`
 }
 
@@ -1138,24 +1218,25 @@ function study() {
     k = item.k
   const browsing = historyIndex !== null
   const index = historyIndex ?? a.index
+  const preview = index > a.index
   const shown = browsing || answer
   const recall = ['card', 'back'].includes(item.type)
   const visible = shown || item.type === 'card'
   const gradeLabel = {0:'不认识', 1:'模糊', 2:'认识', skip:'熟词'}[a.results[index]]
-  const tag = browsing ? '已学 · ' + gradeLabel
+  const tag = preview ? '预览 · 不计分' : browsing ? '已学 · ' + gradeLabel
     : (answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'
   const previous = a.results.map((grade) => grade === 2 ? 'known' : grade === 'skip' ? 'skip' : 'again')
   const progress = a.items.length <= 30 ? `<div class="trail" aria-hidden="true">${a.items.map((_, i) => `<i class="${previous[i] || (i === a.index ? 'here' : '')}"></i>`).join('')}</div>` : ''
   const controls = browsing
-    ? `<div class="actions">${btn('returnStudy', '继续第 ' + (a.index + 1) + ' 词 ' + icon('arrow-right'), 'primary wide')}</div>`
+    ? `<div class="actions">${btn('returnStudy', '回到第 ' + (a.index + 1) + ' 词 ' + icon('arrow-right'), 'primary wide')}</div>`
     : answer
     ? answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`
     : recall ? `<div class="actions">${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}</div>` : ''
-  return `<div class="session lesson">
-    <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${browsing ? '回看本组' : modes[a.mode]}</b><span class="wordPager">
+  return `<div class="session lesson" data-view="${preview?'preview':browsing?'past':'live'}">
+    <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${preview?'预览':browsing?'回看':modes[a.mode]}</b><span class="wordPager">
       <button data-act="browse -1" aria-label="上一词" title="上一词" ${index === 0 ? 'disabled' : ''}>${icon('arrow-left',18)}</button>
-      <span aria-live="polite">${index + 1} / ${a.items.length}</span>
-      <button data-act="browse 1" aria-label="下一词" title="下一词" ${index === a.index ? 'disabled' : ''}>${icon('arrow-right',18)}</button>
+      <button data-act="wordDirectory" class="browseAll" title="本组单词" aria-label="本组单词，第 ${index+1} 词，共 ${a.items.length} 词" aria-haspopup="dialog"><span aria-live="polite">${index + 1} / ${a.items.length}</span>${icon('chevron-down',14)}</button>
+      <button data-act="browse 1" aria-label="下一词" title="下一词" ${index >= lastBrowsable(a) ? 'disabled' : ''}>${icon('arrow-right',18)}</button>
     </span></div>${bar(a.index, a.items.length)}
     <section class="panel flash ${shown ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
       <div class="paper" tabindex="0" aria-label="单词卡">
@@ -1166,7 +1247,7 @@ function study() {
           ${visible ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
           ${!browsing && answer && recall ? btn('conceal', '收起答案', 'link conceal') : ''}
         </div>
-        <div class="response">${browsing ? info(k) : answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
+        <div class="response">${preview && !previewDefinition ? `<div class="previewPrompt">${icon('book-open',23)}<p>先想想它的意思</p>${btn('peekMeaning','查看释义','sub')}<small>学习进度保留在第 ${a.index+1} 词</small></div>` : browsing ? info(k) : answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
       </div>
       ${controls}
     </section>
@@ -1181,12 +1262,12 @@ function study() {
               : '') + '<span><kbd>F</kbd>收藏</span>'
       }
       ${!browsing && recall ? '<span><kbd>空格</kbd>翻面</span>' : ''}
-      ${a.index ? '<span><kbd>← / →</kbd>回看</span>' : ''}<span><kbd>Esc</kbd>暂停</span>
+      ${lastBrowsable(a) ? '<span><kbd>← / →</kbd>换词</span>' : ''}<span><kbd>Esc</kbd>${browsing?'返回':'暂停'}</span>
     </div></div>`
 }
-function readyQuestion() {
+function readyQuestion(returning = false) {
   const { index } = s.session
-  if (!answer && index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!returning && !answer && index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     $('.session > .bar i').animate(
       [
         { transform: 'scaleX(' + (index - 1) / index + ')' },
@@ -1200,7 +1281,7 @@ function readyQuestion() {
     input.focus()
     input.setSelectionRange(input.value.length, input.value.length)
   } else focusReadingStart($('.flash'))
-  if (!answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
+  if (!returning && !answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
     play(current().k)
 }
 function reveal(grade, given = '') {
@@ -1250,7 +1331,7 @@ function advance(grade) {
     if (picked && [0, 1, 2].includes(grade)) {
       const feedback = document.createElement('span')
       feedback.className = 'gradeReceipt receipt' + grade
-      feedback.textContent = word(k).w + ' · ' + picked
+      feedback.textContent = picked
       feedback.setAttribute('role', 'status')
       main.querySelector('.lesson .section').append(feedback)
       setTimeout(() => feedback.remove(), 1280)
@@ -1922,7 +2003,7 @@ function act(action, button, event, ready = false) {
     k = parts.join(' ')
   const dialogStep = ['detail', 'backList', 'backWord', 'related', 'searchAll', 'nextLetter', 'openLetter', 'cloud', 'guestPreview', 'account']
   if (!ready && modal.open && dialogStep.includes(cmd)) {
-    tide.swapDialog(() => act(action, button, event, true))
+    tide.swapDialog(() => act(action, button, event, true), ['backWord','backList','account'].includes(cmd) ? -1 : 1)
     return
   }
   switch (cmd) {
@@ -2045,6 +2126,26 @@ function act(action, button, event, ready = false) {
       persist()
       refreshCard(false)
       readyQuestion()
+      break
+    case 'wordDirectory':
+      wordDirectory()
+      break
+    case 'jumpWord': {
+      const to = Number(k)
+      if (!s.session || page !== 'study') break
+      tide.closeDialog(modal)
+      const delta = to - (historyIndex ?? s.session.index)
+      if (delta) browseWord(delta)
+      else main.querySelector('.browseAll')?.focus({preventScroll:true})
+      break
+    }
+    case 'peekMeaning':
+      if (s.session && historyIndex > s.session.index) {
+        previewDefinition = true
+        main.querySelector('.response').innerHTML = info(viewedItem().k)
+        focusReadingStart($('.flash'))
+        tide.turn(true)
+      }
       break
     case 'browse':
       browseWord(Number(k))
@@ -2266,7 +2367,7 @@ document.addEventListener('click', (e) => {
   // The return button can uncover an unanswered question, an exercise
   // submit button, a rating or Next. Consume only the same pointer burst.
   if (button && e.detail && (button.classList.contains('grade') ||
-      (pointerReveal?.returning && main.contains(button))) && repeatsReveal(e)) {
+      (pointerReveal?.returning && main.contains(button) && !button.closest('.wordPager'))) && repeatsReveal(e)) {
     e.preventDefault()
     return
   }
@@ -2275,7 +2376,7 @@ document.addEventListener('click', (e) => {
     if (button.classList.contains('grade') && e.detail) tide.burst(e, button)
     pointerReveal = undefined
     act(button.dataset.act, button, e)
-    const returning = button.dataset.act === 'returnStudy' || button.dataset.act === 'browse 1'
+    const returning = button.dataset.act === 'returnStudy' || /^(browse|jumpWord) /.test(button.dataset.act)
     if (e.detail && s.session && historyIndex === null &&
         (returning || (button.dataset.act === 'reveal' && answer))) {
       pointerReveal = { item: current(), answer, returning, x: e.clientX, y: e.clientY, time: e.timeStamp, type: e.pointerType }
@@ -2380,7 +2481,8 @@ document.addEventListener('submit', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || modal.open || !s) return
-  if (e.key === 'Escape' && page === 'study') return go(resumePage)
+  if (e.key === 'Escape' && page === 'study' && !main.inert && s.session)
+    return historyIndex !== null ? browseWord(s.session.index-historyIndex) : go(resumePage)
   if (e.target.matches('input,select,textarea,summary,a')) return
   if (e.key === '/') {
     e.preventDefault()
@@ -2411,7 +2513,7 @@ document.addEventListener('keydown', (e) => {
 })
 function tick() {
   const now = Date.now()
-  if (page === 'study' && !modal.open && s?.session && !failed) {
+  if (page === 'study' && historyIndex === null && !modal.open && s?.session && !failed) {
     const elapsed = Math.floor((Math.min(now, lastActive + 45000) - lastTick) / 1000)
     if (elapsed > 0) {
       lastTick = addStudyTime(s, lastTick, lastTick + elapsed * 1000)
@@ -2480,7 +2582,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=31meadow11', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=32brook1voice', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }

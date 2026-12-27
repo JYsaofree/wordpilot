@@ -12,30 +12,30 @@
   --clay: #a53d22;
   --sky: #efe8d9;
   --card: white;
-  --ink: #22213a;
-  --muted: #666277;
-  --accent: #4a3ca3;
-  --green: #443691;
-  --soft: #ece8fa;
-  --line: #dfdbe6;
-  --gray: #f0edf4;
+  --ink: #163b34;
+  --muted: #526962;
+  --accent: #106854;
+  --green: #165b50;
+  --soft: #e1f3eb;
+  --line: #d9e5de;
+  --gray: #f1f5ef;
   --shadow: 0 5px 20px #23372a04;
   --red: #d94d39;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   accent-color: var(--accent);
-  --bg: #1c1b28;
+  --bg: #0c1c22;
   --clay: #f7ac8d;
   --sky: #243e3c;
-  --card: #242336;
-  --ink: #f2ebf9;
-  --muted: #bcb6ca;
-  --soft: #38334e;
-  --accent: #d5c6ff;
-  --line: #454058;
-  --gray: #2e2a3d;
-  --green: #6956b4;
+  --card: #162c32;
+  --ink: #edf6f2;
+  --muted: #adc4c5;
+  --soft: #24443e;
+  --accent: #8ddfbd;
+  --line: #30514f;
+  --gray: #193739;
+  --green: #226754;
   --red: #ffaba7;
   --shadow: 0 6px 20px #02091126;
 }
@@ -374,7 +374,7 @@ h2 {
   translate: -50% 0;
   width: max-content;
   max-width: min(200px, 64vw);
-  box-shadow: 0 3px 14px #14152817;
+  box-shadow: 0 3px 14px #0b251d17;
   padding: 7px 10px;
   background: var(--card);
   border: 1px solid var(--line);
@@ -455,7 +455,7 @@ h2 {
   font-size:12px; font-weight:550; white-space:nowrap;
   color:var(--accent); background:var(--card);
   border:1px solid var(--line); border-radius:14px 14px 4px;
-  box-shadow:0 2px 9px #32226012;
+  box-shadow:0 2px 9px #132e2612;
   rotate:-8deg;
 }
 .greet[data-hold-tip]::before { opacity:0; animation:none!important }
@@ -563,7 +563,7 @@ h2 {
 .firstPage .scene { max-width: 230px; margin-inline: auto }
 .firstPage p { margin: 8px 0 20px; color: var(--muted) }
 [data-theme=dark] .firstPage .big {
-  background: #d5c6ff;
+  background: #8ddfbd;
   color: #112f26;
   box-shadow: 0 3px 0 #537962;
 }
@@ -901,10 +901,10 @@ nav svg, .tools svg, .pron svg, .listenLine svg, .recallHints svg,
   transform: rotate(-5deg);
 }
 .cover::after { content: ''; position: absolute; width: 72%; height: 48%; bottom: -6%; right: -8%; background: #ebedbd55; border-radius: 100% 0; rotate: -18deg; box-shadow: -30px 10px 0 #ffffff14 }
-.cover.cet6 { --cover: #5f6d8c }
+.cover.cet6 { --cover: #3f6882 }
 .cover.ky { --cover: #88615e }
 .cover.core { --cover: #917743 }
-.cover.mix { --cover: #6d6381 }
+.cover.mix { --cover: #24626c }
 .cover.custom { --cover: #567c79 }
 .empty {
   text-align: center;
@@ -2801,13 +2801,13 @@ dialog:has(#settings, .detail, .searchbar) .modalTitle,
 }
 :root {
   --landscape: url(./assets/field.webp);
-  --paperSky: #f0ecf9;
-  --paperEdge: #dfdbe6;
+  --paperSky: #eaf5ef;
+  --paperEdge: #d9e5de;
 }
 [data-theme="dark"] {
   --landscape: url(./assets/moon.webp);
-  --paperSky: #2c273c;
-  --paperEdge: #454058;
+  --paperSky: #14292e;
+  --paperEdge: #30514f;
 }
 .finish .bar i, .lesson > .bar i {
   background: var(--accent);
@@ -3315,7 +3315,7 @@ button:active { transition-duration: .1s }
 
 [data-theme=dark] .lesson .grade2, [data-theme=dark] .listenLine,
 [data-theme=dark] .example[data-playback=playing] .listenLine {
-  background: #d5c6ff;
+  background: #8ddfbd;
   color: #243b2a;
 }
 
@@ -3331,7 +3331,7 @@ button:active { transition-duration: .1s }
 [data-theme=dark] dialog { border: 1px solid var(--line); box-shadow: 0 24px 80px #010911aa }
 [data-theme=dark] dialog::backdrop { background: #030b15aa }
 [data-theme=dark] #toast { background: #d4f3eb; color: #10352e }
-[data-theme=dark] :is(input,textarea,select):not(#query) { border-color: #706884; background-color: var(--bg) }
+[data-theme=dark] :is(input,textarea,select):not(#query) { border-color: #486960; background-color: var(--bg) }
 [data-theme=dark] :is(input,textarea,select):focus { border-color: var(--accent) }
 [data-theme=dark] .accessTabs [aria-pressed=true] { background: var(--soft); color: var(--accent) }
 [data-theme=dark] .keyBlock { background: var(--bg) }
@@ -3399,24 +3399,24 @@ header { padding-top: env(safe-area-inset-top) }
 /* The rail and its moving lens share the same inset and four equal tracks. */
 :root {
   --glass: #ffffffed;
-  --rim: #dfdbe6;
-  --tint: #b9a4eb;
-  --drop: #ded5fb;
-  --lensText: #3f318e;
-  --softGlow: #cbc0ef66;
-  --wake: #5744a6;
-  --pool: #ebe4fa;
+  --rim: #d9e5de;
+  --tint: #93d3bc;
+  --drop: #b9ecda;
+  --lensText: #145e51;
+  --softGlow: #9ae2cc66;
+  --wake: #288060;
+  --pool: #e7f8eb;
   --navShadow: 0 8px 28px #2c402610;
 }
 :root[data-theme=dark] {
-  --glass: #242336f2;
-  --rim: #49405e;
-  --tint: #a798d2;
-  --drop: #473c68;
-  --lensText: #efe4ff;
-  --softGlow: #a28ac52a;
-  --wake: #d5c6ff;
-  --pool: #3f355b;
+  --glass: #162c32f2;
+  --rim: #34524d;
+  --tint: #91d2bc;
+  --drop: #254b46;
+  --lensText: #d5fbeb;
+  --softGlow: #95c5ac2a;
+  --wake: #8ddfbd;
+  --pool: #214943;
   --navShadow: 0 8px 28px #0003;
 }
 body { overflow-x: clip; min-height: 100svh }
@@ -3724,7 +3724,7 @@ body[data-page=study] .getUpdate { display:none }
 .ear svg { width:18px;height:18px }
 .thinking .companion img { width:44px }
 .recallHints button { color:var(--accent) }
-.lesson .section:has(.gradeReceipt) b { visibility:hidden }
+.lesson .section:has(.gradeReceipt) > b { visibility:hidden }
 .lesson .section > .gradeReceipt { max-width:calc(100% - 168px); min-width:0 }
 .lesson .trail .here { box-shadow:0 0 0 4px var(--softGlow) }
 .gestureTip { color:var(--muted) }
@@ -3732,7 +3732,7 @@ body[data-page=study] .getUpdate { display:none }
   .ear { animation: earBounce .65s ease-out }
   .thinking.think .companion img { animation: welcome .45s cubic-bezier(.27,.78,.3,1.35) }
   body.listening .ear { animation: echo .72s ease-out 2 }
-  .lesson .wordSide.revealed .response { transform-origin: center top; animation: turnPage .28s ease-out }
+  .lesson .wordSide.revealed .response { transform-origin: center top }
 
 }
 
@@ -3857,7 +3857,7 @@ body[data-page=study] .getUpdate { display:none }
   }
   .thinking .yj-tone {
     width:26px; height:26px; top:0; right:0; left:auto;
-    box-shadow:0 2px 6px #4335810e;
+    box-shadow:0 2px 6px #124a310e;
   }
   .response .thinking .companion::before { inset:0 }
   .response .thinking .recallHints { justify-content:center; width:100% }
@@ -3880,32 +3880,40 @@ body[data-page=study] .getUpdate { display:none }
  .listening .companion .yj-tone { animation:echo .68s ease-out 2 }
 }
 
-/* The sky, its reflection and the paper have distinct night values. */
+/* Dawn and moonlight share the same hierarchy. Keep text separate from the landscape. */
 :root, :root[data-theme=light] {
-  --bg:#f6f8f1;--card:#fffefa;--ink:#153d37;--green:#116454;--accent:#106450;
-  --soft:#def0e5;--gray:#eef3eb;--line:#dbe6dc;--muted:#546d64;--clay:#ab5528;
-  --paperSky:#e6f3ec;--paperEdge:#d9e6d9;--pool:#e4f7e7;--drop:#bae7d0;
-  --rim:#d2e3d6;--lensText:#06553d;--tint:#90caa5;--glass:#fffefaed;--wake:#368565;
-  --softGlow:#a4d9b657;--navShadow:0 10px 32px #18473c16,0 2px 5px #29583908;
-  --fd-sky:#ade1eb;--fd-snow:#fffef2;--fd-high:#9dd2ce;--fd-far:#72bbb2;--fd-mid:#479889;
-  --fd-mist:#d4e7c7;--fd-fresh:#b3d57e;--fd-lake:#86d9d4;--fd-glow:#fff7ce;--fd-near:#89bf68;
-  --fd-grass:#b8d963;--fd-leaf:#54a471;--fd-stem:#23665b;--fd-spark:#fffbb3;--fd-roof:#b95732;
-  --fd-window:#3f6152;--fd-card:#fffef9;--fd-surface:#f4f9ed;--fd-skybase:#fff5c9;--fd-shadow:#29645213;
-  --fd-on:#fffef2;--fd-btn-top:#208365;--fd-btn-bottom:#11614d;--fd-btn-line:#0b493f;
-  --fd-now:#135a49;--fd-tag:#ffffff91;--fd-wash:#eff9e9;--fd-onScene:#1d463d;--fd-sky-ink:#345f55;
+  --bg:#f7f7ef;--card:#fffefa;--ink:#173d36;--green:#126452;--accent:#0d654f;
+  --soft:#ddf2e6;--gray:#eef2ea;--line:#d7e4da;--muted:#516a63;--clay:#a64b21;
+  --paperSky:#e4f3ec;--paperEdge:#d3e3d8;--pool:#e9fbf2;--drop:#abe4cf;
+  --rim:#d3e1d5;--lensText:#074d41;--tint:#7ebda7;--glass:#fffff9d9;--wake:#208464;
+  --softGlow:#91dabe54;--navShadow:0 12px 32px #123e3421,0 2px 6px #234d3a08;
+  --fd-sky:#a8dfe5;--fd-snow:#fffdf1;--fd-high:#9ecfca;--fd-far:#67ada7;--fd-mid:#387e78;
+  --fd-mist:#d6e9d2;--fd-fresh:#abc97e;--fd-lake:#80caca;--fd-glow:#fff6ca;--fd-near:#89b776;
+  --fd-grass:#b6ce75;--fd-leaf:#4f9b70;--fd-stem:#24685e;--fd-spark:#fff4af;--fd-roof:#c45e33;
+  --fd-window:#3f6152;--fd-card:#fffefa;--fd-surface:#f1f6ef;--fd-skybase:#fff1c9;--fd-shadow:#214c3911;
+  --fd-on:#fffef9;--fd-btn-top:#1b8165;--fd-btn-bottom:#0d654f;--fd-btn-line:#0b5143;
+  --fd-now:#116653;--fd-tag:#fffdf6a8;--fd-wash:#f3f7df;--fd-onScene:#163f36;--fd-sky-ink:#395e54;
+  --mist:#edf5e9;--halo:#e1eee6;--hair:#ffffffd4;--quiet-edge:#dae5dc;--plain-shadow:0 4px 12px #1f443507;
+  --ray:#ffedb5a1;--falloff:#64ceba45;--ray-edge:#258c77;--ray-side:#72be9c;
+  --sceneRay:#fff5bbad;--nav-ray:#90e0c38a;--tide-rim:#fffef1ee;--light-fg:#ffebae;
+  --spark:#f8c769;--gold-ink:#8f5721;--honey:#e9a847;--sky-shadow:#eff7ea;
 }
 :root[data-theme=dark] {
-  --bg:#0e1c26;--card:#192d35;--ink:#f0f6ea;--green:#21715e;--accent:#98ebbd;
-  --soft:#21483f;--gray:#203942;--line:#2e4851;--muted:#b1c9c7;--clay:#ffbe92;
-  --paperSky:#1b343c;--paperEdge:#344d55;--pool:#27584f;--drop:#245345;
-  --rim:#315059;--lensText:#bffbd7;--tint:#70ccad;--glass:#172e37f0;--wake:#89e6b9;
-  --softGlow:#9ce2be27;--navShadow:0 8px 25px #04131b66;
-  --fd-sky:#142545;--fd-snow:#88b3cb;--fd-high:#385982;--fd-far:#284976;--fd-mid:#1d4d5e;
-  --fd-mist:#406993;--fd-fresh:#397975;--fd-lake:#477fa3;--fd-glow:#ecd99d;--fd-near:#245859;
-  --fd-grass:#29665b;--fd-leaf:#183f45;--fd-stem:#102e39;--fd-spark:#ffdb74;--fd-roof:#7a3f37;
-  --fd-window:#ffd068;--fd-card:#192e38;--fd-surface:#213943;--fd-skybase:#566b97;--fd-shadow:#05151d42;
-  --fd-on:#103a33;--fd-btn-top:#a2eac2;--fd-btn-bottom:#77cfa6;--fd-btn-line:#419778;
-  --fd-now:#96efbd;--fd-tag:#122948a8;--fd-wash:#142939;--fd-onScene:#eff8f3;--fd-sky-ink:#c4e1e2;
+  --bg:#0c1c22;--card:#182e33;--ink:#edf6ee;--green:#1c6758;--accent:#95e4c1;
+  --soft:#21493f;--gray:#203840;--line:#314b50;--muted:#b0c8c7;--clay:#ffb58b;
+  --paperSky:#173c41;--paperEdge:#335055;--pool:#315f55;--drop:#215349;
+  --rim:#395356;--lensText:#d9ffeb;--tint:#68baa1;--glass:#132a32e8;--wake:#87e0c0;
+  --softGlow:#8ae0b934;--navShadow:0 10px 30px #010f1599,0 1px 3px #010e1380;
+  --fd-sky:#10273f;--fd-snow:#96c5ca;--fd-high:#345f77;--fd-far:#214e60;--fd-mid:#195361;
+  --fd-mist:#407386;--fd-fresh:#347673;--fd-lake:#468696;--fd-glow:#ecd99d;--fd-near:#225759;
+  --fd-grass:#246058;--fd-leaf:#153f40;--fd-stem:#102f36;--fd-spark:#ffdb81;--fd-roof:#953f31;
+  --fd-window:#ffcf6a;--fd-card:#182e33;--fd-surface:#203b3c;--fd-skybase:#356370;--fd-shadow:#0414165e;
+  --fd-on:#08382e;--fd-btn-top:#a6e8c9;--fd-btn-bottom:#7ad2b0;--fd-btn-line:#408a78;
+  --fd-now:#aadfc2;--fd-tag:#132e3bcc;--fd-wash:#112e34;--fd-onScene:#eff7ed;--fd-sky-ink:#c0dcd9;
+  --mist:#113237;--halo:#142c36;--hair:#ffffff0c;--quiet-edge:#2c494e;--plain-shadow:0 4px 14px #03151635;
+  --ray:#ffdc8029;--falloff:#6fe9c525;--ray-edge:#c3f9d5;--ray-side:#58d9b0;
+  --sceneRay:#f9df7d52;--nav-ray:#7be4c841;--tide-rim:#ecfff6a6;--light-fg:#ecfff1;
+  --spark:#f1c171;--gold-ink:#ffdb99;--honey:#e7aa57;--sky-shadow:#173642;
 }
 body { text-rendering:optimizeLegibility }
 .top .brandMark { width:35px;height:35px;border-radius:12px;background:linear-gradient(150deg,#298562,#11574d);box-shadow:inset 0 1px #ffffff3b,0 2px #0b473e }
@@ -4057,7 +4065,7 @@ body .cover::after{content:none}
  .todayGrid .bookTitle{gap:0 8px}
  .todayGrid .bookCaption .link{font-size:13px}
  .fd-view{background:linear-gradient(178deg,#cdece6,#cdeef5 45%,#fff9d9 72%);--rise:calc(var(--scene)*.615)}
- [data-theme=dark] .fd-view{background:linear-gradient(178deg,#16283f,#233959 40%,#795e76 89%)}
+ [data-theme=dark] .fd-view{background:linear-gradient(178deg,#16283f,#233959 40%,#3b7375 89%)}
  .fd-light{background:radial-gradient(ellipse 100% 66% at 50% 5%,#f3fff1ba,transparent)}
  .fd-wash{display:none}
  .fd-land{height:calc(var(--rise) + 61px);bottom:-1%;width:128%;left:-14%}
@@ -4111,7 +4119,7 @@ body .cover::after{content:none}
 }
 .drill .fd-tool{width:52px;height:auto;overflow:visible;padding:0;background:none}
 .fd-tool .fd-tick{transform-box:fill-box;transform-origin:center}
-[data-page] :is(.quick,main) .drills .drill[data-act="start listen"] {--chalk:#ece8fe;--pen:#4b4179}
+[data-page] :is(.quick,main) .drills .drill[data-act="start listen"] {--chalk:#ddedf6;--pen:#225973}
 [data-page] :is(.quick,main) .drills .drill[data-act="start blank"] {--chalk:#fff0cb;--pen:#976030}
 [data-page] :is(.quick,main) .drills .drill[data-act="start errors"] {--chalk:#ffe3db;--pen:#994535}
 [data-page] :is(.quick,main) .drills .drill[data-act="start random"] {--chalk:#dceffd;--pen:#245476}
@@ -4137,7 +4145,7 @@ main .shelf .bookrow>.sub{border-radius:14px}
  [data-page=home] .todayGrid.hero{--h:clamp(398px,49vh,480px);padding-top:38px}
  .todayGrid .bookPlate{align-self:end;margin-top:0}
  .todayGrid .todayHeading{align-self:end}
- [data-page=home] .quick .drill::after {content:'↗';color:var(--muted);position:absolute;right:16px;top:12px;font-size:15px;opacity:.55}
+
  .todayGrid .agenda{margin:8px 0 0}
  .todayGrid .bookCaption{align-self:center}
 }
@@ -4503,41 +4511,6 @@ dialog.removeWord { width: min(344px, 90vw) }
 .downloadActions button[hidden]{display:none}
 .downloadActions .link {min-height:44px;font-size:14px;margin:4px 0}
 
-/* A shared, soft light moves over controls without moving their hit areas. */
-:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry) {
-  position: relative;
-  isolation: isolate;
-}
-.planChoices label { border-radius: 14px }
-:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0;
-  background: radial-gradient(160px circle at var(--light-x,50%) var(--light-y,50%), #fffed4b3, transparent 80%);
-  box-shadow: inset 0 1px 1px #ffffffd9;
-  transition: opacity .28s ease-out;
-}
-:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry).glowing::before {
-  opacity: var(--light-strength,1);
-}
-[data-theme=dark] :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry)::before {
-  background: radial-gradient(160px circle at var(--light-x,50%) var(--light-y,50%), #a6eac34d, transparent 80%);
-  box-shadow: inset 0 1px 1px #b9f1d34d;
-}
-@media (prefers-reduced-motion: no-preference) {
-  button:is(.drill,.shortcut,.personal,.contrastStart,.choice):is(.fingerDown,:active) {
-    scale: 1;
-    transform: scale(.985);
-    filter: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry)::before { display: none }
-}
 .touchBloom:not(.score) i { display: none }
 .touchBloom:not(.score) { scale: .72 }
 .lesson .questionSide .wordFace h1, .lesson .grade { animation: none }
@@ -4562,9 +4535,9 @@ body .lesson .wordSide.revealed .response .meaning, body .lesson .response .exam
   @media (prefers-reduced-motion: no-preference) {
     dialog {
       opacity: 0;
-      transform: translateY(14px) scale(.98);
+      transform: translateY(12px) scale(.982);
       pointer-events: none;
-      transition: opacity .18s ease, transform .22s cubic-bezier(.2,.7,.25,1),
+      transition: opacity .17s ease, transform .22s cubic-bezier(.2,.76,.21,1),
         display .22s allow-discrete, overlay .22s allow-discrete;
     }
     dialog[open] { opacity: 1; transform: none; pointer-events: auto }
@@ -4575,7 +4548,7 @@ body .lesson .wordSide.revealed .response .meaning, body .lesson .response .exam
     dialog[open]::backdrop { opacity: 1 }
     dialog:not([open])::backdrop { pointer-events: none }
     @starting-style {
-      dialog[open] { opacity: 0; transform: translateY(14px) scale(.98) }
+      dialog[open] { opacity: 0; transform: translateY(12px) scale(.982) }
       dialog[open]::backdrop { opacity: 0 }
     }
   }
@@ -4615,3 +4588,263 @@ dialog.dialogFallback { transition: none }
   .lesson .wordSide.revealed .response .meaning { line-height: 1.5 }
   .lesson .wordSide.revealed .response .example > span:lang(en) { line-height: 1.42 }
 }
+
+/* Surfaces */
+body {
+  background:radial-gradient(ellipse 60% 560px at 76% -14%,var(--halo),transparent),
+             radial-gradient(ellipse 56% 680px at 0 6%,var(--mist),transparent),var(--bg);
+  background-repeat:no-repeat;
+}
+[data-theme=dark] body {background-color:var(--bg)}
+body:not([data-page=study]) header { border-bottom-color:transparent }
+body:not([data-page=study]) .top .brand {letter-spacing:.018em}
+body .top .tools .icon {border-radius:50%}
+.top .brandMark {border-radius:35%;box-shadow:inset 0 1px #fff5,0 3px 7px #16473121}
+.top .tools .icon:focus-visible, button:focus-visible, summary:focus-visible {
+  outline:2px solid var(--accent);outline-offset:2px
+}
+body .tools .search {color:var(--muted)}
+/* The horizon has distinct twilight, treeline and paper values. */
+body[data-page=home] .todayGrid.hero {
+  box-shadow:inset 0 0 0 1px var(--hair),0 1px 2px var(--fd-shadow),0 14px 44px var(--fd-shadow);
+}
+body .todayGrid .agenda h1 {letter-spacing:-.04em}
+body .todayGrid .agenda em {font-weight:400;letter-spacing:-.02em}
+body .todayGrid .taskDetail {letter-spacing:.035em;font-variant-numeric:tabular-nums}
+.todayGrid .todayHeading .link::before{box-shadow:inset 0 1px #fff4,0 2px 8px var(--fd-shadow)}
+.fd-light {background:radial-gradient(ellipse 47% 78% at 85% 37%,#fffcc8db,transparent 78%),linear-gradient(33deg,#fff6,transparent)}
+[data-theme=dark] .fd-light {background:radial-gradient(ellipse 58% 85% at 83% 40%,#b2ddd535,#5fabb32b 46%,transparent 92%),linear-gradient(90deg,#0c2539,transparent)}
+[data-theme=dark] .fd-orbit {filter:drop-shadow(0 0 16px #ffe6a17a)}
+[data-theme=dark] .fd-sky i {box-shadow:0 0 6px 1px #ffdb927d}
+[data-theme=dark] .fd-view .fd-drift i {box-shadow:0 0 10px 3px #ffc46375;background:#ffe391}
+.fd-orbit,.fd-sky{transition:translate .58s cubic-bezier(.2,.82,.32,1)}
+body .todayGrid.glowing .fd-orbit {translate:calc((var(--ratio) - .5) * 7px) 0}
+body .todayGrid.glowing .fd-sky {translate:calc((var(--ratio) - .5) * -8px) 0}
+body .hero .primary.big {
+  box-shadow:inset 0 1px 1px #ffffff47,0 1px 1px var(--fd-btn-line),0 6px 16px #103e3226;
+  border-radius:16px;
+}
+body .hero .primary.big svg{transition:translate .3s cubic-bezier(.23,.85,.26,1)}
+body .hero .primary.big:is(:focus-visible,.glowing) svg {translate:3px 0}
+body .todayGrid .bookTitle b {letter-spacing:.01em}
+body .todayGrid .bookCaption .link {font-size:14px;font-weight:600}
+@media(min-width:901px) {
+  body[data-page=home] .todayGrid.hero {--h:clamp(380px,47vh,461px);--pad:clamp(38px,4.35vw,70px)}
+  body .todayGrid .agenda h1 {font-size:clamp(34px,3.8vw,55px)}
+  body .todayGrid .taskDetail {font-size:16px}
+  body .hero .primary.big {min-width:226px;font-size:17px;min-height:54px}
+  body .todayGrid .bookPlate {margin-right:0}
+  .top .tools .search {box-shadow:inset 0 1px var(--hair);background:color-mix(in srgb,var(--card) 76%,transparent)}
+}
+@media(max-width:900px) {
+  body .fd-view {background:linear-gradient(179deg,#def2ea,#cbecec 43%,#fff0c8 75%)}
+  [data-theme=dark] body .fd-view{background:linear-gradient(161deg,#112c40,#1e4455 49%,#48756c 85%)}
+  body .todayGrid .taskDetail {font-weight:520}
+  .todayGrid .bookCaption {background:var(--fd-card)}
+}
+@media(max-width:700px) {
+  .top .brandType{display:none}
+  body .todayGrid .bookTitle b {font-size:15px}
+  .top .brand {font-size:20px}
+  body .hero .primary.big {border-radius:14px}
+}
+/* Reading desk. Surfaces lift by one step from the canvas. */
+body[data-page] :is(.quick,main) .drills .drill {
+  --chalk:#a3e1c5;--pen:#156151;--tool-light:#8ad8b3;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--chalk) 19%,var(--card)),var(--card) 80%);
+  border:1px solid var(--quiet-edge);box-shadow:inset 0 1px 1px var(--hair),var(--plain-shadow);
+  border-radius:19px;overflow:visible;
+}
+[data-page] main .drills .drill[data-act="start listen"] {--chalk:#acddef;--pen:#23546b;--tool-light:#9dcfdc}
+[data-page] main .drills .drill[data-act="start blank"] {--chalk:#ffdfac;--tool-light:#ffda89}
+[data-page] main .drills .drill[data-act="start errors"] {--chalk:#ffc8b6;--tool-light:#f6b9a6}
+[data-theme=dark] body[data-page] main .drills .drill {
+  background:linear-gradient(117deg,color-mix(in srgb,var(--chalk) 11%,var(--card)),var(--card) 92%);border-color:var(--quiet-edge)
+}
+body[data-page] main .drill {letter-spacing:.008em}
+body[data-page] main .drill small {color:var(--muted);line-height:1.4;margin-top:4px;letter-spacing:.01em}
+body[data-page] main .drill .fd-tool {transition:translate .21s ease-out,rotate .28s cubic-bezier(.17,.89,.33,1.4);transform-origin:center}
+body[data-page] main .drill.glowing .fd-tool {rotate:calc((var(--ratio) - .5)*5deg)}
+body .drill .fd-tool .fd-tick{transition:transform .23s ease-out}
+body .drill:is(.fingerDown,:hover) .fd-tool .fd-tick{transform:translateY(-2px)}
+body[data-page] main .books .shelf {border-radius:18px;box-shadow:inset 0 1px var(--hair),var(--plain-shadow)}
+body[data-page] main .books .shelf.reading {border-color:var(--tint);background:linear-gradient(120deg,var(--soft),var(--card))}
+body .shelf .volume .bookInfo small, .wordFolders .personal span {font-variant-numeric:tabular-nums}
+body .books .shelf .cover {rotate:-3deg;box-shadow:2px 3px 6px #071c2425;transition:rotate .32s ease,translate .25s ease}
+body .shelf:has(.volume:is(:hover,:focus-visible,.fingerDown)) .cover {rotate:0deg;translate:0 -2px}
+body .contrastStart {background:linear-gradient(118deg,var(--paperSky),var(--card));box-shadow:var(--plain-shadow)}
+body .wordFolders {border-radius:16px;background-color:var(--card);box-shadow:var(--plain-shadow)}
+body .panel:not(.flash,.shelf,.shortcut), body .voiceTry {box-shadow:var(--plain-shadow);border-color:var(--quiet-edge)}
+body .panel:not(.flash) h2,main .section h2,main h2.section{letter-spacing:-.012em}
+@media(min-width:1000px){
+  body[data-page=home] .quick .drill {min-height:112px}
+  body[data-page=home] .quick .drill > div::after {content:'↗';font:16px system-ui;position:absolute;right:16px;top:13px;color:var(--muted);opacity:.65;transition:translate .22s}
+  body[data-page=home] .quick .drill:is(:hover,:focus-visible) > div::after {translate:2px -2px;opacity:1}
+  body[data-page] main .drill small {font-size:14px}
+  body .shelf .volume .bookInfo b{font-size:17px}
+}
+@media(max-width:700px){
+  body[data-page] main .drills .drill{border-radius:16px}
+  body[data-page] main .drill small{letter-spacing:0}
+  body .shelves .shelf .cover{width:48px;min-width:48px;height:62px}
+  body[data-page] main .books .shelf {border-radius:15px}
+}
+
+
+/* A moving wash and a hairline light source, clipped to the real button.
+   A single pattern on adjacent surfaces also allows light in the gaps. */
+:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace) { position:relative;isolation:isolate }
+.planChoices label {border-radius:14px}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::before, :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::after {
+    content:""; position:absolute;pointer-events:none;opacity:0;
+    transition:opacity .3s ease-out;border-radius:inherit;
+  }
+  :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::before{
+    inset:0;z-index:-1;
+    background:
+      radial-gradient(circle 82px at var(--light-x,-500px) var(--hotspot,-500px),var(--ray),transparent 98%),
+      radial-gradient(circle 158px at var(--light-x,-500px) var(--light-y,-500px),var(--falloff),transparent 96%);
+  }
+  :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::after{
+    inset:-1px;z-index:1; padding:1.6px;
+    -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+    -webkit-mask-composite:xor;
+    mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+    mask-composite:exclude;
+    background:radial-gradient(circle 148px at var(--light-x,-500px) var(--light-y,-500px),var(--ray-edge),var(--ray-side) 39%,transparent 99%)
+  }
+  @supports not ((mask-composite:exclude) or (-webkit-mask-composite:xor)){
+    :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::after{display:none}
+  }
+  :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace).glowing::before,:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace).glowing::after {opacity:var(--light-strength,1);transition-duration:65ms}
+  :is(.hero,.wordSide .wordFace,.fd-cardFace).glowing::before {
+    background:radial-gradient(circle 165px at var(--light-x) var(--hotspot),var(--sceneRay),transparent);
+  }
+  .hero.glowing::before{z-index:0}
+  .hero.glowing :is(.todayHeading,.agenda,.bookCaption,.bookPlate){position:relative;z-index:1}
+  :is(.hero,.wordSide .wordFace,.fd-cardFace)::after{display:none}
+  :is(.primary,.listenLine){--ray:#ffffdc30;--falloff:#d1fff314;--ray-edge:#fffef2;--ray-side:#f6edab70}
+  [data-theme=dark] :is(.primary,.listenLine){--ray:#fffdcd83;--falloff:#effff724}
+  .wordSide .wordFace{--sceneRay:color-mix(in srgb,var(--ray) 76%,transparent)}
+  .drill.glowing{--falloff:color-mix(in srgb,var(--tool-light,#90cbdf) 28%,transparent)}
+  [data-theme=dark] .drill.glowing{--falloff:color-mix(in srgb,var(--tool-light,#90cbdf) 16%,transparent)}
+  button:is(.drill,.shortcut,.personal,.contrastStart,.choice,.leafRow):is(.fingerDown,:active) {scale:1;transform:scale(.978);filter:none;transition-duration:65ms}
+  .touchBloom:not(.score) {color:var(--wake);scale:.61}
+  .touchBloom:not(.score)::before,.touchBloom:not(.score)::after{border-width:1px}
+}
+/* The dock moves horizontally, never through the reading area. */
+header .top nav, [data-theme=dark] header .top nav {
+  box-shadow:var(--navShadow),inset 0 1px 1px var(--hair);
+  background:linear-gradient(137deg,var(--hair),transparent 48%),var(--glass);
+  backdrop-filter:blur(21px) saturate(140%);-webkit-backdrop-filter:blur(21px) saturate(140%)
+}
+header .top nav::before {background:radial-gradient(95px circle at var(--hoverX) var(--hoverY),var(--nav-ray),transparent)}
+header .top nav .dropLens {
+  border-color:color-mix(in srgb,var(--tint) 67%,transparent);
+  background:linear-gradient(170deg,var(--pool),var(--drop));
+  box-shadow:inset 0 1px var(--tide-rim),inset 0 -2px 4px var(--softGlow),0 2px 5px #0a362919;
+}
+header .top nav .dropLens::before {opacity:.62;background:radial-gradient(ellipse 44% 60% at var(--glint,50%) 1%,var(--tide-rim),transparent)}
+header .top nav .dropLens::after{border-bottom:1px solid var(--tide-rim)}
+header .top nav.held .dropLens {
+  box-shadow:inset 1px 2px 3px #fff9, inset -1px -2px 5px var(--softGlow),0 4px 12px #163d3727;
+  background:linear-gradient(152deg,var(--pool),color-mix(in srgb,var(--drop) 80%,transparent));
+}
+header .top nav button svg {transition:transform .23s cubic-bezier(.2,.81,.33,1.32)}
+header .top nav.held button.preview svg {transform:scale(1.13)}
+header .top nav button:focus-visible {outline-offset:-3px}
+@media(max-width:700px) {header .top nav{border-radius:30px} header .top nav .dropLens{border-radius:25px}}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+  header .top nav,[data-theme=dark] header .top nav{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
+  nav button.current{outline:1px solid currentColor;outline-offset:-3px}
+}
+/* In a lesson, the header browses words and the lower half turns the card. */
+body .lesson .section .wordPager {
+  display:flex;border-radius:18px;min-width:0;gap:0;
+  background:color-mix(in srgb,var(--card) 94%,transparent);
+  box-shadow:0 0 0 1px var(--line),var(--plain-shadow)
+}
+.wordPager .browseAll {color:var(--ink);width:auto;min-width:60px;padding:0 3px;gap:3px;font-size:13px;letter-spacing:0;white-space:nowrap}
+.wordPager .browseAll svg{color:var(--muted)}
+body .lesson .section .wordPager button{min-height:44px;padding-block:0;border-radius:16px}
+body .lesson .section .wordPager button:disabled {opacity:.44}
+body .lesson .section .wordPager button:is(.fingerDown,:focus-visible){background:var(--soft)}
+body .lesson .section > .gradeReceipt {
+  grid-column:2;grid-row:1;max-width:100%;padding:5px 7px;position:relative;
+  justify-self:center;font-size:12px;inset:auto;transform:none
+}
+body .lesson .section > b{grid-column:2;grid-row:1}
+body .lesson .section .wordPager{grid-column:3;grid-row:1}
+body .lesson .section > .link{grid-column:1;grid-row:1}
+body .lesson:not([data-view=live]) .wordPager {box-shadow:0 0 0 1px var(--tint);background:var(--soft)}
+body .lesson:not([data-view=live]) .wordFace .tag {color:var(--gold-ink)}
+body .lesson[data-view=preview] .wordFace {background:linear-gradient(145deg,color-mix(in srgb,var(--honey) 13%,var(--card)),var(--fd-card))}
+body .lesson .section {min-height:44px}
+body .lesson .flash {box-shadow:var(--plain-shadow)}
+body .lesson .flash .wordFace {background:linear-gradient(136deg,var(--paperSky),var(--fd-card))}
+body .lesson .flash .wordFace > h1 {color:var(--ink)}
+body .lesson .flash .wordFace .oldHeadword {position:absolute;z-index:1;pointer-events:none;font-family:var(--serif);letter-spacing:-.025em;line-height:1.14;overflow:hidden;white-space:nowrap}
+body .lesson .wordFace .tag {letter-spacing:.035em}
+body .lesson .bar > i{background:linear-gradient(90deg,#2e957c,#85c987)}
+body .lesson .flash .actions .grade, body .lesson .flash .actions .primary {box-shadow:inset 0 1px var(--hair),0 1px 1px #0e332824}
+body .lesson .flash .actions .grade0{background:#fce9e4;color:#972e23}
+body .lesson .flash .actions .grade1{background:#fff0cc;color:#845017}
+[data-theme=dark] body .lesson .flash .actions .grade0{background:#472e2f;color:#ffbfb2}
+[data-theme=dark] body .lesson .flash .actions .grade1{background:#433827;color:#ffda94}
+[data-theme=dark] .lesson .response .thinking b {background:var(--soft)}
+body .lesson .flash .response .gestureTip{letter-spacing:0;font-size:12px;gap:5px}
+body .lesson .flash .response .gestureTip svg{flex-shrink:0}
+body .lesson .flash .response .previewPrompt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;margin:auto;padding:14px 0}
+.previewPrompt svg{color:var(--gold-ink)}
+.previewPrompt p{font-size:17px;font-weight:650}
+.previewPrompt small{font-size:13px;color:var(--muted)}
+.previewPrompt button{min-width:132px;min-height:44px}
+@media(min-width:900px){
+  body .lesson .flash .wordFace {background:linear-gradient(155deg,var(--paperSky) 30%,color-mix(in srgb,var(--fd-skybase) 62%,var(--paperSky)) 95%)}
+  body .lesson .section .wordPager {gap:3px}
+  body .lesson .section .wordPager button.browseAll{min-width:84px;font-size:14px}
+}
+@media(max-width:365px){
+  body .lesson .section {column-gap:3px}
+  body .lesson .section .wordPager button.browseAll {min-width:48px;font-size:12px}
+  body .lesson .section > b {font-size:12px}
+  body .lesson .section > .link{padding:0;min-width:0}
+  .browseAll svg{width:12px}
+  body .lesson .flash .response .gestureTip{font-size:11px}
+}
+dialog.indexDialog {width:min(420px,94vw)}
+.indexDialog .indexMeta{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:42px;color:var(--accent);font-weight:650}
+.indexDialog .indexTip{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 14px}
+.leafList {display:grid;gap:6px}
+.leafRow {width:100%;display:grid;align-items:center;grid-template-columns:26px 1fr auto 18px;gap:8px;padding:10px 11px;
+  text-align:left;min-height:54px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.leafRow small,.leafRow span {color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.leafRow b{font-size:15px;overflow-wrap:anywhere}
+.leafRow b:lang(en){font-family:var(--serif);font-size:19px;font-weight:400}
+.leafRow.leafHere {background:var(--soft);border-color:var(--tint)}
+.leafRow.leafHere span{color:var(--accent);font-weight:640}
+.leafRow[aria-current] svg{color:var(--accent);stroke-width:2.5}
+body dialog {box-shadow:0 16px 80px #061d2540,0 0 0 1px var(--line);border-color:transparent}
+body dialog::backdrop{background:#07202664;backdrop-filter:blur(6px)}
+[data-theme=dark] body dialog::backdrop {background:#020b10a1}
+@media(prefers-reduced-motion:reduce){
+  .glowing::after,.glowing::before {display:none}
+  .fd-orbit,.fd-sky,.fd-tool,.fd-tick,.shelf .cover,.hero .primary.big svg,header .top nav button svg {transition:none!important}
+  .shelf .cover,.hero .primary.big svg,.fd-orbit,.fd-sky {translate:none!important}
+}
+
+body .lesson .flash .response .previewPrompt {min-height:min(95%,380px);height:auto}
+body .lesson[data-view=preview] .flash .wordFace {background:linear-gradient(140deg,color-mix(in srgb,var(--honey) 9%,var(--paperSky)),var(--fd-card))}
+.leafRow[aria-current=step]:not(.leafHere){border-color:var(--honey);background:color-mix(in srgb,var(--honey) 9%,var(--card))}
+.leafRow[aria-current=step]:not(.leafHere) span{color:var(--gold-ink)}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){
+  :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::before,:is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::after {content:none;opacity:0;transition:none}
+}
+/* Keep the way out reachable even after jumping to the end of a large group. */
+dialog.indexDialog {padding:16px 18px 18px;scroll-padding-block:70px 18px}
+dialog.indexDialog .modalTitle {position:sticky;top:-16px;background:var(--card);
+  z-index:4;padding:9px 0 7px;margin:-9px 0 3px;box-shadow:0 1px var(--line),0 -20px var(--card)}
+dialog.indexDialog .modalTitle .icon{min-height:44px;min-width:44px}
+dialog.indexDialog .leafList {margin:0;padding:3px}
+dialog.indexDialog .leafRow:focus-visible{outline-offset:0}

@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v31meadow11'
+const cacheName = prefix + 'app-v32brook1voice'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -48,14 +48,43 @@ const shell = [
   'assets/blank.png',
   'SOURCES.md',
 ]
+// Keep offline access for listeners who already cached these two British packs.
+// An interrupted exchange must leave the previous release in charge.
+const voiceUpdates = {
+  "garden-gb-315dd4ae3fff85ac.bin": [
+    "garden-gb-526fbc6be71351b2.bin",
+    "526fbc6be71351b2361e6f31815ffb14ca12fd3de3f2b583e697ce1f5115b050"
+  ],
+  "garden-gb-f03f85621f5594a9.bin": [
+    "garden-gb-15039f9043027db7.bin",
+    "15039f9043027db7b9c62d64dcd8c07f25086b52f3d1227a693edb163079e61a"
+  ]
+}
+async function prepareEnglishUpdates() {
+  if (!(await caches.has(audioCache))) return
+  const audio = await caches.open(audioCache)
+  for (const [old, [next, expected]] of Object.entries(voiceUpdates)) {
+    if (!(await audio.match('data/' + old, {ignoreSearch:true}))) continue
+    const path = 'data/' + next
+    const matches = async response => {
+      if (response?.status !== 200) return false
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer()))
+      return Array.from(digest,b => b.toString(16).padStart(2,'0')).join('') === expected
+    }
+    if (await matches(await audio.match(path))) continue
+    const response = await fetch(path, {cache:'reload'})
+    if (!await matches(response)) throw new Error('Incomplete speech update')
+    await audio.put(path, response)
+  }
+}
 self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
   const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'sound.js', 'data/voice-us.json', 'data/voice-gb.json', 'tide.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/profile.mjs', 'cloud/access.mjs'])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=31meadow11' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=32brook1voice' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()))
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(prepareEnglishUpdates).then(() => self.skipWaiting()))
 })
 async function migrateSpeech() {
   // The v2 preview stored the same packs in a single, unscoped cache.
@@ -96,6 +125,7 @@ async function refreshSpeech() {
     const lines = await (await current.match('data/lines-' + accent + '.json')).json()
     for (const name of [voice.pack, ...Object.keys(voice.studio?.packs || {}), ...Object.keys(lines.packs)]) packs.add(name.slice(0, -4))
   }
+  for (const name of Object.keys(voiceUpdates)) packs.add(name.slice(0,-4))
   for (const request of oldFiles) {
     if (!packs.has(request.url.split('/').pop().split('.')[0])) await audio.delete(request)
   }
