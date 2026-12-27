@@ -635,7 +635,7 @@ function star(k) {
 const listeningNotes = new Map([
   ['decrease', {gb:'/ˈdiːkriːs/', us:'/ˈdiːkriːs/', note:'单读是名词“减少量”，重音在前。例句中作动词“减轻”，重音移到后面。'}],
   ['project', {gb:'/ˈprɒdʒekt/', us:'/ˈprɑːdʒekt/', note:'这里指一项计划，重音在前。作动词表示“投射”时，重音在后。'}],
-  ['coordinate', {gb:'/kəʊˈɔːdɪnət/', us:'/koʊˈɔːrdənət/', note:'这里读名词“坐标”。作动词表示“协调”时，词尾改读 /neɪt/。'}],
+  ['coordinate', {gb:'/kəʊˈɔːdɪnɪt/', us:'/koʊˈɔːrdənət/', note:'这里读名词“坐标”。作动词表示“协调”时，词尾改读 /neɪt/。'}],
   ['produce', {gb:'/ˈprɒdʒuːs/', us:'/ˈproʊduːs/', note:'名词 PRO·duce 重读前面。例句中表示“产生”，读作动词 pro·DUCE，重读后面。'}],
   ['desert', {gb:'/ˈdezət/', us:'/ˈdɛzɚt/', note:'例句中是“沙漠”，读作 DES·ert。动词“遗弃”读作 de·SERT。'}],
   ['effective', {gb:'/ɪˈfektɪv/', us:'/ɪˈfɛktɪv/', note:'重读中间的音节，读作 ef·FEC·tive。'}],
