@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=32brook2week'
-import { YajiBuddy, YajiField } from './buddy.js?v=32brook2week'
-import { installTide } from './tide.js?v=32brook2week'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook2week'
+import { createPanel } from './cloud/panel.mjs?v=32brook3listen'
+import { YajiBuddy, YajiField } from './buddy.js?v=32brook3listen'
+import { installTide } from './tide.js?v=32brook3listen'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook3listen'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -633,6 +633,9 @@ function star(k) {
 }
 // Show the isolated reading on the button. Keep usage notes on the answer side.
 const listeningNotes = new Map([
+  ['decrease', {gb:'/ˈdiːkriːs/', us:'/ˈdiːkriːs/', note:'单读是名词“减少量”，重音在前。例句中作动词“减轻”，重音移到后面。'}],
+  ['project', {gb:'/ˈprɒdʒekt/', us:'/ˈprɑːdʒekt/', note:'这里指一项计划，重音在前。作动词表示“投射”时，重音在后。'}],
+  ['coordinate', {gb:'/kəʊˈɔːdɪnət/', us:'/koʊˈɔːrdənət/', note:'这里读名词“坐标”。作动词表示“协调”时，词尾改读 /neɪt/。'}],
   ['produce', {gb:'/ˈprɒdʒuːs/', us:'/ˈproʊduːs/', note:'名词 PRO·duce 重读前面。例句中表示“产生”，读作动词 pro·DUCE，重读后面。'}],
   ['desert', {gb:'/ˈdezət/', us:'/ˈdɛzɚt/', note:'例句中是“沙漠”，读作 DES·ert。动词“遗弃”读作 de·SERT。'}],
   ['effective', {gb:'/ɪˈfektɪv/', us:'/ɪˈfɛktɪv/', note:'重读中间的音节，读作 ef·FEC·tive。'}],
@@ -1869,7 +1872,7 @@ async function showDownloadStatus() {
   if (!data || downloading) return
   const { packs, paths } = data
   const count = [...packs.keys()].filter((path) => paths.has(path)).length
-  localSpeech = count > 0
+  localSpeech = count > 0 || [...paths].some(path => new URL(path).pathname.endsWith('.bin'))
   const total = packs.size
   const missing = [...packs].reduce((size, [name, bytes]) => size + (paths.has(name) ? 0 : bytes), 0)
   const size = (missing / 1e6).toFixed(1) + ' MB'
@@ -1967,6 +1970,10 @@ function play(k, accent = s.accent, example = null, preview = false) {
     example || host.querySelector('.pron') || host.querySelector('.speaker')
   const text = phrase ? word(k).ex[0] : word(k).w
   const deviceVoice = preview ? $('#settings [name=deviceVoice]').value : voiceChoice(accent)
+  // Frame updates change the bar only. Avoid reflowing live text or restarting the mascot.
+  const paintProgress = value => {
+    if (progress?.isConnected && (!progress.hasAttribute('value') || progress.value !== value)) progress.value = value
+  }
   const update = (state, source, value) => {
     const active = ['loading', 'playing', 'paused'].includes(state)
     document.body.classList.toggle('listening', state === 'playing')
@@ -1975,7 +1982,8 @@ function play(k, accent = s.accent, example = null, preview = false) {
     if (label) {
       label.textContent = { idle: '听整句', loading: '加载中', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
       if (source === '设备本地语音' && active) progress.removeAttribute('value')
-      else if (state !== 'paused') progress.value = value || 0
+      else if (Number.isFinite(value)) paintProgress(value)
+      else if (state === 'idle' || state === 'error' || state === 'loading') paintProgress(0)
     }
     const error = Object.hasOwn(dict, k) ? '请联网重试或下载离线包' : '请安装对应口音的本地英语语音'
     const name = accents[accent] + '音 · '
@@ -1994,6 +2002,7 @@ function play(k, accent = s.accent, example = null, preview = false) {
   const voice = preview ? $('#settings [name=voice]').value : s.voice
   speak(k, text, { accent, voice, deviceVoice }, update, {
     phrase, quiz, builtin: Object.hasOwn(dict, k), speed: phrase && !preview && slowLine ? 0.8 : 1,
+    progress: progress ? paintProgress : undefined,
   })
 }
 
@@ -2002,7 +2011,11 @@ async function clearAudio() {
   const data = await speechPacks()
   if (!data) return notify('暂无离线语音')
   silence()
-  for (const path of data.packs.keys()) await data.cache.delete(path)
+  // This cache belongs only to this site's voice downloads. Retired files
+  // are kept across upgrades until the learner chooses to clear audio.
+  for (const request of await data.cache.keys()) {
+    if (new URL(request.url).pathname.endsWith('.bin')) await data.cache.delete(request)
+  }
   await showDownloadStatus()
   notify('已移除离线语音，仍可联网收听')
 }
@@ -2327,6 +2340,9 @@ function act(action, button, event, ready = false) {
       host.querySelectorAll('.example').forEach(el => {
         if (el.querySelector('.listenLine')?.dataset.act !== 'line ' + key) return
         el.dataset.accent = accent
+        el.dataset.playback = 'idle'
+        el.querySelector('progress').value = 0
+        el.querySelector('.listenLine span').textContent = '听整句'
         el.querySelector('.lineStatus').textContent = accents[accent] + '音 · 听整句'
       })
       play(key, accent)
@@ -2589,7 +2605,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=32brook2week', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=32brook3listen', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }

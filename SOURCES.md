@@ -57,3 +57,5 @@
 ## 阅读版
 
 英文词头采用 [DM Serif Text](https://github.com/google/fonts/tree/main/ofl/dmseriftext) 的拉丁字符子集，SIL Open Font License 1.1，见 licenses/DMSerifText.txt。日景、月景为本项目原创插画。
+
+32brook3listen 重新剪辑首周英音 62 条、美音 5 条词头。音源沿用上版 Kokoro，按条目清理首尾杂音，未引入新声线。英音 assess 使用本词原独读及配套句子的同词发音拼接。原句来自 Tatoeba #802915 (CM) 和 #802914 (GlossaMatik)，按 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) 署名。所有整句录音保持原样。更新了 38 个内容寻址分包，离线清单合计仍为 409 个，按索引计算共 127,570,320 字节。旧文件保留用于兼容，完整离线下载只取当前索引中的文件。
