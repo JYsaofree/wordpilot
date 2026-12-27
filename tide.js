@@ -4,8 +4,6 @@ export function installTide({main, modal, routes, go, reduced}) {
   let x, target, speed = 0, wide = 1, lastClick, scrollFrame, scrollEnd
   let preview = -1, stretchSpeed = 0, rebound
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
-  const media = matchMedia('(max-width: 700px)')
-  const active = () => document.body.dataset.page
   const labels = Object.keys(routes)
   const near = v => clamp(Math.floor(v), 0, labels.length - 1)
   const animate = (el, frames, duration, delay = 0) => {
@@ -25,9 +23,8 @@ export function installTide({main, modal, routes, go, reduced}) {
     const stretch = reduced.matches ? 1 : wide
     const direction = reduced.matches ? 0 : clamp(speed / 9, -1, 1)
     const lead = lifted ? direction * (stretch - 1) * .35 : 0
-    const height = (lifted ? 1.1 : 1) / Math.pow(stretch, .55)
     lens.style.transform = 'translate3d(' + (clamp(x + lead, 0, labels.length - 1) * 100) + '%,0,0) scale(' +
-      stretch * (lifted ? 1.04 : 1) + ',' + height + ')'
+      stretch * (lifted ? 1.015 : 1) + ',1)'
     lens.style.setProperty('--glint', (50 + direction * 36) + '%')
     lens.style.setProperty('--bend', direction * 9 + 'px')
   }
@@ -41,7 +38,7 @@ export function installTide({main, modal, routes, go, reduced}) {
       speed += ((target - x) * frequency * frequency - speed * frequency * (held ? 1.7 : 1.43)) * h
       x += speed * h
       // A separate shape spring lets the rim compress once when motion stops.
-      const spread = clamp(Math.abs(speed) * .046, 0, .55)
+      const spread = clamp(Math.abs(speed) * .018, 0, .18)
       stretchSpeed += ((1 + spread - wide) * 2200 - stretchSpeed * 38) * h
       wide += stretchSpeed * h
       dt -= h
@@ -140,7 +137,7 @@ export function installTide({main, modal, routes, go, reduced}) {
     pressed = el.closest('button:enabled,summary')
     if (pressed) {
       // Ratings show their color only after the click passes the reveal guard.
-      if (!pressed.matches('.companion,.grade,[data-act=greet]')) burst(e, pressed)
+      if (!rail.contains(pressed) && !pressed.matches('.companion,.grade,[data-act=greet]')) burst(e, pressed)
       pressed.classList.add('fingerDown')
     }
     if (modal.open) return
@@ -267,8 +264,8 @@ export function installTide({main, modal, routes, go, reduced}) {
       // independent scale property so the lens keeps moving toward the tab.
       if (inside && !g.drag) {
         rebound = animate(lens, [
-          { scale: '.96 .89' }, { scale: '1.03 1.06', offset: .42 }, { scale: '1' }
-        ], 270)
+          { scale: '.98 1' }, { scale: '1.01 1', offset: .42 }, { scale: '1' }
+        ], 220)
       }
       if (inside && idx !== selected) go(labels[idx])
       else {
@@ -328,49 +325,56 @@ export function installTide({main, modal, routes, go, reduced}) {
     cancel()
     if (rail) reset()
     if (reduced.matches) {
-      currentSurface?.classList.remove('glowing')
+      clearLight()
       for (const a of document.getAnimations()) a.cancel()
     }
   })
 
-  // Restrict hover lighting to navigation and practice links.
-  let lightFrame, currentSurface, latestPoint
+  // One light source follows a mouse or contact point across nearby controls.
+  const lightSelector = '.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label'
+  const litSurfaces = new Set()
+  let lightFrame, latestPoint
+  function clearLight() {
+    cancelAnimationFrame(lightFrame)
+    lightFrame = latestPoint = undefined
+    rail?.classList.remove('hovering')
+    for (const surface of litSurfaces) surface.classList.remove('glowing')
+    litSurfaces.clear()
+  }
   function glow() {
     const point = latestPoint
     lightFrame = latestPoint = undefined
-    if (!point || gesture) return
-    const {clientX:px, clientY:py, target:el} = point
-    if (modal.open || !el?.isConnected || reduced.matches || !rail) return
-    if (rail.contains(el)) {
-      if (!gesture && point.pointerType === 'mouse') {
-        const b = rail.getBoundingClientRect()
-        rail.style.setProperty('--hoverX', (px - b.left)+'px')
-        rail.classList.add('hovering')
-      }
-      return
-    }
-    const surface = el.closest('.drill,.shortcut,.personal,.contrastStart')
-    if (surface !== currentSurface) {
-      currentSurface?.classList.remove('glowing')
-      currentSurface = surface
-    }
-    if (surface) {
+    if (!point || reduced.matches || !rail) return
+    const {clientX:px, clientY:py} = point
+    for (const surface of litSurfaces) surface.classList.remove('glowing')
+    litSurfaces.clear()
+    const nav = rail.getBoundingClientRect()
+    rail.style.setProperty('--hoverX', (px - nav.left) + 'px')
+    rail.style.setProperty('--hoverY', (py - nav.top) + 'px')
+    rail.classList.toggle('hovering', !modal.open && px >= nav.left && px <= nav.right && py >= nav.top && py <= nav.bottom)
+    for (const surface of (modal.open ? modal : main).querySelectorAll(lightSelector)) {
       const box = surface.getBoundingClientRect()
+      const distance = Math.hypot(Math.max(box.left-px, 0, px-box.right), Math.max(box.top-py, 0, py-box.bottom))
+      if (!box.width || distance > 140) continue
       surface.style.setProperty('--light-x', (px - box.left) + 'px')
       surface.style.setProperty('--light-y', (py - box.top) + 'px')
+      surface.style.setProperty('--light-strength', (1 - distance / 140).toFixed(2))
       surface.classList.add('glowing')
+      litSurfaces.add(surface)
     }
   }
   function queueLight(point) {
-    if (point.pointerType !== 'mouse' || reduced.matches || modal.open || gesture) return
-    latestPoint = point
+    if (!point.isPrimary || reduced.matches) return
+    latestPoint = {clientX:point.clientX, clientY:point.clientY}
     if (!lightFrame) lightFrame = requestAnimationFrame(glow)
   }
+  document.addEventListener('pointerdown',queueLight,{passive:true})
   document.addEventListener('pointermove',queueLight,{passive:true})
-  document.addEventListener('pointerout',e => {
-    if (latestPoint?.target === e.target) latestPoint = undefined
-    if (currentSurface && !currentSurface.contains(e.relatedTarget)) currentSurface.classList.remove('glowing')
-  })
+  document.addEventListener('pointerup',e => { if (e.pointerType !== 'mouse') clearLight() },{passive:true})
+  document.addEventListener('pointercancel',clearLight,{passive:true})
+  document.addEventListener('pointerout',e => { if (!e.relatedTarget) clearLight() })
+  window.addEventListener('blur',clearLight)
+  document.addEventListener('visibilitychange',() => { if (document.hidden) clearLight() })
   function scroll() {
     scrollFrame = undefined
     const body = document.body
@@ -387,13 +391,14 @@ export function installTide({main, modal, routes, go, reduced}) {
 
   let entrance
   function enter(from, to, garden) {
+    clearLight()
+    entrance?.cancel()
     document.body.classList.toggle('scrolled',scrollY>7)
     rail.style.setProperty('--read',0)
     if (reduced.matches || !from) return
     // Carry the illustration across, keeping the new card's hit areas stationary.
     const buddy = garden && main.querySelector('.companion .yj-live')
     if (buddy && garden.bottom > 0 && garden.top < innerHeight) {
-      entrance?.cancel()
       const end = buddy.getBoundingClientRect()
       const dx = garden.left + garden.width / 2 - end.left - end.width / 2
       const dy = garden.top + garden.height / 2 - end.top - end.height / 2
@@ -417,17 +422,14 @@ export function installTide({main, modal, routes, go, reduced}) {
     const tabs = from in routes && to in routes
     const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
     // Keep the bottom row clear of the mobile dock while returning from study.
-    const rise = to === 'home' && media.matches ? 8 : 16
-    const offset = tabs ? 'translateX(' + direction * (media.matches ? 42 : 30) + 'px)' : 'translateY(' + rise + 'px)'
-    entrance?.cancel()
-    entrance = animate(main,[{ opacity:.48, transform:offset },{opacity:1,transform:'none'}],295)
-    if (!tabs) return
-    const cards = main.querySelectorAll('.panel,.hero,.section.row')
-    for (let i=0; i<Math.min(cards.length,8); i++)
-      animate(cards[i],[{opacity:.52,translate:'0 14px'},{opacity:1,translate:'0 0'}],260,Math.min(i,6)*27)
-    animate(buttons[selected].querySelector('svg'), [
-      {scale:'.8'}, {scale:'1.22', translate:'0 -3px', offset:.47}, {scale:'1',translate:'0 0'}
-    ], 390)
+    const offset = tabs ? 'translateX(' + direction * 10 + 'px)' : 'translateY(5px)'
+    entrance = animate(main,[{ opacity:.24, transform:offset },{opacity:1,transform:'none'}],300)
   }
-  return {select, enter, animate, cancel, burst}
+  function turn(revealed) {
+    animate(main.querySelector('.response'), [
+      {opacity:.18, transform:'perspective(1000px) rotateY(' + (revealed ? -5 : 5) + 'deg) translateX(' + (revealed ? 8 : -8) + 'px)'},
+      {opacity:1, transform:'none'}
+    ],260)
+  }
+  return {select, enter, animate, cancel, burst, turn}
 }
