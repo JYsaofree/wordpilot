@@ -483,7 +483,7 @@ def journey():
         desk.mouse.move(*coord('nav button:nth-of-type(' + str(n+1) + ')'), steps=10)
         check(desk.locator('nav .preview').count() == 1, 'Mouse drag has a preview')
         desk.mouse.up()
-        desk.wait_for_timeout(520)
+        desk.locator('main:not([inert]):not([data-transition])').wait_for(state='attached')
         check(desk.locator('nav button').nth(n).get_attribute('aria-current') == 'page',
               'Mouse release selects intended destination')
     desk.locator('nav .current').focus()

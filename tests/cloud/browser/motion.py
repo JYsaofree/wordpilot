@@ -68,7 +68,9 @@ def transitions(p):
                 const style = getComputedStyle(element);
                 phases.push({phase:element.dataset.transition, open:element.open,
                     opacity:Number(style.opacity), display:style.display, inert:element.inert});
-                if (performance.now() - start < 430) requestAnimationFrame(read);
+                const sampling = selector === 'body > dialog'
+                    ? style.display !== 'none' : performance.now() - start < 430;
+                if (sampling) requestAnimationFrame(read);
             }
             read();
         }''', selector)
@@ -86,7 +88,8 @@ def transitions(p):
 
     for method in ('close', 'escape', 'backdrop'):
         act(p, 'settings')
-        p.wait_for_timeout(300)
+        dialog = p.locator('body > dialog')
+        dialog.evaluate('d => Promise.all(d.getAnimations().map(a => a.finished)).then(() => true)')
         sample('body > dialog')
         if method == 'close':
             act(p, 'close')
@@ -94,8 +97,8 @@ def transitions(p):
             p.keyboard.press('Escape')
         else:
             p.touchscreen.tap(2, 2)
-        p.wait_for_timeout(460)
-        phases = p.evaluate('phases')
+        dialog.wait_for(state='hidden')
+        phases = p.evaluate('() => new Promise(resolve => requestAnimationFrame(() => resolve(phases)))')
         qa.check(any(not s['open'] and s['display'] != 'none' and 0 < s['opacity'] < 1 for s in phases),
                  f'{method} preserves the dialog surface while it fades out')
         qa.check(phases[-1]['display'] == 'none', f'{method} finishes with a hidden dialog')
