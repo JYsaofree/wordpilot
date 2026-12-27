@@ -58,6 +58,8 @@ async function send(data) {
 }
 export function accountForms({
   render,
+  transition = (draw) => draw(),
+  dismiss = (dialog) => dialog.close(),
   open,
   esc,
   banner,
@@ -252,11 +254,11 @@ export function accountForms({
           }
           return
         }
-        if (key === 'guest') return root.closest('dialog').close()
-        if (key === 'back') return back()
+        if (key === 'guest') return dismiss(root.closest('dialog'))
+        if (key === 'back') return transition(back)
         if (key === mode) return
         const value = fields.username?.value.trim() || ''
-        mount(key, key === 'join' ? '' : value)
+        transition(() => mount(key, key === 'join' ? '' : value))
       }
     form.onsubmit = async (e) => {
       e.preventDefault()

@@ -1,6 +1,6 @@
-import { accountForms } from './access.mjs?v=31meadow8'
+import { accountForms } from './access.mjs?v=31meadow9'
 import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
-import { openDisk, createProfile } from './profile.mjs?v=31meadow8'
+import { openDisk, createProfile } from './profile.mjs?v=31meadow9'
 
 const count = (s) =>
   Object.keys(s.cards).length +
@@ -21,6 +21,8 @@ const title = {
 }
 export function createPanel({
   show,
+  transition,
+  dismiss,
   esc,
   notify,
   guest,
@@ -162,6 +164,8 @@ export function createPanel({
   }
   const forms = accountForms({
     render,
+    transition,
+    dismiss,
     open,
     esc,
     banner,

@@ -55,7 +55,94 @@ def lighting(p):
     p.wait_for_timeout(70)
     qa.check(p.locator('.glowing').count() > 0, 'Mouse movement also lights nearby controls')
     p.emulate_media(reduced_motion='reduce')
+    p.locator('.glowing').first.wait_for(state='detached', timeout=500)
     qa.check(p.locator('.glowing').count() == 0, 'Reduced motion clears the moving light')
+
+
+def transitions(p):
+    def sample(selector):
+        p.evaluate('''selector => {
+            window.phases = [];
+            const element = document.querySelector(selector), start = performance.now();
+            function read() {
+                const style = getComputedStyle(element);
+                phases.push({phase:element.dataset.transition, open:element.open,
+                    opacity:Number(style.opacity), display:style.display, inert:element.inert});
+                if (performance.now() - start < 430) requestAnimationFrame(read);
+            }
+            read();
+        }''', selector)
+
+    sample('main')
+    act(p, 'go library')
+    p.wait_for_timeout(460)
+    phases = p.evaluate('phases')
+    qa.check({'exit', 'enter'} <= {s.get('phase') for s in phases}, 'Switching pages includes departure and arrival')
+    qa.check(not p.locator('main').evaluate('e => e.inert'), 'New page is interactive after transition')
+    p.locator('nav [data-act="go library"]').focus()
+    p.keyboard.press('ArrowRight')
+    p.wait_for_timeout(430)
+    qa.check(p.evaluate('document.activeElement.dataset.act') == 'go practice', 'Keyboard navigation retains selected-tab focus')
+
+    for method in ('close', 'escape', 'backdrop'):
+        act(p, 'settings')
+        p.wait_for_timeout(300)
+        sample('body > dialog')
+        if method == 'close':
+            act(p, 'close')
+        elif method == 'escape':
+            p.keyboard.press('Escape')
+        else:
+            p.touchscreen.tap(2, 2)
+        p.wait_for_timeout(460)
+        phases = p.evaluate('phases')
+        qa.check(any(not s['open'] and s['display'] != 'none' and 0 < s['opacity'] < 1 for s in phases),
+                 f'{method} preserves the dialog surface while it fades out')
+        qa.check(phases[-1]['display'] == 'none', f'{method} finishes with a hidden dialog')
+
+    act(p, 'search')
+    p.locator('#query').fill('achieve')
+    p.wait_for_timeout(300)
+    sample('body > dialog')
+    act(p, 'detail achieve')
+    p.wait_for_timeout(460)
+    qa.check(any(s.get('phase') == 'exit' for s in p.evaluate('phases')), 'List-to-detail has an outgoing phase')
+    sample('body > dialog')
+    act(p, 'backList')
+    p.wait_for_timeout(460)
+    qa.check(any(s.get('phase') == 'exit' for s in p.evaluate('phases')) and p.locator('#query').input_value() == 'achieve',
+             'Detail-to-list has an outgoing phase and keeps the query')
+    act(p, 'close')
+    act(p, 'settings')
+    p.wait_for_timeout(300)
+    qa.check(p.locator('body > dialog').evaluate('d => d.open && !d.inert'), 'Reopening during dismissal cancels stale closure')
+    act(p, 'close')
+    p.wait_for_timeout(250)
+    act(p, 'account')
+    p.locator('#yajiLogin').wait_for()
+    p.wait_for_timeout(250)
+    sample('body > dialog')
+    p.locator('[data-form=recover]').tap()
+    p.wait_for_timeout(460)
+    qa.check(any(s.get('phase') == 'exit' for s in p.evaluate('phases')) and p.locator('[name=previous]').count() == 1,
+             'Account recovery form has a departure phase')
+    sample('body > dialog')
+    p.locator('[data-form=login]').tap()
+    p.wait_for_timeout(460)
+    qa.check(any(s.get('phase') == 'exit' for s in p.evaluate('phases')) and p.locator('#yajiLogin').count() == 1,
+             'Returning to login has a departure phase')
+    act(p, 'close')
+    p.wait_for_timeout(250)
+    act(p, 'go library')
+    act(p, 'go home')
+    p.wait_for_timeout(430)
+    qa.check(p.locator('body').get_attribute('data-page') == 'home' and not p.locator('main').evaluate('e => e.inert'),
+             'Fast page changes commit the final requested page')
+    act(p, 'go library')
+    p.emulate_media(reduced_motion='reduce')
+    p.wait_for_timeout(80)
+    qa.check(p.locator('body').get_attribute('data-page') == 'library' and not p.locator('main').evaluate('e => e.inert'),
+             'Turning off motion completes a pending navigation immediately')
 
 
 def word_history(p):
@@ -120,8 +207,22 @@ def draft_history(p):
     qa.check(p.locator('#spelling').input_value() == 'myunfinishedanswer', 'Round-trip history preserves spelling draft')
 
 
+def finish_transition(p):
+    act(p, 'daily')
+    for _ in range(10):
+        act(p, 'reveal')
+        p.keyboard.press('3')
+    p.keyboard.press('p')
+    p.keyboard.press('3')
+    p.wait_for_timeout(450)
+    saved = state(p)
+    qa.check(p.locator('body').get_attribute('data-page') == 'finish'
+             and saved['session'] is None and sum(d['answers'] for d in saved['days'].values()) == 10,
+             'Keys during the last-card exit keep exactly ten grades and reach results')
+
+
 def run():
-    for test in (navigation, lighting, word_history, draft_history):
+    for test in (navigation, lighting, transitions, word_history, draft_history, finish_transition):
         print('RUN', test.__name__, flush=True)
         p = qa.init(True)
         try:

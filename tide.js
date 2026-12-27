@@ -83,7 +83,7 @@ export function installTide({main, modal, routes, go, reduced}) {
         if (dest === undefined) return
         e.preventDefault()
         const index = (dest + buttons.length) % buttons.length
-        go(labels[index])
+        go(labels[index], {focusNavigation:true})
         buttons[index].focus({ preventScroll:true })
       })
     }
@@ -326,12 +326,15 @@ export function installTide({main, modal, routes, go, reduced}) {
     if (rail) reset()
     if (reduced.matches) {
       clearLight()
+      finishNavigation()
+      finishDialogChange()
+      for (const dialog of closingDialogs.keys()) closeDialog(dialog)
       for (const a of document.getAnimations()) a.cancel()
     }
   })
 
   // One light source follows a mouse or contact point across nearby controls.
-  const lightSelector = '.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label'
+  const lightSelector = '.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry'
   const litSurfaces = new Set()
   let lightFrame, latestPoint
   function clearLight() {
@@ -389,7 +392,112 @@ export function installTide({main, modal, routes, go, reduced}) {
     if (!scrollFrame) scrollFrame=requestAnimationFrame(scroll)
   },{passive:true})
 
-  let entrance
+  const closingDialogs = new Map()
+  const preparedDialogs = new WeakSet()
+  const nativeDialogExit = CSS.supports('overlay', 'auto')
+  function prepareDialog(dialog) {
+    const animation = closingDialogs.get(dialog)
+    closingDialogs.delete(dialog)
+    animation?.cancel()
+    dialog.inert = false
+    delete dialog.dataset.closing
+    dialog.classList.toggle('dialogFallback', !nativeDialogExit)
+    if (preparedDialogs.has(dialog)) return
+    preparedDialogs.add(dialog)
+    dialog.addEventListener('cancel', event => {
+      if (nativeDialogExit || reduced.matches || event.defaultPrevented || dialog.querySelector('[data-act=close]')?.disabled) return
+      event.preventDefault()
+      closeDialog(dialog)
+    })
+  }
+  function openDialog(dialog) {
+    dialog.showModal()
+    if (!nativeDialogExit) animate(dialog, [
+      {opacity:0,transform:'translateY(14px) scale(.98)'}, {opacity:1,transform:'none'}
+    ],220)
+  }
+  function closeDialog(dialog) {
+    if (!dialog.open) return
+    if (nativeDialogExit || reduced.matches) {
+      prepareDialog(dialog)
+      dialog.close()
+      return
+    }
+    if (closingDialogs.has(dialog)) return
+    dialog.inert = true
+    dialog.dataset.closing = 'true'
+    const style = getComputedStyle(dialog)
+    const first = {opacity:style.opacity, transform:style.transform}
+    const animation = dialog.animate([
+      first, {opacity:0, transform:'translateY(14px) scale(.98)'}
+    ], {duration:180,fill:'forwards',easing:'ease-in'})
+    closingDialogs.set(dialog, animation)
+    animation.finished.then(() => {
+      if (closingDialogs.get(dialog) !== animation) return
+      closingDialogs.delete(dialog)
+      dialog.inert = false
+      if (dialog.isConnected) dialog.close()
+      animation.cancel()
+      delete dialog.dataset.closing
+    }, () => {})
+  }
+  let entrance, departure, renderNext, dialogChange, dialogNext
+  function finishDialogChange(discard = false) {
+    const render = dialogNext
+    dialogNext = undefined
+    const animation = dialogChange
+    dialogChange = undefined
+    animation?.cancel()
+    modal.inert = false
+    delete modal.dataset.transition
+    if (!discard && modal.open) render?.()
+  }
+  function swapDialog(render) {
+    finishDialogChange(true)
+    if (reduced.matches || !modal.open) return render()
+    dialogNext = render
+    modal.inert = true
+    modal.dataset.transition = 'exit'
+    const animation = modal.animate([{opacity:1},{opacity:0}], {duration:100,fill:'forwards',easing:'ease-in'})
+    dialogChange = animation
+    animation.finished.then(() => {
+      if (dialogChange === animation) finishDialogChange()
+    }, () => {})
+  }
+  modal.addEventListener('close', () => finishDialogChange(true))
+  modal.addEventListener('cancel', () => finishDialogChange(true))
+  function finishNavigation() {
+    const render = renderNext
+    renderNext = undefined
+    const animation = departure
+    departure = undefined
+    animation?.cancel()
+    main.inert = false
+    delete main.dataset.transition
+    render?.()
+  }
+  function navigate(from, to, render) {
+    const style = getComputedStyle(main)
+    const first = {opacity:style.opacity, transform:style.transform}
+    departure?.cancel()
+    departure = undefined
+    renderNext = render
+    entrance?.cancel()
+    clearLight()
+    if (reduced.matches || !from || from === to || document.hidden) return finishNavigation()
+    main.inert = true
+    main.dataset.transition = 'exit'
+    const tabs = from in routes && to in routes
+    const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
+    const offset = tabs ? 'translateX(' + -direction * 10 + 'px)' : 'translateY(-6px)'
+    const animation = main.animate([
+      first, {opacity:0, transform:offset}
+    ], {duration:120, fill:'forwards', easing:'cubic-bezier(.4,0,.7,.35)'})
+    departure = animation
+    animation.finished.then(() => {
+      if (departure === animation) finishNavigation()
+    }, () => {})
+  }
   function enter(from, to, garden) {
     clearLight()
     entrance?.cancel()
@@ -406,7 +514,6 @@ export function installTide({main, modal, routes, go, reduced}) {
         { translate: dx + 'px ' + dy + 'px', scale: Math.min(1.6, garden.height / end.height), opacity: .5 },
         { translate: 'none', scale: 1, opacity: 1 }
       ], 360)
-      return
     }
     if (from === to) {
       if (to === 'study') {
@@ -422,8 +529,13 @@ export function installTide({main, modal, routes, go, reduced}) {
     const tabs = from in routes && to in routes
     const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
     // Keep the bottom row clear of the mobile dock while returning from study.
-    const offset = tabs ? 'translateX(' + direction * 10 + 'px)' : 'translateY(5px)'
-    entrance = animate(main,[{ opacity:.24, transform:offset },{opacity:1,transform:'none'}],300)
+    const offset = tabs ? 'translateX(' + direction * 10 + 'px)' : to === 'study' ? 'none' : 'translateY(5px)'
+    entrance = animate(main,[{ opacity:0, transform:offset },{opacity:1,transform:'none'}],260)
+    main.dataset.transition = 'enter'
+    const animation = entrance
+    animation.finished.finally(() => {
+      if (entrance === animation && main.dataset.transition === 'enter') delete main.dataset.transition
+    }).catch(() => {})
   }
   function turn(revealed) {
     animate(main.querySelector('.response'), [
@@ -431,5 +543,5 @@ export function installTide({main, modal, routes, go, reduced}) {
       {opacity:1, transform:'none'}
     ],260)
   }
-  return {select, enter, animate, cancel, burst, turn}
+  return {select, navigate, swapDialog, prepareDialog, openDialog, closeDialog, enter, animate, cancel, burst, turn}
 }
