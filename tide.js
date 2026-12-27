@@ -267,7 +267,11 @@ export function installTide({main, modal, routes, go, reduced}) {
           { scale: '.98 1' }, { scale: '1.01 1', offset: .42 }, { scale: '1' }
         ], 220)
       }
-      if (inside && idx !== selected) go(labels[idx])
+      // The highlighted tab is still the old one during exit. Tapping it
+      // again must supersede the pending route. Repeated taps on the
+      // destination keep the original animation deadline.
+      if (inside && idx === pendingTab) aim(idx)
+      else if (inside && (idx !== selected || departure)) go(labels[idx])
       else {
         aim(Math.max(idx,0))
         if (inside) window.scrollTo({top:0,behavior:reduced.matches?'instant':'smooth'})
@@ -441,7 +445,7 @@ export function installTide({main, modal, routes, go, reduced}) {
       delete dialog.dataset.closing
     }, () => {})
   }
-  let entrance, departure, renderNext, dialogChange, dialogNext
+  let entrance, departure, renderNext, dialogChange, dialogNext, pendingTab = -1
   function finishDialogChange(discard = false) {
     const render = dialogNext
     dialogNext = undefined
@@ -469,6 +473,7 @@ export function installTide({main, modal, routes, go, reduced}) {
   function finishNavigation() {
     const render = renderNext
     renderNext = undefined
+    pendingTab = -1
     const animation = departure
     departure = undefined
     animation?.cancel()
@@ -477,6 +482,11 @@ export function installTide({main, modal, routes, go, reduced}) {
     render?.()
   }
   function navigate(from, to, render) {
+    // Keyboard and synthesized navigation clicks can also repeat a destination.
+    if (departure && pendingTab >= 0 && pendingTab === labels.indexOf(to)) {
+      renderNext = render
+      return
+    }
     const style = getComputedStyle(main)
     const first = {opacity:style.opacity, transform:style.transform}
     departure?.cancel()
@@ -485,6 +495,7 @@ export function installTide({main, modal, routes, go, reduced}) {
     entrance?.cancel()
     clearLight()
     if (reduced.matches || !from || from === to || document.hidden) return finishNavigation()
+    pendingTab = labels.indexOf(to)
     main.inert = true
     main.dataset.transition = 'exit'
     const tabs = from in routes && to in routes
