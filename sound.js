@@ -146,6 +146,9 @@ export function changeSpeechRate(key, rate) {
 export async function togglePause() {
   const slot = activeSound
   if (!slot) return
+  // play() may still be pending when the learner pauses or resumes again.
+  // A late rejection from that superseded request must not destroy the new state.
+  const intent = slot.intent = Symbol()
   try {
     if (slot.audio) {
       if (slot.audio.paused) return await slot.audio.play()
@@ -158,7 +161,8 @@ export async function togglePause() {
       window.speechSynthesis.pause()
     } else return
     speechLifecycle(slot, 'paused', slot.source)
-  } catch {
+  } catch (error) {
+    if (slot.intent !== intent || (error?.name === 'AbortError' && slot.audio?.paused)) return
     speechLifecycle(slot, 'error')
   }
 }

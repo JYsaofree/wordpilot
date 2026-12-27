@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v32brook4resume'
+const cacheName = prefix + 'app-v32brook5pause'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -84,8 +84,8 @@ const voiceUpdates = {
     "d3e281e7da23227ec40f5d470e487714dba8c8d24c07b3798a89b703d4056230"
   ],
   "garden-gb-43f4afc1d4765950.bin": [
-    "garden-gb-07972b8c649fdb1c.bin",
-    "07972b8c649fdb1c1f654e7d9af6a243ada4c155971e01c397b575a94dd41093"
+    "garden-gb-d72e23214e806505.bin",
+    "d72e23214e8065055001fbab9e458d9c88c4f2a21368e310f3a5c01fa6ea64ef"
   ],
   "garden-gb-44702557d2346c41.bin": [
     "garden-gb-41254486a871c6ac.bin",
@@ -210,18 +210,26 @@ const voiceUpdates = {
   "garden-us-91d9acd40ddafe4c.bin": [
     "garden-us-6b24595d3fbab925.bin",
     "6b24595d3fbab925bc46c609d4cb87fef070a96983a02a573c7a691c1a136b14"
+  ],
+  "garden-gb-07972b8c649fdb1c.bin": [
+    "garden-gb-d72e23214e806505.bin",
+    "d72e23214e8065055001fbab9e458d9c88c4f2a21368e310f3a5c01fa6ea64ef"
   ]
 }
 async function prepareVoiceUpdates() {
   if (!(await caches.has(audioCache))) return
   const cache = await caches.open(audioCache)
+  // A device may have both generations cached. Fetch the shared target once.
   const queue = Object.entries(voiceUpdates)
+  const pending = new Set()
   let failure
   async function migrate() {
     try {
       while (!failure && queue.length) {
         const [old, [file, expected]] = queue.shift()
         if (!await cache.match('data/' + old, {ignoreSearch: true})) continue
+        if (pending.has(file)) continue
+        pending.add(file)
         const path = 'data/' + file
         const valid = async response => {
           if (response?.status !== 200) return false
@@ -245,7 +253,7 @@ self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
   const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'engine.js', 'sound.js', 'data/voice-us.json', 'data/voice-gb.json', 'tide.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/profile.mjs', 'cloud/access.mjs'])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=32brook4resume' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=32brook5pause' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(prepareVoiceUpdates).then(() => self.skipWaiting()))
