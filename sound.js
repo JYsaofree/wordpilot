@@ -6,6 +6,7 @@ export function silence() {
   soundId++
   if (!activeSound) return
   const { audio, url, abort, update, synthetic } = activeSound
+  activeSound.stopFrames?.()
   activeSound = undefined
   abort.abort()
   audio?.pause()
@@ -72,7 +73,8 @@ async function audioClip(slot, pack, offset, end, length) {
 }
 
 function speechLifecycle(slot, state, source, value = 0) {
-  if (slot.id !== soundId) return
+  if (slot.id !== soundId || slot !== activeSound) return
+  if (state !== 'playing') slot.stopFrames?.()
   if (source) slot.source = source
   slot.update(state, source, value)
   if (state === 'ended' || state === 'error') {
@@ -87,10 +89,37 @@ async function playClip(slot, bytes, source, speed) {
   const player = slot.audio = new Audio(slot.url)
   player.preservesPitch = true
   player.playbackRate = speed
-  player.onplaying = () => speechLifecycle(slot, 'playing', source)
-  player.onwaiting = () => speechLifecycle(slot, 'loading', source)
-  player.ontimeupdate = () =>
-    !player.paused && speechLifecycle(slot, 'playing', source, player.duration ? player.currentTime / player.duration : 0)
+  // Use media time even at 0.8x. A new 'playing' event after a pause
+  // or a stall resumes the current position, never an artificial zero.
+  let frame = null, running = false
+  const live = () => activeSound === slot && slot.audio === player && soundId === slot.id
+  const fraction = () => player.duration > 0 && Number.isFinite(player.duration)
+    ? Math.max(0, Math.min(1, player.currentTime / player.duration)) : 0
+  const paint = () => {
+    if (running && live() && !player.paused && !player.ended) slot.progress?.(fraction())
+  }
+  const tick = () => {
+    frame = null
+    if (!running || !live() || player.paused || player.ended) return
+    paint()
+    if (running && live()) frame = requestAnimationFrame(tick)
+  }
+  slot.stopFrames = () => {
+    running = false
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+  }
+  slot.fraction = fraction
+  player.onplaying = () => {
+    if (!live() || player.paused) return
+    running = true
+    speechLifecycle(slot, 'playing', source, fraction())
+    if (running && slot.progress && frame === null) frame = requestAnimationFrame(tick)
+  }
+  player.onwaiting = () => {
+    if (live() && !player.paused) speechLifecycle(slot, 'loading', source, fraction())
+  }
+  player.ontimeupdate = paint
   player.onended = () => speechLifecycle(slot, 'ended', source, 1)
   // Bound media startup independently from network and from native TTS.
   let deadline
@@ -123,7 +152,7 @@ export async function togglePause() {
       }
       window.speechSynthesis.pause()
     } else return
-    speechLifecycle(slot, 'paused', slot.source)
+    speechLifecycle(slot, 'paused', slot.source, slot.fraction?.())
   } catch {
     speechLifecycle(slot, 'error')
   }
@@ -177,9 +206,9 @@ function nativePlayback(slot, text, preferred, speed) {
   })
 }
 
-export async function speak(key, text, settings, update, { phrase = false, speed = 1, quiz = false, builtin = true } = {}) {
+export async function speak(key, text, settings, update, { phrase = false, speed = 1, quiz = false, builtin = true, progress } = {}) {
   silence()
-  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update }
+  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update, progress }
   const { accent } = settings
   const live = () => slot.id === soundId && activeSound === slot
   update('loading')
@@ -190,6 +219,8 @@ export async function speak(key, text, settings, update, { phrase = false, speed
     try {
       await playClip(slot, bytes, source, speed)
     } catch (err) {
+      slot.stopFrames?.()
+      slot.stopFrames = slot.fraction = undefined
       if (slot.audio) {
         slot.audio.onplaying = slot.audio.onwaiting = slot.audio.ontimeupdate = null
         slot.audio.onerror = slot.audio.onended = null
