@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=32brook3listen'
-import { YajiBuddy, YajiField } from './buddy.js?v=32brook3listen'
-import { installTide } from './tide.js?v=32brook3listen'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook3listen'
+import { createPanel } from './cloud/panel.mjs?v=32brook4resume'
+import { YajiBuddy, YajiField } from './buddy.js?v=32brook4resume'
+import { installTide } from './tide.js?v=32brook4resume'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook4resume'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -1980,7 +1980,7 @@ function play(k, accent = s.accent, example = null, preview = false) {
     YajiBuddy.voice(state === 'playing')
     if (target) target.dataset.playback = state
     if (label) {
-      label.textContent = { idle: '听整句', loading: '加载中', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
+      label.textContent = { idle: '听整句', loading: '加载中', buffering: '暂停', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
       if (source === '设备本地语音' && active) progress.removeAttribute('value')
       else if (Number.isFinite(value)) paintProgress(value)
       else if (state === 'idle' || state === 'error' || state === 'loading') paintProgress(0)
@@ -1990,6 +1990,7 @@ function play(k, accent = s.accent, example = null, preview = false) {
     const message = {
       idle: phrase ? name + '听整句' : '',
       loading: name + '正在加载…',
+      buffering: name + '正在缓冲…',
       playing: name + (preview && source ? source : '播放中'),
       paused: name + '已暂停',
       ended: name + '已播完',
@@ -2289,7 +2290,7 @@ function act(action, button, event, ready = false) {
       play(k || viewedItem().k)
       break
     case 'audition':
-      if (['loading', 'playing'].includes(button.dataset.playback)) silence()
+      if (['loading', 'buffering', 'playing'].includes(button.dataset.playback)) silence()
       else play('perfect', $('#settings [name=accent]').value, k === 'sentence' ? $('#settings .voiceTry') : null, true)
       break
     case 'translate': {
@@ -2302,13 +2303,13 @@ function act(action, button, event, ready = false) {
       const example = button.closest('.example')
       document.querySelectorAll('.rate').forEach((el) => { el.textContent = slowLine ? '0.8×' : '1.0×' })
       if (example.dataset.playback === 'loading' ||
-          (['playing', 'paused'].includes(example.dataset.playback) && !changeSpeechRate(k, slowLine ? 0.8 : 1)))
+          (['playing', 'paused', 'buffering'].includes(example.dataset.playback) && !changeSpeechRate(k, slowLine ? 0.8 : 1)))
         play(k, example.dataset.accent || s.accent, example)
       break
     }
     case 'line': {
       const example = button.closest('.example')
-      if (['playing', 'paused'].includes(example.dataset.playback)) togglePause()
+      if (['playing', 'paused', 'buffering'].includes(example.dataset.playback)) togglePause()
       else play(k, example.dataset.accent || s.accent, example)
       break
     }
@@ -2605,7 +2606,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=32brook3listen', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=32brook4resume', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }

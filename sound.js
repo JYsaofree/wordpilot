@@ -91,7 +91,7 @@ async function playClip(slot, bytes, source, speed) {
   player.playbackRate = speed
   // Use media time even at 0.8x. A new 'playing' event after a pause
   // or a stall resumes the current position, never an artificial zero.
-  let frame = null, running = false
+  let frame = null, running = false, started = false
   const live = () => activeSound === slot && slot.audio === player && soundId === slot.id
   const fraction = () => player.duration > 0 && Number.isFinite(player.duration)
     ? Math.max(0, Math.min(1, player.currentTime / player.duration)) : 0
@@ -109,15 +109,20 @@ async function playClip(slot, bytes, source, speed) {
     if (frame !== null) cancelAnimationFrame(frame)
     frame = null
   }
-  slot.fraction = fraction
   player.onplaying = () => {
     if (!live() || player.paused) return
+    started = true
     running = true
     speechLifecycle(slot, 'playing', source, fraction())
     if (running && slot.progress && frame === null) frame = requestAnimationFrame(tick)
   }
   player.onwaiting = () => {
-    if (live() && !player.paused) speechLifecycle(slot, 'loading', source, fraction())
+    if (live() && !player.paused)
+      speechLifecycle(slot, started ? 'buffering' : 'loading', source, fraction())
+  }
+  player.onpause = () => {
+    if (live() && player.paused && !player.ended && started)
+      speechLifecycle(slot, 'paused', source, fraction())
   }
   player.ontimeupdate = paint
   player.onended = () => speechLifecycle(slot, 'ended', source, 1)
@@ -144,7 +149,7 @@ export async function togglePause() {
   try {
     if (slot.audio) {
       if (slot.audio.paused) return await slot.audio.play()
-      slot.audio.pause()
+      return slot.audio.pause()
     } else if (slot.synthetic) {
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume()
@@ -152,7 +157,7 @@ export async function togglePause() {
       }
       window.speechSynthesis.pause()
     } else return
-    speechLifecycle(slot, 'paused', slot.source, slot.fraction?.())
+    speechLifecycle(slot, 'paused', slot.source)
   } catch {
     speechLifecycle(slot, 'error')
   }
@@ -220,9 +225,9 @@ export async function speak(key, text, settings, update, { phrase = false, speed
       await playClip(slot, bytes, source, speed)
     } catch (err) {
       slot.stopFrames?.()
-      slot.stopFrames = slot.fraction = undefined
+      slot.stopFrames = undefined
       if (slot.audio) {
-        slot.audio.onplaying = slot.audio.onwaiting = slot.audio.ontimeupdate = null
+        slot.audio.onplaying = slot.audio.onwaiting = slot.audio.onpause = slot.audio.ontimeupdate = null
         slot.audio.onerror = slot.audio.onended = null
         slot.audio.pause()
       }
