@@ -3421,6 +3421,7 @@ header { padding-top: env(safe-area-inset-top) }
   --navShadow: 0 8px 28px #0003;
 }
 body { overflow-x: clip; min-height: 100svh }
+html { overflow-x: clip }
 main, nav, nav button, .paper, .response { touch-action: pan-y pinch-zoom }
 main:has(form:is(#test,#retype)) { touch-action: auto }
 body.tracking { user-select: none; -webkit-user-select: none }
@@ -3475,8 +3476,8 @@ header .top nav button:is(.current,.preview) { color: var(--lensText); font-weig
 header .top nav button:is(.current,.preview) svg { stroke-width: 2.45 }
 header .top nav.held button:not(.preview) { color: var(--muted) }
 @media (prefers-reduced-motion: no-preference) {
-  header .top nav button.preview svg { transform: translateY(-3px) scale(1.21) }
-  header .top nav button.preview span { transform: scale(1.05) }
+  header .top nav button.preview svg { transform: scale(1.07) }
+  header .top nav button.preview span { transform: none }
 }
 nav button span { transition: transform .22s cubic-bezier(.22,.96,.38,1.55) }
 .dropLens, .dropLens::before, .dropLens::after, nav::before, nav::after {
@@ -3521,7 +3522,7 @@ nav.atRest:not(.held) .dropLens { opacity: 0 }
 nav::before {
   content: "";
   inset: 0;
-  background: radial-gradient(ellipse 80px 100% at var(--hoverX,0) 50%, var(--softGlow), transparent);
+  background: radial-gradient(ellipse 100px 90px at var(--hoverX,0) var(--hoverY,50%), var(--softGlow), transparent);
   opacity: 0;
   transition: opacity .23s;
 }
@@ -3752,11 +3753,6 @@ body[data-page=study] .getUpdate { display:none }
   .shelf svg,.contrastStart > svg,.brand img { transition:transform .25s }
   .brand:hover img { transform: rotate(-10deg) scale(1.09) }
   .week button:hover { background:var(--soft) }
-  .drill.glowing { background: radial-gradient(128px at var(--light-x) var(--light-y), var(--soft), transparent) }
-  .contrastStart.glowing:after {
-    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
-    background:radial-gradient(133px at var(--light-x) var(--light-y),var(--softGlow),transparent);
-  }
 }
 .choice { position:relative }
 @media (prefers-reduced-motion:no-preference) {
@@ -4126,8 +4122,6 @@ body .cover::after{content:none}
   box-shadow:inset 0 1px #ffffff0b,0 3px 0 #07171e60
 }
 [data-page=home] .quick .drill small,[data-page=practice] main .drill small {font-size:13px;letter-spacing:0;font-weight:450}
-[data-page] .drills .drill.glowing{background-image:radial-gradient(circle 105px at var(--light-x) var(--light-y),var(--chalk),transparent),linear-gradient(130deg,color-mix(in srgb,var(--chalk) 54%,var(--card)),var(--card))}
-[data-theme=dark] [data-page] main .drill.glowing{background-image:radial-gradient(circle 115px at var(--light-x) var(--light-y),color-mix(in srgb,var(--chalk) 17%,transparent),transparent)}
 [data-page] .drill > div { min-width:0 }
 .shelves .shelf .cover{border-radius:4px 9px 9px 4px}
 .shelves .shelf .volume{row-gap:6px}
@@ -4509,3 +4503,57 @@ dialog.removeWord { width: min(344px, 90vw) }
 .downloadActions {display:flex; justify-content:center}
 .downloadActions button[hidden]{display:none}
 .downloadActions .link {min-height:44px;font-size:14px;margin:4px 0}
+
+/* A shared, soft light moves over controls without moving their hit areas. */
+:is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label) {
+  position: relative;
+  isolation: isolate;
+}
+.planChoices label { border-radius: 14px }
+:is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  background: radial-gradient(180px circle at var(--light-x,50%) var(--light-y,50%), #ffffff70, transparent 75%);
+  box-shadow: inset 0 1px 0 #ffffff80;
+  transition: opacity .28s ease-out;
+}
+:is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label).glowing::before {
+  opacity: var(--light-strength,1);
+}
+[data-theme=dark] :is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label)::before {
+  background: radial-gradient(180px circle at var(--light-x,50%) var(--light-y,50%), #a6eac330, transparent 75%);
+  box-shadow: inset 0 1px 0 #b9f1d326;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:is(.drill,.shortcut,.personal,.contrastStart,.choice):is(.fingerDown,:active) {
+    scale: 1;
+    transform: scale(.985);
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.drill,.shortcut,.personal,.contrastStart,.shelf,.choice,.planChoices label)::before { display: none }
+}
+.touchBloom:not(.score) i { display: none }
+.touchBloom:not(.score) { scale: .72 }
+.lesson .questionSide .wordFace h1, .lesson .grade { animation: none }
+body .lesson .wordSide.revealed .response .meaning, body .lesson .response .example { animation: none }
+.lesson .section {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  column-gap: 6px;
+}
+.lesson .section > b { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px }
+.lesson .section .wordPager { display: flex; align-items: center; min-width: 132px; gap: 0; font-variant-numeric: tabular-nums }
+.wordPager > span { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap }
+.wordPager button { width: 44px; min-height: 44px; border-radius: 12px; color: var(--accent); flex: none }
+.wordPager button:disabled { color: var(--muted); opacity: .32; cursor: default }
+.wordPager button:not(:disabled):hover { background: var(--soft) }
+@media (max-width:365px) {
+  .lesson .section > .link { min-width: 0; gap: 4px; font-size: 12px }
+}

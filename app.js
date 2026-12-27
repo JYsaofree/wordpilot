@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=31meadow6'
-import { YajiBuddy, YajiField } from './buddy.js?v=31meadow6'
-import { installTide } from './tide.js?v=31meadow6'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow6'
+import { createPanel } from './cloud/panel.mjs?v=31meadow7'
+import { YajiBuddy, YajiField } from './buddy.js?v=31meadow7'
+import { installTide } from './tide.js?v=31meadow7'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=31meadow7'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -72,6 +72,7 @@ let s,
   limit = 40,
   filter = '',
   answer = null,
+  historyIndex = null,
   report
 let toastTimer,
   failed = false,
@@ -212,7 +213,10 @@ function show(title, body, cls = '') {
   if (!modal.open) {
     modal.showModal()
     tide.animate(modal, [{ opacity: .44, transform: 'translateY(30px) scale(.965)' }, { opacity: 1, transform: 'none' }], 290)
-  } else focusReadingStart($('#title'))
+  } else {
+    focusReadingStart($('#title'))
+    tide.animate(modal, [{ opacity: .55 }, { opacity: 1 }], 200)
+  }
   modal.scrollTop = 0
 }
 function go(to) {
@@ -227,6 +231,7 @@ function go(to) {
   const garden = from === 'home' && to === 'study' && !reduceMotion.matches
     ? main.querySelector('.currentBook .yj-body')?.getBoundingClientRect() : null
   page = to
+  historyIndex = null
   if (canApply()) cloud.schedule()
   document.body.dataset.page = page
   answer = page === 'study' ? s.session.feedback || null : null
@@ -947,6 +952,21 @@ function resume() {
 function current() {
   return s.session.items[s.session.index]
 }
+function viewedItem() {
+  return s.session.items[historyIndex ?? s.session.index]
+}
+function browseWord(step) {
+  const a = s.session
+  const index = (historyIndex ?? a.index) + step
+  if (index < 0 || index > a.index) return
+  silence()
+  tick()
+  historyIndex = index === a.index ? null : index
+  main.innerHTML = study()
+  if (historyIndex === null) readyQuestion()
+  else focusReadingStart($('.flash'))
+  tide.turn(step > 0)
+}
 function spellingPrompt(k) {
   return word(k).zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______')
 }
@@ -1095,41 +1115,54 @@ function companion(item) {
 
 function study() {
   const a = s.session,
-    item = current(),
+    item = viewedItem(),
     k = item.k
+  const browsing = historyIndex !== null
+  const index = historyIndex ?? a.index
+  const shown = browsing || answer
   const recall = ['card', 'back'].includes(item.type)
-  const visible = answer || item.type === 'card'
+  const visible = shown || item.type === 'card'
+  const gradeLabel = {0:'不认识', 1:'模糊', 2:'认识', skip:'熟词'}[a.results[index]]
+  const tag = browsing ? '已学 · ' + gradeLabel
+    : (answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'
   const previous = a.results.map((grade) => grade === 2 ? 'known' : grade === 'skip' ? 'skip' : 'again')
   const progress = a.items.length <= 30 ? `<div class="trail" aria-hidden="true">${a.items.map((_, i) => `<i class="${previous[i] || (i === a.index ? 'here' : '')}"></i>`).join('')}</div>` : ''
-  const controls = answer
+  const controls = browsing
+    ? `<div class="actions">${btn('returnStudy', '继续第 ' + (a.index + 1) + ' 词 ' + icon('arrow-right'), 'primary wide')}</div>`
+    : answer
     ? answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`
     : recall ? `<div class="actions">${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}</div>` : ''
   return `<div class="session lesson">
-    <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${modes[a.mode]}</b><span>${a.index + 1} / ${a.items.length}</span></div>${bar(a.index, a.items.length)}
-    <section class="panel flash ${answer ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
+    <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${browsing ? '回看本组' : modes[a.mode]}</b><span class="wordPager">
+      <button data-act="browse -1" aria-label="上一词" title="上一词" ${index === 0 ? 'disabled' : ''}>${icon('arrow-left',18)}</button>
+      <span aria-live="polite">${index + 1} / ${a.items.length}</span>
+      <button data-act="browse 1" aria-label="下一词" title="下一词" ${index === a.index ? 'disabled' : ''}>${icon('arrow-right',18)}</button>
+    </span></div>${bar(a.index, a.items.length)}
+    <section class="panel flash ${shown ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
       <div class="paper" tabindex="0" aria-label="单词卡">
         <div class="wordFace">${visible ? YajiField.trail : ''}
-          <div class="row"><span class="tag">${icon('sprout', 16)} ${(answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'}</span>
-          ${!answer && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : progress}
+          <div class="row"><span class="tag">${icon('sprout', 16)} ${tag}</span>
+          ${!shown && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : browsing ? '' : progress}
           ${visible ? star(k) : ''}</div>
           ${visible ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
-          ${answer && recall ? btn('conceal', '收起答案', 'link conceal') : ''}
+          ${!browsing && answer && recall ? btn('conceal', '收起答案', 'link conceal') : ''}
         </div>
-        <div class="response">${answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
+        <div class="response">${browsing ? info(k) : answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
       </div>
       ${controls}
     </section>
     <div class="keyHelp">
-      ${answer && answer.grade === undefined ? '<span><kbd>1 / 2 / 3</kbd>评分</span>' : ''}
-      ${!answer && item.choices ? `<span><kbd>1–${item.choices.length}</kbd>选择</span>` : ''}
+      ${!browsing && answer && answer.grade === undefined ? '<span><kbd>1 / 2 / 3</kbd>评分</span>' : ''}
+      ${!browsing && !answer && item.choices ? `<span><kbd>1–${item.choices.length}</kbd>选择</span>` : ''}
       ${
-        !answer && ['blank', 'spell'].includes(item.type)
+        !browsing && !answer && ['blank', 'spell'].includes(item.type)
           ? '<span><kbd>Enter</kbd>提交</span>'
-          : (answer || ['card', 'listen', 'meaning'].includes(item.type)
+          : (shown || ['card', 'listen', 'meaning'].includes(item.type)
               ? '<span><kbd>P</kbd>发音</span>'
               : '') + '<span><kbd>F</kbd>收藏</span>'
       }
-      <span><kbd>Esc</kbd>暂停</span>
+      ${!browsing && recall ? '<span><kbd>空格</kbd>翻面</span>' : ''}
+      ${a.index ? '<span><kbd>← / →</kbd>回看</span>' : ''}<span><kbd>Esc</kbd>暂停</span>
     </div></div>`
 }
 function readyQuestion() {
@@ -1152,7 +1185,7 @@ function readyQuestion() {
     play(current().k)
 }
 function reveal(grade, given = '') {
-  if (answer) return
+  if (answer || historyIndex !== null) return
   const k = current().k
   silence()
   answer = { grade, given, wasReview: Object.hasOwn(s.cards, k) }
@@ -1160,6 +1193,11 @@ function reveal(grade, given = '') {
   s.session.feedback = answer
   if (grade !== undefined) record(s, k, grade)
   persist()
+  refreshCard(true)
+  if (s.autoplay && current().type !== 'card') play(k)
+  window.scrollTo(0, 0)
+}
+function refreshCard(revealed) {
   if (current().type === 'card') {
     const previous = $('.wordFace')
     const content = document.createElement('template')
@@ -1170,10 +1208,10 @@ function reveal(grade, given = '') {
     main.replaceChildren(content.content)
   } else main.innerHTML = study()
   focusReadingStart($('.flash'))
-  if (s.autoplay && current().type !== 'card') play(k)
-  window.scrollTo(0, 0)
+  tide.turn(revealed)
 }
 function advance(grade) {
+  if (historyIndex !== null) return
   const picked = main.querySelector('[data-act="grade ' + grade + '"] small')?.textContent
   const a = s.session,
     { k } = current()
@@ -1809,7 +1847,7 @@ window.speechSynthesis?.addEventListener?.('voiceschanged', refreshDeviceVoices)
 function play(k, accent = s.accent, example = null, preview = false) {
   const phrase = !!example
   const host = modal.open ? modal : main
-  const quiz = !modal.open && page === 'study' && !answer && current().type === 'listen'
+  const quiz = !modal.open && page === 'study' && historyIndex === null && !answer && current().type === 'listen'
   const label = example?.querySelector('.listenLine span')
   const progress = example?.querySelector('progress')
   const status = example?.querySelector('.lineStatus') || host.querySelector('.wordStatus')
@@ -1973,10 +2011,19 @@ function act(action, button, event) {
       if ($('#spelling')) $('#spelling').focus()
       break
     case 'conceal':
-      if (answer?.grade !== undefined) break
+      if (answer?.grade !== undefined || historyIndex !== null) break
+      silence()
       delete s.session.feedback
+      answer = null
       persist()
-      go('study')
+      refreshCard(false)
+      readyQuestion()
+      break
+    case 'browse':
+      browseWord(Number(k))
+      break
+    case 'returnStudy':
+      browseWord(s.session.index - historyIndex)
       break
     case 'resume':
       resume()
@@ -2089,7 +2136,7 @@ function act(action, button, event) {
       notify('已加入到期复习')
       break
     case 'play':
-      play(k || current().k)
+      play(k || viewedItem().k)
       break
     case 'audition':
       if (['loading', 'playing'].includes(button.dataset.playback)) silence()
@@ -2196,7 +2243,8 @@ document.addEventListener('click', (e) => {
     }
     pointerReveal = undefined
     act(button.dataset.act, button, e)
-    if (button.dataset.act === 'reveal' && e.detail && answer) {
+    const opensRatings = ['reveal', 'returnStudy', 'browse 1'].includes(button.dataset.act)
+    if (opensRatings && e.detail && answer && historyIndex === null) {
       pointerReveal = { answer, x: e.clientX, y: e.clientY, time: e.timeStamp, type: e.pointerType }
     }
   }
@@ -2298,7 +2346,7 @@ document.addEventListener('submit', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || modal.open || !s) return
+  if (e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || modal.open || !s) return
   if (e.key === 'Escape' && page === 'study') return go(resumePage)
   if (e.target.matches('input,select,textarea,summary,a')) return
   if (e.key === '/') {
@@ -2307,12 +2355,18 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (page !== 'study') return
-  if (e.key === 'p' && (answer || ['card', 'listen', 'meaning'].includes(current().type)))
-    return play(current().k)
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault()
+    browseWord(e.key === 'ArrowLeft' ? -1 : 1)
+    return
+  }
+  if (e.key === 'p' && (historyIndex !== null || answer || ['card', 'listen', 'meaning'].includes(current().type)))
+    return play(viewedItem().k)
   if (e.key === 'f') return main.querySelector('[data-act^="star "]')?.click()
+  if (historyIndex !== null) return
   let action
   if ([' ', 'Enter'].includes(e.key) && !e.target.closest('button'))
-    action = answer ? 'advance' : 'reveal'
+    action = answer ? answer.grade === undefined ? 'conceal' : 'advance' : 'reveal'
   if (/^[1-4]$/.test(e.key)) action = (answer ? 'grade ' : 'choice ') + (Number(e.key) - 1)
   if (action) {
     const control = main.querySelector('[data-act="' + action + '"]')
@@ -2388,7 +2442,7 @@ async function enableOffline() {
     }
     controller = sw.controller
   })
-  const registration = await sw.register('./sw.js?v=31meadow6', { updateViaCache: 'none' })
+  const registration = await sw.register('./sw.js?v=31meadow7', { updateViaCache: 'none' })
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
 async function boot() {
