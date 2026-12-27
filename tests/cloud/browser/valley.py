@@ -15,6 +15,7 @@ def sticky_letter(p):
     p.emulate_media(color_scheme="dark")
     act(p, "mail")
     act(p, "openLetter")
+    p.locator('.fd-letterBody').wait_for()
     p.locator("dialog").evaluate("(d) => { d.scrollTop = d.scrollHeight }")
     title, close, dialog = [p.locator(q).bounding_box() for q in
                             (".fd-mail #title", ".fd-mail [data-act=close]", "dialog")]
@@ -33,8 +34,10 @@ def detour(p):
     p.keyboard.press("3")
     p.get_by_role("heading", name="improve", exact=True).wait_for()
     act(p, "go home")
+    p.locator('.hero').wait_for()
     before = state(p)
     act(p, "mail")
+    p.locator('.fd-postmark').wait_for()
     for i in range(3):
         word = p.locator(".fd-letter .pron button").first.get_attribute("data-act").split(" ", 2)[2]
         qa.check(word not in [item["k"] for item in before["session"]["items"]], f"Letter {i + 1} omits every word in active group")
@@ -61,11 +64,13 @@ def custom(p):
     act(p, "mail")
     qa.check(p.locator(".fd-postmark").inner_text().endswith("1 / 1"), "One-word book generates one letter")
     act(p, "openLetter")
+    p.locator('.fd-letterBody').wait_for()
     qa.check(p.locator(".fd-letterTools button").inner_text().strip() == "读完啦"
              and p.locator(".fd-letterBody").evaluate("(e)=>e.scrollWidth <= e.clientWidth"),
              "Single letter wraps its contents and has a direct exit")
     act(p, "close")
     act(p, "daily")
+    p.locator('.flash').wait_for()
     act(p, "go home")
     act(p, "mail")
     qa.check(not p.locator("dialog[open]").count() and "先学完这一组" in p.locator("#toast").inner_text(),
