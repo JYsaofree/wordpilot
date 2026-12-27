@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=32brook5pause'
-import { YajiBuddy, YajiField } from './buddy.js?v=32brook5pause'
-import { installTide } from './tide.js?v=32brook5pause'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook5pause'
+import { createPanel } from './cloud/panel.mjs?v=32brook6flow'
+import { YajiBuddy, YajiField } from './buddy.js?v=32brook6flow'
+import { installTide } from './tide.js?v=32brook6flow'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook6flow'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -2606,7 +2606,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=32brook5pause', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=32brook6flow', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }

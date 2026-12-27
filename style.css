@@ -935,10 +935,6 @@ dialog {
   border-radius: 23px;
   box-shadow: 0 22px 110px #05211436;
 }
-dialog::backdrop {
-  background: #122e255c;
-  backdrop-filter: blur(4px);
-}
 body:has(dialog[open]) {
   overflow: hidden;
 }
@@ -3350,7 +3346,6 @@ button:active { transition-duration: .1s }
 [data-theme=dark] .companion img, [data-theme=dark] .shortcut img { filter: brightness(.91) saturate(.9) }
 [data-theme=dark] ::placeholder { color: var(--muted); opacity: 1 }
 [data-theme=dark] dialog { border: 1px solid var(--line); box-shadow: 0 24px 80px #010911aa }
-[data-theme=dark] dialog::backdrop { background: #030b15aa }
 [data-theme=dark] #toast { background: #d4f3eb; color: #10352e }
 [data-theme=dark] :is(input,textarea,select):not(#query) { border-color: #486960; background-color: var(--bg) }
 [data-theme=dark] :is(input,textarea,select):focus { border-color: var(--accent) }
@@ -4856,8 +4851,9 @@ dialog.indexDialog {width:min(420px,94vw)}
 .leafRow.leafHere span{color:var(--accent);font-weight:640}
 .leafRow[aria-current] svg{color:var(--accent);stroke-width:2.5}
 body dialog {box-shadow:0 16px 80px #061d2540,0 0 0 1px var(--line);border-color:transparent}
-body dialog::backdrop{background:#07202664;backdrop-filter:blur(6px)}
-[data-theme=dark] body dialog::backdrop {background:#020b10a1}
+/* A tinted scrim keeps the valley visible without filtering the full viewport on every frame. */
+body dialog::backdrop {background:#07202682}
+[data-theme=dark] body dialog::backdrop {background:#020b10b5}
 @media(prefers-reduced-motion:reduce){
   .glowing::after,.glowing::before {display:none}
   .fd-orbit,.fd-sky,.fd-tool,.fd-tick,.shelf .cover,.hero .primary.big svg,header .top nav button svg {transition:none!important}
