@@ -238,7 +238,7 @@ function show(title, body, cls = '') {
   }
   modal.scrollTop = 0
 }
-function go(to, {focusNavigation = false} = {}) {
+function go(to, {focusNavigation = false, restoreView} = {}) {
   $('#toast').classList.remove('show')
   silence()
   tide.closeDialog(modal)
@@ -251,7 +251,8 @@ function go(to, {focusNavigation = false} = {}) {
   tide.navigate(from, to, () => {
     if (failed) return
     if (page === 'study') tick()
-    if (page !== 'stats') monthOffset = 0
+    if (restoreView && to === 'stats') monthOffset = restoreView.month
+    else if (page !== 'stats') monthOffset = 0
     page = to
     historyIndex = null
     savedReading = null
@@ -263,7 +264,7 @@ function go(to, {focusNavigation = false} = {}) {
       document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
     }
     main.innerHTML = { home, library, practice, stats, study, finish }[page]()
-    window.scrollTo(0, 0)
+    window.scrollTo(0, restoreView?.top ?? 0)
     if (page === 'study') readyQuestion()
     else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
     tide.enter(from, to, garden)
@@ -1641,6 +1642,7 @@ let pendingVoices = new Map()
 // Preview real pages without starting a lesson or persisting a different motion preference.
 function previewMotion() {
   const origin = page
+  const restoreView = { month: monthOffset, top: window.scrollY }
   const choice = windMode
   const controller = new AbortController()
   const { signal } = controller
@@ -1664,7 +1666,7 @@ function previewMotion() {
     windMode = choice
     windState()
     if (failed || modal.open || !$('#settings')) return
-    go(origin)
+    go(origin, { restoreView })
     // Reopen the original form, including any edits that haven't been saved.
     tide.prepareDialog(modal)
     tide.openDialog(modal)
@@ -1716,7 +1718,6 @@ function previewMotion() {
   cue(6100, () => tide.fold(true))
   cue(7500, () => tide.fold(false))
   cue(8600, () => go('practice'))
-  cue(10100, () => go(origin))
   cue(11000, finish)
 }
 function settings() {
