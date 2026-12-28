@@ -204,6 +204,11 @@ export async function createProfile({ api, disk, engine, dict }) {
     get pending() {
       return !!meta.submitted || !sameStudy(view, b.current(meta.rep))
     },
+    // An empty background pull also has a submitted snapshot. Keep the first
+    // write warning active during that pull, without relaxing canImport.
+    get emptyForCopy() {
+      return meta.rep.cursor === 0 && !meta.rep.pending.length && sameStudy(view, b.current(meta.rep))
+    },
     get canImport() {
       return (
         !inflight &&

@@ -20,8 +20,10 @@ def encoded(file):
     return base64.b64encode(file.read_bytes()).decode("ascii")
 
 
-html = read("index.html").replace(
-    '<script src="./appearance.js"></script>', '<script>' + read('appearance.js') + '</script>'
+html = re.sub(
+    r'<script src="\./appearance\.js(?:\?v=[^"]+)?"></script>',
+    lambda m: "<script>" + read("appearance.js") + "</script>",
+    read("index.html"),
 )
 # The self-contained, guest-only file inlines its local assets and scripts.
 html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", html)
@@ -37,18 +39,39 @@ icons = (
     .replace("<svg ", '<svg style="display:none" ')
 )
 html = html.replace("<body>", "<body>" + icons)
-code = "\n".join(read(f + ".js") for f in ("engine", "storage", "sound", "tide", "app"))
+code = "\n".join(read(f + ".js") for f in ("engine", "storage", "sound", "tide", "buddy", "app"))
 code = re.sub(r"^import .*?from [^\n]+", "", code, flags=re.M | re.S)
 # The web entry uses namespaces. The standalone bundle already inlines
 # storage.js and never evaluates the web-only branch.
 code = code.replace("guest.load()", "load()").replace("guest.save", "save").replace("guest.flushPending", "flushPending")
 code = code.replace("./assets/icons.svg#", "#symbol-")
 code = code.replace("fetch(", "readAsset(")
-files = [
-    f'<script type="application/octet-stream" id="asset-./data/{f.name}">{encoded(f)}</script>'
-    for f in sorted((root / "data").iterdir())
-    if f.is_file()
-]
+# Keep the complete fallback library, plus a bounded selection of natural
+# recordings in pack insertion order. Omit retired packs and their unused bytes.
+def standalone_assets():
+    voices = {}
+    selected = set()
+    for accent in ("us", "gb"):
+        name = f"voice-{accent}.json"
+        voice = json.loads(read("data/" + name))
+        studio = voice["studio"]
+        budget = 12 * 1024 * 1024
+        for pack, size in studio["packs"].items():
+            if size > budget:
+                break
+            selected.add(pack)
+            budget -= size
+        studio["packs"] = {k: v for k, v in studio["packs"].items() if k in selected}
+        studio["clips"] = {k: v for k, v in studio["clips"].items() if v[2] in selected}
+        voices[name] = json.dumps(voice, ensure_ascii=False, separators=(",", ":")).encode()
+    for f in sorted((root / "data").iterdir()):
+        if not f.is_file() or f.name.startswith("garden-") and f.name not in selected:
+            continue
+        data = base64.b64encode(voices[f.name]).decode("ascii") if f.name in voices else encoded(f)
+        yield f'<script type="application/octet-stream" id="asset-./data/{f.name}">{data}</script>'
+
+
+files = list(standalone_assets())
 license_text = (
     read("SOURCES.md")
     + "\n\n"

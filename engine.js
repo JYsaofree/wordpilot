@@ -135,10 +135,12 @@ export function mastered(c) {
   return c && (c.skipped || c.interval >= 21)
 }
 
-// These pairs have identical bundled audio but one spelling lacks IPA.
+// Do not grade spelling distinctions on identical or near-indistinguishable audio.
 const sameRecording = [
   ['accessary', 'accessory'],
+  ['draw', 'drawer'],
   ['equip', 'equipe'],
+  ['precede', 'proceed'],
 ]
 function variants(ipa) {
   return (ipa || '').replace(/[ˈˌ/.\s]/g, '').split(',').filter(Boolean)

@@ -58,6 +58,8 @@ async function send(data) {
 }
 export function accountForms({
   render,
+  transition = (draw) => draw(),
+  dismiss = (dialog) => dialog.close(),
   open,
   esc,
   banner,
@@ -138,7 +140,11 @@ export function accountForms({
           join +
           '">注册</button></div>'
         : '') +
+        (recover ? '<div class="accessBack">' + link('login', '返回登录') + '</div>' : '') +
         banner(title, explain) +
+        (login || join
+          ? '<small class="deviceNotice">登录状态和学习记录会保存在这台设备上。共用设备建议使用游客模式。</small>'
+          : '') +
         (join ? '<div class="seatLine" aria-live="polite">正在检查注册状态…</div>' : '') +
         '<form class="accessForm" id="' +
         (login ? 'yajiLogin' : 'yajiAccess') +
@@ -175,12 +181,12 @@ export function accountForms({
         '>' +
         submit +
         '</button></form>' +
-        '<div class="accessLinks">' +
+        (recover ? '' : '<div class="accessLinks">' +
         (login
           ? link('recover', '忘记密码') + link('guest', '继续使用游客模式')
           : link(change || rotate ? 'back' : 'login', change || rotate ? '返回账号' : '返回登录') +
             (join ? link('guest', '继续使用游客模式') : '')) +
-        '</div>',
+        '</div>'),
     )
     const root = open(),
       form = root.querySelector('form'),
@@ -248,11 +254,11 @@ export function accountForms({
           }
           return
         }
-        if (key === 'guest') return root.closest('dialog').close()
-        if (key === 'back') return back()
+        if (key === 'guest') return dismiss(root.closest('dialog'))
+        if (key === 'back') return transition(back)
         if (key === mode) return
         const value = fields.username?.value.trim() || ''
-        mount(key, key === 'join' ? '' : value)
+        transition(() => mount(key, key === 'join' ? '' : value))
       }
     form.onsubmit = async (e) => {
       e.preventDefault()
