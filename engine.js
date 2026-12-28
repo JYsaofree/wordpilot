@@ -227,7 +227,9 @@ export function canonical(key) {
 
 export function exampleMatch(text, target) {
   const literal = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.match(new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, 'iu'))
+  // Capture the leading boundary instead of requiring lookbehind on older Safari.
+  const match = text.match(new RegExp(`(^|[^\\p{L}\\p{N}_])(${literal})(?![\\p{L}\\p{N}_])`, 'iu'))
+  return match && { 0: match[2], index: match.index + match[1].length }
 }
 
 function migrateKeys(s, dict) {
