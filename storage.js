@@ -62,7 +62,7 @@ export async function load() {
 }
 
 // Transactions serialize competing tabs. Abort stale writes rather than losing newer progress.
-export function save(s, onError) {
+export function save(s, onError, onSaved) {
   const tx = db.transaction('local', 'readwrite')
   const store = tx.objectStore('local')
   const request = store.get('progress')
@@ -88,6 +88,7 @@ export function save(s, onError) {
     committed = snapshot.revision
     committedWriter = writer
     if (pending === snapshot) pending = null
+    onSaved?.()
   }
   tx.onabort = () => {
     if (blocked) return

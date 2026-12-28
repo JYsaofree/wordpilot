@@ -598,15 +598,18 @@ export function createPanel({
         return guestState
       }
     },
-    save(s, onError) {
-      if (!profile) return guest.save(s, onError)
+    save(s, onError, onSaved) {
+      if (!profile) return guest.save(s, onError, onSaved)
       if (!profile.conflict)
         say(
           navigator.onLine ? '本机有新进度' : '已保存在本机，联网后自动同步',
           navigator.onLine ? '待同步' : '离线',
         )
       profile.save(s).then(
-        () => schedule(),
+        () => {
+          schedule()
+          onSaved?.()
+        },
         () => onError('账号进度写入失败，请检查存储空间。'),
       )
     },
