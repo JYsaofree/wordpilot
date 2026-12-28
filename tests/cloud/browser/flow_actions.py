@@ -74,6 +74,8 @@ def motion(p):
     assert {'home','stats','library','practice'} <= set(p.evaluate("tourPages"))
     assert p.locator("body").get_attribute("data-page") == "home"
     p.locator("dialog[open] #settings").wait_for()
+    action(p, "close")
+    assert p.locator("main h1:focus").count() == 1
     p.reload()
     p.locator(".todayGrid").wait_for()
     assert not p.locator(".watchTrail").count()
