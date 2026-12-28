@@ -141,8 +141,14 @@ export const YajiBuddy = (() => {
     for (const name of ['body','head','sprig','ear0','ear1','face','eye0','eye1','lid0','lid1','cheeks','talk','book','page','pawR','pawL','pads','arm','fx']) {
       nodes[name]=svg.querySelector('.yj-'+name)
     }
-    const tr=(id,value)=>nodes[id].setAttribute('transform',value)
-    const opacity=(id,value)=>nodes[id].setAttribute('opacity',value)
+    // A blink or head turn leaves most of the drawing still. Avoid invalidating
+    // those SVG subtrees on every frame, including while speech is playing.
+    function update(id, key, value) {
+      const node = nodes[id]
+      if (node.getAttribute(key) !== String(value)) node.setAttribute(key, value)
+    }
+    const tr=(id,value)=>update(id,'transform',value)
+    const opacity=(id,value)=>update(id,'opacity',value)
     const round=x=>Math.round(x*100)/100
     let lookX=0,lookY=0,x=0,y=0,last=0,raf=0,idle,hide,holdTimer,pressed
     let start=0,action='',count=0,listen=false,since=0,visible=true
@@ -165,12 +171,17 @@ export const YajiBuddy = (() => {
         intro=setTimeout(dismiss,3800)
       },860)
     }
+    let aimPoint
     function render(t) {
       raf=0
       if (!svg.isConnected || !visible || document.hidden) return
       // The render loop can observe the new preference before its change event.
       // Clear the current pose before stopping that loop.
       if (motion.matches) { sleep(); return }
+      if (aimPoint) {
+        aim(aimPoint)
+        aimPoint = null
+      }
       const dt = cap((t-last)/1000,0,.05)
       last=t
       const r = 1-Math.exp(-dt*14)
@@ -219,7 +230,7 @@ export const YajiBuddy = (() => {
         opacity('lid'+i,shut>.83?1:0)
       }
       tr('cheeks',`translate(0 ${round(-blush*3)})`)
-      nodes.cheeks.setAttribute('fill',blush>.4?'#ff866f':'#ffb198')
+      update('cheeks','fill',blush>.4?'#ff866f':'#ffb198')
       opacity('talk',listen||hello>.3||winkEye>.4?1:0)
       tr('talk',`translate(0 216) scale(1 ${listen?round(.64+.36*Math.sin(singing*26)):.8}) translate(0 -216)`)
       tr('book',`translate(0 ${round(-snuggle*9+hello*5-shy*21+2*turnHead)}) rotate(${round(hello*5-snuggle*3)} 0 294)`)
@@ -239,7 +250,7 @@ export const YajiBuddy = (() => {
       } else opacity('page',0)
       const hearts= action==='pet'? (u%1.12) : u
       const rise=(pet||wink||happy||wave)?arc(hearts/1.12):0
-      tr('fx',`translate(${round(96+Math.sin(hearts*8)*9)} ${round(159-66*hearts)}) scale(${round(.45+rise*.59)})`)
+      if (rise>0) tr('fx',`translate(${round(96+Math.sin(hearts*8)*9)} ${round(159-66*hearts)}) scale(${round(.45+rise*.59)})`)
       opacity('fx',round(Math.min(1,2*rise)))
       if (live && action!=='pet' && u>(action==='blink'?.2:action==='rest'?1.42:wave?1.28:1.15)) {
         action=''; svg.removeAttribute('data-motion')
@@ -303,16 +314,15 @@ export const YajiBuddy = (() => {
       lookX=cap((e.clientX-r.left-r.width/2)/(r.width*.84))
       lookY=cap((e.clientY-r.top-r.height*.56)/r.height)
       breeze(lookX,lookY)
-      schedule()
     }
-    function resetAim(){lookX=lookY=0;breeze(0,0);schedule()}
+    function resetAim(){aimPoint=null;lookX=lookY=0;breeze(0,0);schedule()}
     function down(e){
       if(!home||e.button!==0||e.isPrimary===false)return
       if(button.hasAttribute('data-tip')){
         clearTimeout(intro)
         button.setAttribute('data-hold-tip','')
       }
-      quiet(); aim(e); point=null
+      quiet(); aimPoint=e; point=null
       const rect=button.getBoundingClientRect()
       pressed={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),pet:false,
         side:(e.clientX-rect.left)/rect.width, high:(e.clientY-rect.top)/rect.height}
@@ -363,7 +373,8 @@ export const YajiBuddy = (() => {
       const area=svg.closest('.todayGrid') || svg.parentNode
       on(area,'pointermove',e=>{
         if (e.isPrimary===false || (e.pointerType!=='mouse'&&!pressed))return
-        aim(e)
+        aimPoint = e
+        schedule()
         if (pressed && !button.contains(document.elementFromPoint(e.clientX,e.clientY))) up(e,true)
       })
       on(area,'pointerleave',e=>{if(pressed)up(e,true);resetAim()})
@@ -378,6 +389,7 @@ export const YajiBuddy = (() => {
     function sleep(){
       clearTimeout(idle);clearTimeout(holdTimer);clearTimeout(hide)
       dismiss(); quiet(); pressed=null;point=null;action='';x=y=lookX=lookY=0
+      aimPoint=null
       flutter?.cancel()
       flutter=undefined
       breeze(0,0)
