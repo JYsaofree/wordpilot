@@ -55,9 +55,9 @@ const labels = {
   reverse: '看释义，回想单词',
   spell: '看中文写英文',
   listen: '听发音选单词',
-  blank: '在语境中回忆单词',
+  blank: '用语境记单词',
   errors: '集中复习易错词',
-  random: '随机抽取本书单词',
+  random: '本书随机抽词',
   stage: '测验本书已学词汇',
   stars: '回顾已收藏的单词',
 }
@@ -171,7 +171,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0c1c22' : '#f7f7ef'
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0c181e' : '#f3f8f6'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -438,6 +438,7 @@ function home() {
   const weak = weakWords()
   const next = due ? '' : upcoming()
   const completed = today.new || today.answers || today.review
+  const goalProgress = Math.min(100, percent(today.new || 0, s.goal))
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
   return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
   <section class="todayGrid hero" data-due="${due}">
@@ -472,15 +473,19 @@ function home() {
     <div class="row"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
     <div class="drills">${shortcuts.filter((mode) => mode !== 'random').map(shortcut).join('')}</div>
   </section>
-  ${completed ? `<section class="journal">
-    <div class="row"><h2>今日足迹</h2>${btn('go stats', '连续 ' + streak(s.days) + ' 天' + icon('chevron-right', 16), 'link')}</div>
-    <div class="totals">
+  <section class="rhythm" aria-label="本周学习">
+    <div class="flowSummary">
+      <span class="goalRing" style="--done:${goalProgress}%" aria-hidden="true">${icon('sprout',21)}</span>
+      <div><h2>本周足迹</h2><small>今日新学 ${today.new || 0} / ${s.goal} 词${today.review ? ' · 复习 ' + today.review + ' 词' : ''}</small></div>
+    </div>
+    <div class="week">${week()}</div>
+    ${btn('go stats', icon('chart-no-axes-combined',18) + (completed ? '连续 ' + streak(s.days) + ' 天' : '学习统计'), 'link flowStats', '查看学习统计')}
+    ${completed ? `<div class="totals">
       ${today.new ? btn('start learn', '新学 ' + today.new + ' / ' + s.goal) : ''}
       ${today.review ? btn('start review', '复习 ' + today.review + ' 词') : ''}
       ${btn('go stats', today.seconds >= 60 ? Math.floor(today.seconds / 60) + ' 分钟' : '不足 1 分钟')}
-    </div>
-    <div class="week">${week()}</div>
-  </section>` : ''}`
+    </div>` : ''}
+  </section>`
 }
 function bookRow(b, browse = false) {
   const learned = studied(b).length
@@ -1525,12 +1530,14 @@ function stats() {
   const cards = Object.values(s.cards)
   const heading = `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>`
   if (!cards.length) {
-    return `${heading}<section class="firstPage">
+    return `${heading}<div class="firstSteps"><section class="firstPage">
+      <div class="dayGoal">${icon('sprout',17)}每日目标 · ${s.goal} 个新词</div>
       ${readingBuddy(s.session ? '还记得上一张卡吗？' : '陪你从第一个词开始')}
       <h2>${s.session ? '接着上一组学习' : '从第一组单词开始'}</h2>
       <p>评完第一个词，就能看到下次复习时间。</p>
       ${btn('daily', (s.session ? '继续学习' : '开始学习') + icon('arrow-right'), 'primary big')}
-    </section>`
+    </section>
+    <section class="panel calendar">${monthGrid()}</section></div>`
   }
   const today = s.days[day()] || {}
   const levels = [0, 0, 0]

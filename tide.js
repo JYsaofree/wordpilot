@@ -1,8 +1,8 @@
 // Pointer feedback lives outside the current view so a fast click can outlive its button.
 export function installTide({main, modal, routes, go, reduced, browse}) {
   let rail, lens, buttons, selected = -1, gesture, pressed, frame, lastFrame
-  let x, target, speed = 0, wide = 1, lastClick, scrollFrame, scrollEnd
-  let preview = -1, stretchSpeed = 0, rebound
+  let x, target, speed = 0, lastClick, scrollFrame, scrollEnd
+  let preview = -1
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
   const labels = Object.keys(routes)
   const near = v => clamp(Math.floor(v), 0, labels.length - 1)
@@ -16,53 +16,187 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     preview = i
     buttons[i]?.classList.add('preview')
   }
-  // A damped spring in tab widths. Scale stretches the leading edge on launch and
-  // compresses the lens on landing. A second press redirects the same spring.
+  // Front and trailing edge travel separately. The text underneath stays put:
+  // clip the second ink colour with the same Bézier path as the water.
+  let dock, pocket, pool, rim, streak, trailing, cell = 0, depth = 0
+  let folded = false, lastY = 0, travel = 0, wheelTime = 0, shortTouch
+  const compactNames = ['学习','词库','练习','统计']
+  const digits = n => Math.round(n*100)/100
+  function measure() {
+    const rect = getComputedStyle(buttons[0])
+    cell = parseFloat(rect.width)
+    depth = parseFloat(rect.height)
+    if (cell && depth && x != null) paint()
+  }
+  function mount() {
+    dock = document.createElement('div')
+    dock.className = 'flowDock'
+    rail.before(dock)
+    dock.append(rail)
+    rail.id = 'yaji-routes'
+    pocket = document.createElement('button')
+    pocket.type = 'button'
+    pocket.className = 'flowPocket'
+    pocket.setAttribute('aria-controls',rail.id)
+    pocket.setAttribute('aria-expanded','false')
+    pocket.inert = true
+    pocket.addEventListener('click', e => {
+      e.stopPropagation()
+      fold(false)
+      if (!e.detail) buttons[selected]?.focus({preventScroll:true})
+    })
+    dock.append(pocket)
+    lens.innerHTML = '<span class="flowWater"></span><svg class="flowRim" aria-hidden="true"><path/><path/></svg>'
+    pool = lens.querySelector('.flowWater')
+    ;[rim,streak] = lens.querySelectorAll('path')
+    buttons.forEach((button,i) => {
+      const copy = document.createElement('span')
+      copy.className = 'flowInk'
+      const text = button.querySelector('span')
+      button.setAttribute('aria-label',routes[labels[i]][0])
+      button.dataset.short = copy.dataset.short = compactNames[i]
+      copy.append(button.querySelector('svg').cloneNode(true),text.cloneNode(true))
+      pool.append(copy)
+    })
+    // Observe a cell, never the collapsing outer shell. This also catches
+    // desktop zoom and a dock reappearing after the phone's study screen.
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(buttons[0])
+    else window.addEventListener('resize',measure)
+    measure()
+  }
   function paint() {
-    const lifted = rail.classList.contains('held') && !reduced.matches
-    const stretch = reduced.matches ? 1 : wide
-    const direction = reduced.matches ? 0 : clamp(speed / 9, -1, 1)
-    const lead = lifted ? direction * (stretch - 1) * .35 : 0
-    lens.style.transform = 'translate3d(' + (clamp(x + lead, 0, labels.length - 1) * 100) + '%,0,0) scale(' +
-      stretch * (lifted ? 1.015 : 1) + ',1)'
-    lens.style.setProperty('--glint', (50 + direction * 36) + '%')
-    lens.style.setProperty('--bend', direction * 9 + 'px')
+    if (!cell || !depth) return
+    const pos = clamp(x,0,labels.length-1)
+    const lag = reduced.matches ? 0 : clamp(trailing-pos,-.84,.84)
+    const bend = Math.min(1,Math.abs(lag)*1.85)
+    const pull = Math.min(1,Math.abs(speed)/7)
+    const last = (labels.length-1)*cell
+    const a = Math.max(0, (pos + Math.min(0,lag)*.78)*cell - 2.2*pull)
+    const b = Math.min(last+cell, (1+pos+Math.max(0,lag)*.78)*cell + 2.2*pull)
+    const r = Math.min(depth/2-1, (b-a)/2-1)
+    const h = depth-1, mid = depth/2, side = .552285*r
+    const left = a+r, right = b-r, waist = (left+right)/2+lag*cell*.095
+    const neck = Math.min(11,depth*.19)*bend
+    const hw = (right-left)*.19
+    const path = [
+      'M',left,1,
+      'C',left+hw,1,waist-hw,1+neck,waist,1+neck,
+      'S',right-hw,1,right,1,
+      'C',right+side,1,b,mid-side,b,mid,
+      'S',right+side,h,right,h,
+      'C',right-hw,h,waist+hw,h-neck,waist,h-neck,
+      'S',left+hw,h,left,h,
+      'C',left-side,h,a,mid+side,a,mid,
+      'S',left-side,1,left,1,'Z',
+    ].map(n=>typeof n==='number'?digits(n):n).join(' ')
+    const offset = digits(pos*cell)
+    lens.style.transform = 'translate3d('+offset+'px,0,0)'
+    lens.style.setProperty('--anchor',-offset+'px')
+    lens.style.setProperty('--glint',digits((a+b)*.5 + clamp(speed/10,-1,1)*cell*.32)+'px')
+    lens.style.setProperty('--wake-size',digits((b-a)*.67)+'px')
+    pool.style.clipPath = 'path("'+path+'")'
+    rim.setAttribute('d',path)
+    const glow = digits(clamp(right - 7 + Math.min(0,speed),left,right))
+    streak.setAttribute('d','M'+digits(Math.max(left,glow-.23*cell))+' 2.4 Q'+glow+' 1.4 '+digits(right)+' 2.4')
+    streak.style.opacity = 1-bend
+    // Solid pill fallback for browsers without path clipping.
+    lens.style.setProperty('--pull',digits(1+Math.abs(lag)*.39))
   }
   function step(t) {
-    let dt = Math.min(.046, (t - (lastFrame ?? t - 16)) / 1000)
+    let dt = clamp((t-(lastFrame ?? t-12))/1000, .001, .14)
     lastFrame = t
-    const held = rail.classList.contains('held')
-    const frequency = held ? 55 : 25
+    const pulling = gesture?.kind === 'nav' && gesture.drag
+    const w = pulling ? 56 : 15.2
     while (dt > 0) {
-      const h = Math.min(.005, dt)
-      speed += ((target - x) * frequency * frequency - speed * frequency * (held ? 1.7 : 1.43)) * h
-      x += speed * h
-      // A separate shape spring lets the rim compress once when motion stops.
-      const spread = clamp(Math.abs(speed) * .018, 0, .23)
-      stretchSpeed += ((1 + spread - wide) * 2200 - stretchSpeed * 38) * h
-      wide += stretchSpeed * h
+      const h = Math.min(.004,dt)
+      speed += ((target-x)*w*w - speed*w*(pulling?1.9:1.47))*h
+      x += speed*h
+      trailing += (x-trailing)*(1-Math.exp(-h*(pulling?21:15)))
       dt -= h
     }
-    if (Math.abs(x-target) + Math.abs(speed) + Math.abs(wide-1) + Math.abs(stretchSpeed) < .006 || reduced.matches) {
-      frame = lastFrame = undefined
-      x = target
-      speed = stretchSpeed = 0
-      wide = 1
-    } else frame = requestAnimationFrame(step)
+    if (Math.abs(x-target)+Math.abs(speed)+Math.abs(trailing-target)<.007 || reduced.matches) {
+      frame=lastFrame=undefined
+      trailing=x=target
+      speed=0
+    } else frame=requestAnimationFrame(step)
     paint()
   }
-  function aim(value, immediate = false) {
+  function aim(value,immediate=false) {
     if (!rail) return
-    target = clamp(value, 0, labels.length-1)
-    if (immediate || x === undefined || reduced.matches) {
+    target = clamp(value,0,labels.length-1)
+    if (immediate || x===undefined || reduced.matches) {
       cancelAnimationFrame(frame)
-      frame = lastFrame = undefined
-      x = target
-      wide = 1
-      speed = stretchSpeed = 0
+      frame=lastFrame=undefined
+      trailing=x=target
+      speed=0
       paint()
-    } else if (!frame) frame = requestAnimationFrame(step)
+    } else if (!frame) frame=requestAnimationFrame(step)
   }
+  // Fold only on intentional vertical travel. Scrolling a dialog, typing or
+  // scrubbing a tab must never move the controls beneath the pointer.
+  function fold(next) {
+    if (!dock || next===folded) return
+    if (next && (selected<0 || gesture || departure || modal.open ||
+      document.querySelector('dialog[open]') || document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))) return
+    const focused=next?rail.contains(document.activeElement):document.activeElement===pocket
+    const keyboard=focused && document.activeElement.matches(':focus-visible')
+    folded=next
+    travel=0
+    dock.classList.toggle('isPocket',next)
+    document.body.classList.toggle('navFolded',next)
+    rail.inert=next
+    pocket.inert=!next
+    pocket.setAttribute('aria-expanded',String(!next))
+    if (next) clearLight()
+    if (keyboard) (next?pocket:buttons[selected])?.focus({preventScroll:true})
+  }
+  function intent(delta,top=false) {
+    if (!dock || modal.open || selected<0 || gesture || departure) return
+    if (top) {
+      travel=0
+      fold(false)
+      return
+    }
+    if (!delta) return
+    if (Math.sign(delta)!==Math.sign(travel)) travel=0
+    travel+=delta
+    if (travel>34) fold(true)
+    if (travel< -14) fold(false)
+  }
+  function compactPage() {
+    return document.documentElement.scrollHeight <= innerHeight+2
+  }
+  // Large monitors sometimes fit a whole page. Respect a wheel/swipe there
+  // too, without padding the document with pretend content.
+  document.addEventListener('wheel',e=>{
+    if(e.ctrlKey || e.metaKey || Math.abs(e.deltaX)>=Math.abs(e.deltaY) ||
+        !compactPage() || e.target.closest?.('dialog,input,textarea,select')) return
+    if(e.timeStamp-wheelTime>320) travel=0
+    wheelTime=e.timeStamp
+    intent(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1))
+  },{passive:true})
+  document.addEventListener('touchstart',e=>{
+    shortTouch=e.touches.length===1 && !modal.open && compactPage() &&
+      !e.target.closest?.('dialog,input,textarea,select,.flowDock') ? e.touches[0] : null
+  },{passive:true})
+  document.addEventListener('touchend',e=>{
+    if(!shortTouch || e.touches.length || !e.changedTouches.length) return
+    const end=e.changedTouches[0]
+    const dy=shortTouch.clientY-end.clientY
+    if (Math.abs(dy)>Math.max(38,Math.abs(end.clientX-shortTouch.clientX)*1.4)) intent(dy)
+    shortTouch=null
+  },{passive:true})
+  document.addEventListener('touchcancel',()=>{shortTouch=null},{passive:true})
+  // Mobile URL bars and browser overlays can resize the viewport mid-scroll.
+  // Keep the current mode unless the user rotates or widens the window.
+  let lastWidth = innerWidth
+  window.addEventListener('resize',()=>{
+    if (lastWidth === innerWidth) return
+    lastWidth = innerWidth
+    lastY = Math.max(0,scrollY)
+    travel = 0
+    fold(false)
+  },{passive:true})
   function reset() {
     rail.classList.remove('held')
     light(-1)
@@ -73,6 +207,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       rail = document.querySelector('nav')
       buttons = [...rail.querySelectorAll('button')]
       lens = rail.querySelector('.dropLens')
+      mount()
       rail.addEventListener('pointerleave', () => {
         if (!gesture) rail.classList.remove('hovering')
       })
@@ -89,6 +224,17 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     }
     const old = selected
     selected = labels.indexOf(route)
+    if (old !== selected) {
+      fold(false)
+      lastY = travel = 0
+      if (selected >= 0) {
+        const title = '展开导航，当前为' + routes[route][0]
+        pocket.replaceChildren(buttons[selected].querySelector('svg').cloneNode(true))
+        pocket.setAttribute('aria-label',title)
+        pocket.title=title
+      }
+      measure()
+    }
     rail.classList.toggle('atRest', selected < 0)
     buttons.forEach((button, i) => {
       button.classList.toggle('current', i === selected)
@@ -97,7 +243,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     })
     if (gesture?.kind !== 'nav') {
       light(-1)
-      aim(Math.max(selected, 0), old < 0 || selected < 0)
+      aim(Math.max(pendingTab >= 0 ? pendingTab : selected, 0), old < 0 || selected < 0)
     }
   }
   function burst(e, button) {
@@ -130,7 +276,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     if (gesture) cancel()
     lastClick = null
     const el = e.target
-    if (!(el instanceof Element) || el.closest('input,textarea,select,option,code,a,button:disabled')) return
+    if (!(el instanceof Element) || el.closest('.flowPocket,input,textarea,select,option,code,a,button:disabled')) return
     // Read the unpressed target before inserting the ripple or changing any
     // styles, so a dock press doesn't force a second style/layout pass.
     const first = !modal.open && rail.contains(el) ? buttons[0].getBoundingClientRect() : null
@@ -159,7 +305,6 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     gesture = {kind, rect, id:e.pointerId, start:e.clientX, top:e.clientY, index:selected, dx:0,
       since:performance.now(), capture:pressed || el, original:el, node:kind==='browse'?main.querySelector('.flash'):kind==='card'?el.closest('.flash'):main}
     if (kind === 'nav') {
-      rebound?.cancel()
       const index = near((e.clientX - rect.left) / rect.width * labels.length)
       gesture.index = index
       rail.classList.add('held')
@@ -262,12 +407,11 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       const idx = inside ? near((e.clientX - g.rect.left) / g.rect.width * buttons.length) : selected
       rail.classList.remove('held')
       light(-1)
-      // A quick tap can finish before the spring's first frame. Use the
-      // independent scale property so the lens keeps moving toward the tab.
       if (inside && !g.drag) {
-        rebound = animate(lens, [
-          { scale: '.98 1' }, { scale: '1.01 1', offset: .42 }, { scale: '1' }
-        ], 220)
+        const contact = pool.children[idx]
+        animate(contact.querySelector('svg'), [
+          {scale:'.88'}, {scale:'1.18',offset:.55}, {scale:'1'}
+        ],325)
       }
       // The highlighted tab is still the old one during exit. Tapping it
       // again must supersede the pending route. Repeated taps on the
@@ -300,7 +444,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     } else if (valid && labels[selected + (dx < 0 ? 1 : -1)]) {
       go(labels[selected + (dx < 0 ? 1 : -1)])
     } else animate(g.node, [{translate:shift, rotate:turn||'none'}, {translate:'none',rotate:'none'}],240)
-    if (!valid || g.kind === 'page') reset()
+    if (!valid || g.kind === 'page' && pendingTab < 0) reset()
   }
   function cancel() { finish(null) }
   document.addEventListener('pointerdown', down, {passive:true})
@@ -315,7 +459,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   document.addEventListener('click', e => {
     if (!e.detail) {
       const button = e.target.closest?.('button:enabled,summary')
-      if (button) {
+      if (button && !dock?.contains(button)) {
         const box = button.getBoundingClientRect()
         burst({clientX:box.left+box.width/2,clientY:box.top+box.height/2},button)
       }
@@ -362,7 +506,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     if (!point || reduced.matches || document.hidden || !rail) return
     const {x:px,y:py,touch}=point
     const nav = rail.getBoundingClientRect()
-    const over = !modal.open && nav.width && px>=nav.left && px<=nav.right && py>=nav.top && py<=nav.bottom
+    const over = !folded && !modal.open && nav.width && px>=nav.left && px<=nav.right && py>=nav.top && py<=nav.bottom
     // Collect geometry before mutating classes or properties. Filter out inactive screens.
     const hits = new Map()
     const reach = touch ? 113 : 145
@@ -432,7 +576,10 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     scrollFrame = undefined
     const body = document.body
     const max = document.documentElement.scrollHeight - innerHeight
-    body.classList.toggle('scrolled',scrollY>7)
+    const y = clamp(scrollY,0,Math.max(max,0))
+    if (max > 2) intent(max <= 35 && y >= max-1 && y > lastY ? 36 : y-lastY, y <= Math.min(3,max/4))
+    lastY=y
+    body.classList.toggle('scrolled',y>7)
     rail?.style.setProperty('--read', max>0 ? clamp(scrollY/max,0,1) : 0)
     body.classList.add('moving')
     clearTimeout(scrollEnd)
@@ -545,6 +692,8 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       renderNext = render
       return
     }
+    fold(false)
+    if (from in routes && to in routes) aim(labels.indexOf(to))
     const style = getComputedStyle(main)
     const first = {opacity:style.opacity, transform:style.transform}
     const interrupted = !!departure
@@ -578,6 +727,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     clearLight()
     entrance?.cancel()
     document.body.classList.toggle('scrolled',scrollY>7)
+    lastY = travel = 0
     rail.style.setProperty('--read',0)
     if (reduced.matches || !from) return
     // Carry the illustration across, keeping the new card's hit areas stationary.
