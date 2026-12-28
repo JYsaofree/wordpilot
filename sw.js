@@ -676,8 +676,8 @@ const voiceUpdates = {
     "d70a6b4dedd036ff97c15d776b270deeaab170a2766f95a003ad3d6f85725940"
   ],
   "garden-gb-40ae6e35b528dc92.bin": [
-    "garden-gb-6ffd6918ec172217.bin",
-    "6ffd6918ec1722176d988feb4cf8abcb8dd51fb1d381e16ec3bee3fed78ca065"
+    "garden-gb-ef9ae6ab16c685cb.bin",
+    "ef9ae6ab16c685cb3c07d2965a2fbe77370010f6c8056b965aa6e9e03e08b43b"
   ],
   "garden-gb-b3e3331f784c7806.bin": [
     "garden-gb-006bcd3cb6bc3dd0.bin",
@@ -732,8 +732,8 @@ const voiceUpdates = {
     "f971ce49cf744e8a1e9606ad8b071ca9cc8a85c739ee261c9fbef5d435d9eb39"
   ],
   "garden-gb-c24b4cbf1e29d4bb.bin": [
-    "garden-gb-3efa818cc784e25d.bin",
-    "3efa818cc784e25d8d69b7bab5a5b59db942b8cb2858657d4a49fd91f10e6dcf"
+    "garden-gb-f79ecacc09488040.bin",
+    "f79ecacc0948804095f6157fa51f27a0a8def6f679ec475576b7d3f65671b53e"
   ],
   "garden-gb-142f507318ef303e.bin": [
     "garden-gb-81f1dd71836a8f3f.bin",
@@ -744,8 +744,8 @@ const voiceUpdates = {
     "a99854fcf52395f0d41ad8b0cdd8080e9ef7411d3a8b41e0edd2543b85cc52d0"
   ],
   "garden-gb-2eb214842d9b06e3.bin": [
-    "garden-gb-c33228b748c4d1f2.bin",
-    "c33228b748c4d1f258d1c3371180b82920c1dde39218d84eec89356d7925a255"
+    "garden-gb-bd98d862c57ce11c.bin",
+    "bd98d862c57ce11c9314e258809cb81478f40436b7ff9962bf78c066a9c532b1"
   ],
   "garden-gb-0f9c7280ad0da409.bin": [
     "garden-gb-9c0392d01e06fd4c.bin",
@@ -972,8 +972,8 @@ const voiceUpdates = {
     "c1b45e752c39bfa8f1e1ac58f2c056e2b7eb78cdfbbed5e77209b6c426f5fec1"
   ],
   "garden-gb-bf3ba05ed7911950.bin": [
-    "garden-gb-f8f8e7c80cd23168.bin",
-    "f8f8e7c80cd231689cbd6ffb1247d1fe33af59c6562540eac6862b54e488b322"
+    "garden-gb-1ab2b6544c9ca833.bin",
+    "1ab2b6544c9ca8334f14464e2d74fed51517d87ddc0f9940377e72b31308f412"
   ],
   "garden-gb-2521a48986f62654.bin": [
     "garden-gb-8aa7d2fb6a2ed676.bin",
@@ -1380,8 +1380,8 @@ const voiceUpdates = {
     "bf66879936006c63337653658e05ccc18665bc08e49478468582b75232e68d7f"
   ],
   "garden-gb-37af478d3deaf599.bin": [
-    "garden-gb-f58d32106d23ae99.bin",
-    "f58d32106d23ae99ee8d7a736f14dc481d90f8fd17aa0e2b3b739b91dc009125"
+    "garden-gb-5a2bcd449cf52f2f.bin",
+    "5a2bcd449cf52f2f5b1dff959f6d9040426caa81745a4b8bf401ffd016540dda"
   ],
   "garden-gb-8b2a97d61a8f4908.bin": [
     "garden-gb-2c8b5dce2275d9bd.bin",
@@ -1454,20 +1454,118 @@ const voiceUpdates = {
   "garden-gb-d423c48f7a8f4736.bin": [
     "garden-gb-3508c5e792a7da74.bin",
     "3508c5e792a7da74e392b91af0c184c7c88bc568e17b04b510d150c6c2d6633a"
+  ],
+  "garden-gb-157ab843e3b8be35.bin": [
+    "garden-gb-e97f081ac7848a0f.bin",
+    "e97f081ac7848a0ff3d1bd7a9bbc8e4db3246f6c72556a9989f3770b8b1d8a6c"
+  ],
+  "garden-gb-c18e3f6217974515.bin": [
+    "garden-gb-f59534440dcf6194.bin",
+    "f59534440dcf6194a46611942a287c97253f68a89c93dab9732f7d5dc9ad06ee"
+  ],
+  "garden-gb-de1df49da71ef499.bin": [
+    "garden-gb-96fbf7d69672cda0.bin",
+    "96fbf7d69672cda00dfedc5cd11a77144bf6d6186dbbd976a0f2f7e3ba91dab3"
+  ],
+  "garden-gb-dd435a2011020998.bin": [
+    "garden-gb-ac9cbcf8e24209b4.bin",
+    "ac9cbcf8e24209b439050d72f6a555e47fea6ca2c857333abb0e8e2e0dc7a9d1"
+  ],
+  "garden-gb-a5aba2551f32c3dc.bin": [
+    "garden-gb-1a952fb42550de9e.bin",
+    "1a952fb42550de9eba94aaf78fcc8224809af531ae21e94981d1da18a2aee95b"
+  ],
+  "garden-gb-eac582c92dae5ae7.bin": [
+    "garden-gb-536b2c62e2a88d34.bin",
+    "536b2c62e2a88d348e0d069bc6c0db0d6a1e7c0a35641d6e14d850b88c36511a"
+  ],
+  "garden-gb-59aae96c536b5360.bin": [
+    "garden-gb-bb9adf3513988907.bin",
+    "bb9adf3513988907e85bc927939ab7672fe230f424a134bc30f27bc5ecd56a80"
+  ],
+  "garden-gb-41fd1efdb18bc536.bin": [
+    "garden-gb-0ae911e60086f73e.bin",
+    "0ae911e60086f73ea1d9a8122b6d291547b1445b15a652288009dc34fac9bf40"
+  ],
+  "garden-gb-aaeceed2f05c7f62.bin": [
+    "garden-gb-2e2ba420e65e6088.bin",
+    "2e2ba420e65e60884fe2e04a64fc22ab05076cf66839c95c11c4e498b3d6d7a6"
+  ],
+  "garden-gb-1962bed157e3b3d6.bin": [
+    "garden-gb-b9cf19845eda0556.bin",
+    "b9cf19845eda055628d2e226c943bee028832fc73bf1a6f944e5c48f40832703"
+  ],
+  "garden-gb-88fe9603f5fdf4ab.bin": [
+    "garden-gb-52d6a9be2b52afd9.bin",
+    "52d6a9be2b52afd9a5683337acd8d9b22d6c8884f36b611c4159466fbfc91b8d"
+  ],
+  "garden-gb-1fb610dfa6a80f14.bin": [
+    "garden-gb-c0261fb41778ace4.bin",
+    "c0261fb41778ace41aab29fbd7790180b867aa7ac0595e34a613f51e06772deb"
+  ],
+  "garden-gb-3a969854d767c708.bin": [
+    "garden-gb-459e01c7c2579894.bin",
+    "459e01c7c2579894e7293f00e871216f329ea36a6019169fa2d5eed31e4f3e6c"
+  ],
+  "garden-gb-6c0de6b3adb0ee94.bin": [
+    "garden-gb-7b3cc788da4ec29f.bin",
+    "7b3cc788da4ec29fc072fa6e543b68dfb5b74d951943b7d63bf69c7cbd8fbf80"
+  ],
+  "garden-gb-43b2a122e430a3c1.bin": [
+    "garden-gb-ede5d9f7fc989b68.bin",
+    "ede5d9f7fc989b68708dd4dd588f3460a7c80e5b3a2a2370e7ec426f925aaeda"
+  ],
+  "garden-gb-b6b090e678975c73.bin": [
+    "garden-gb-26a09392050fb3f9.bin",
+    "26a09392050fb3f98b1ffb4c65a81be823048fe0593cbec1cba252cc79db1921"
+  ],
+  "garden-gb-b7310a5dc2ab2c75.bin": [
+    "garden-gb-aad8b13e0b9ddd0d.bin",
+    "aad8b13e0b9ddd0d6e90b6a16b7969a5c7c249fffab3c7d8fecd47e9abf377b2"
+  ],
+  "garden-gb-f1434a5ee981ddab.bin": [
+    "garden-gb-65b510e7468044d6.bin",
+    "65b510e7468044d68f498d60557f6ed6c462d1e85a8ec164dbf23cdd76c29a19"
+  ],
+  "garden-gb-e7e0cf4701d94bde.bin": [
+    "garden-gb-dab849c59fdeabfb.bin",
+    "dab849c59fdeabfb14507e047fc7ad2eb78136566897242ade329ee9eb6df141"
+  ],
+  "garden-gb-832d8a143916e7e1.bin": [
+    "garden-gb-b63818ca02b7223a.bin",
+    "b63818ca02b7223aeba9a266e9d0fe76b88205eb954163165c93f8c893b3d353"
+  ],
+  "garden-gb-c0bd2d6822d69759.bin": [
+    "garden-gb-1b5ac90c40c78889.bin",
+    "1b5ac90c40c788896744fe498e373d361cac75ae821617e1f998380b3dbd89d1"
+  ],
+  "garden-gb-4bada23cb96b8496.bin": [
+    "garden-gb-5e677cef50d8f758.bin",
+    "5e677cef50d8f758990e01d785a72904b7a5c6df14aa1172882255feb12d1b0d"
+  ],
+  "garden-gb-e67bb01a4bad657d.bin": [
+    "garden-gb-1d8a2becfa8caab1.bin",
+    "1d8a2becfa8caab1707f09bffac07c86331602c3d4adfcee3dfcc59d1f80b729"
+  ],
+  "garden-gb-1c5233d27fba3dfe.bin": [
+    "garden-gb-4ba9b7b331c44d47.bin",
+    "4ba9b7b331c44d4734c59c2426c1621dfb24080306c2de933ed5e0c88ba38e3d"
   ]
 }
 async function prepareVoiceUpdates() {
   if (!(await caches.has(audioCache))) return
   const cache = await caches.open(audioCache)
   // A device may have both generations cached. Fetch the shared target once.
-  const queue = Object.entries(voiceUpdates)
+  const cached = new Set((await cache.keys()).map(request => new URL(request.url).pathname))
+  const queue = Object.entries(voiceUpdates).filter(([old]) =>
+    cached.has(new URL('data/' + old, self.registration.scope).pathname),
+  )
   const pending = new Set()
   let failure
   async function migrate() {
     try {
       while (!failure && queue.length) {
-        const [old, [file, expected]] = queue.shift()
-        if (!await cache.match('data/' + old, {ignoreSearch: true})) continue
+        const [, [file, expected]] = queue.shift()
         if (pending.has(file)) continue
         pending.add(file)
         const path = 'data/' + file
@@ -1566,8 +1664,14 @@ self.addEventListener('fetch', (event) => {
     (async () => {
       const speech = new URL(request.url).pathname.endsWith('.bin')
       const cache = await caches.open(speech ? audioCache : cacheName)
-      const hit = await cache.match(request, { ignoreSearch: true })
+      // Content-addressed packs use exact URLs. Avoid scanning the whole
+      // cache on every download. Keep older query URLs playable.
+      const hit = speech ? await cache.match(request) : await cache.match(request, { ignoreSearch: true })
       if (hit) return hit
+      if (speech && (request.headers.get('X-Yaji-Playback') || new URL(request.url).search)) {
+        const legacy = await cache.match(request, { ignoreSearch: true })
+        if (legacy) return legacy
+      }
       const response = await fetch(request, speech ? { cache: 'reload' } : {})
       if (!speech || response.status !== 200) return response
       async function storeRecording() {
