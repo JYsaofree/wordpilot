@@ -21,6 +21,8 @@ assert.equal(exampleMatch('The pyramid was built around 2500 B.C.', 'b.c.')[0], 
 assert.equal(exampleMatch('The poem was read aloud.', 'read').index, 13)
 assert.equal(exampleMatch('Open the compressed file first.', 'press'), null)
 assert.equal(exampleMatch('The puma lives here.', 'p.m.'), null)
+assert.equal(exampleMatch('中read “read”', 'read').index, 7)
+assert.equal(exampleMatch('Read this.', 'read').index, 0)
 const time = new Date(2026, 1, 28, 23, 59, 59).getTime()
 const tomorrow = time + 1000
 const timer = initial()
