@@ -78,6 +78,24 @@ const server = createServer(async (req, res) => {
         return send({}, 400)
       const buf = fixtureAsset(part)
       const ext = extname(part)
+      if (preview && ext === '.bin') {
+        const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '')
+        if (range) {
+          const start = Number(range[1])
+          const end = Math.min(Number(range[2]), buf.length - 1)
+          if (start > end) {
+            res.writeHead(416, { 'content-range': 'bytes */' + buf.length }).end()
+            return
+          }
+          res.writeHead(206, {
+            'content-type': 'application/octet-stream',
+            'content-range': `bytes ${start}-${end}/${buf.length}`,
+            'content-length': end - start + 1,
+          })
+          res.end(buf.subarray(start, end + 1))
+          return
+        }
+      }
       res.writeHead(200, {
         'content-type':
           {
