@@ -1,4 +1,4 @@
-import { initial } from './engine.js'
+import { initial } from './engine.js?v=34yaji1'
 
 let db, pending, committed, committedWriter
 let blocked = false
