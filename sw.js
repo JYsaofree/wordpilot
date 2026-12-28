@@ -251,7 +251,7 @@ async function prepareVoiceUpdates() {
 }
 self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
-  const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'engine.js', 'sound.js', 'data/voice-us.json', 'data/voice-gb.json', 'tide.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/profile.mjs', 'cloud/access.mjs'])
+  const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'engine.js', 'sound.js', 'storage.js', 'data/voice-us.json', 'data/voice-gb.json', 'tide.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/profile.mjs', 'cloud/access.mjs'])
   const requests = shell.map((path) =>
     new Request(changed.has(path) ? path + '?v=33yaji1' : path, { cache: 'reload' }),
   )

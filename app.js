@@ -16,7 +16,7 @@ import {
   validate,
   canonical,
 } from './engine.js'
-import * as guest from './storage.js'
+import * as guest from './storage.js?v=33yaji1'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
 import { createPanel } from './cloud/panel.mjs?v=33yaji1'
@@ -133,7 +133,7 @@ function allowFirstEdit() {
     '要从空白账号开始吗？这台设备上还有游客进度。\n\n确定后将保存新记录，不能再整份复制游客进度。游客原件仍在本机。\n选择取消可保留复制机会，回到首页点「查看」。',
   )
 }
-function persist() {
+function persist(onSaved) {
   clearTimeout(draftTimer)
   draftTimer = undefined
   if (failed) return
@@ -142,7 +142,7 @@ function persist() {
     tide.closeDialog(modal)
     main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
     $('header').innerHTML = ''
-  })
+  }, onSaved)
 }
 function focusReadingStart(container) {
   container.tabIndex = -1
@@ -1749,10 +1749,11 @@ function addWords(text) {
   if (!entries.length) return notify('请填写英文单词')
   if (!allowFirstEdit()) return
   Object.assign(s.custom, Object.fromEntries(entries))
-  persist()
-  saveAddDraft('')
+  persist(() => {
+    if (addDraft === text) saveAddDraft('')
+    notify('已保存到自定义单词本')
+  })
   go('library')
-  notify('已保存到自定义单词本')
 }
 function removable(k) {
   if (!Object.hasOwn(s.custom, k)) return false
