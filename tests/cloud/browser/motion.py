@@ -149,8 +149,24 @@ def transitions(p):
 
 
 def word_history(p):
+    p.evaluate('''() => {
+        window.studyPositions = []
+        const main = document.querySelector('main')
+        function sample() {
+            if (main.querySelector('.wordFace h1')) {
+                studyPositions.push(['.wordFace h1', '.pron', '.actions'].map(
+                    q => main.querySelector(q).getBoundingClientRect().y))
+                if (!main.dataset.transition) return
+            }
+            requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+    }''')
     act(p, 'daily')
-    p.wait_for_timeout(400)
+    p.locator('main:not([data-transition]) .wordFace h1').wait_for()
+    samples = p.evaluate('() => new Promise(resolve => requestAnimationFrame(() => resolve(studyPositions)))')
+    qa.check(bool(samples) and all(row == samples[0] for row in samples),
+             'Study entry keeps word, audio and actions fixed from the first visible frame')
     qa.check(p.locator('.wordPager svg use').evaluate_all('(nodes) => nodes.every(n => n.getBBox().width > 0)'),
              'Both word pager icons resolve to visible symbols')
     positions = lambda: [p.locator(q).bounding_box()['y'] for q in ('.wordFace h1', '.pron', '.actions')]

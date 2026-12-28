@@ -46,11 +46,32 @@ code = re.sub(r"^import .*?from [^\n]+", "", code, flags=re.M | re.S)
 code = code.replace("guest.load()", "load()").replace("guest.save", "save").replace("guest.flushPending", "flushPending")
 code = code.replace("./assets/icons.svg#", "#symbol-")
 code = code.replace("fetch(", "readAsset(")
-files = [
-    f'<script type="application/octet-stream" id="asset-./data/{f.name}">{encoded(f)}</script>'
-    for f in sorted((root / "data").iterdir())
-    if f.is_file()
-]
+# Keep the complete fallback library, plus a bounded selection of natural
+# recordings in pack insertion order. Omit retired packs and their unused bytes.
+def standalone_assets():
+    voices = {}
+    selected = set()
+    for accent in ("us", "gb"):
+        name = f"voice-{accent}.json"
+        voice = json.loads(read("data/" + name))
+        studio = voice["studio"]
+        budget = 12 * 1024 * 1024
+        for pack, size in studio["packs"].items():
+            if size > budget:
+                break
+            selected.add(pack)
+            budget -= size
+        studio["packs"] = {k: v for k, v in studio["packs"].items() if k in selected}
+        studio["clips"] = {k: v for k, v in studio["clips"].items() if v[2] in selected}
+        voices[name] = json.dumps(voice, ensure_ascii=False, separators=(",", ":")).encode()
+    for f in sorted((root / "data").iterdir()):
+        if not f.is_file() or f.name.startswith("garden-") and f.name not in selected:
+            continue
+        data = base64.b64encode(voices[f.name]).decode("ascii") if f.name in voices else encoded(f)
+        yield f'<script type="application/octet-stream" id="asset-./data/{f.name}">{data}</script>'
+
+
+files = list(standalone_assets())
 license_text = (
     read("SOURCES.md")
     + "\n\n"
