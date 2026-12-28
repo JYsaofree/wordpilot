@@ -2,16 +2,22 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createYajiAuth } from '../cloud/auth.mjs'
-import { speak, silence, clearReplay } from '../sound.js'
+import { createHash } from 'node:crypto'
+import { speak, silence, clearReplay, setStarterClips } from '../sound.js'
 
 const file = path => readFile(new URL('../' + path, import.meta.url))
 const html = await file('index.html').then(b => b.toString())
 const app = await file('app.js').then(b => b.toString())
 const worker = await file('sw.js').then(b => b.toString())
 const version = worker.match(/'app-v([\w-]+)'/)[1]
+const startup = (await file('startup.js')).toString()
+const ref = startup.match(/verifiedAsset\('([^']*starter.json[^']*)'/)[1]
+assert.ok(html.includes('as="fetch" href="'+ref+'" crossorigin'))
+assert.ok(worker.includes("'data/starter.json'"))
 for (const key of ['words.json', 'uk.tsv']) {
-  const ref = app.match(new RegExp("fetch\\('([^']*"+key+"[^']*)'"))[1]
-  assert.ok(html.includes('as="fetch" href="'+ref+'" crossorigin'))
+  assert.ok(!html.includes(key))
+  assert.ok(startup.includes('./data/' + key + '?v=34yaji1'))
+  assert.ok(worker.includes("'data/" + key + "'"))
 }
 assert.ok(!html.includes('.bin'))
 for (const asset of ['app.js', 'style.css'])
@@ -80,4 +86,30 @@ await play()
 assert.equal(packs,5)
 assert.deepEqual(starts,Array(9).fill('自然语音'))
 silence()
+
+const voice = JSON.parse(await file('data/voice-us.json'))
+const studioClip = voice.studio.clips['w:achieve']
+const [start, end] = studioClip || voice.clips['w:achieve']
+const pack = studioClip ? studioClip[2] : voice.pack
+const full = await file('data/' + pack)
+const clip = full.subarray(start, end)
+const hash = createHash('sha256').update(clip).digest('hex')
+const range = 'bytes=' + start + '-' + (end - 1)
+setStarterClips({ us: { 'w:achieve': [pack, start, end, full.length, hash] } })
+for (const status of ['partial', 'unsupported', 'damaged']) {
+  clearReplay()
+  const requests = []
+  const count = starts.length
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, './data/' + pack)
+    requests.push(options.headers.Range)
+    if (!options.headers.Range || status === 'unsupported') return new Response(full)
+    return new Response(status === 'partial' ? clip : new Uint8Array(clip.length), { status: 206 })
+  }
+  await play('us', false)
+  assert.equal(starts.length, count + 1)
+  assert.equal(starts.at(-1), '自然语音')
+  assert.deepEqual(requests, status === 'damaged' ? [range, undefined] : [range])
+  silence()
+}
 console.log('Flow shell, identity and replay checks passed')

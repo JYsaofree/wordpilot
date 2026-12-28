@@ -17,13 +17,14 @@ import {
   canonical,
   exampleMatch,
 } from './engine.js?v=34yaji1'
-import * as guest from './storage.js?v=35flow1'
+import * as guest from './storage.js?v=36start1'
 import * as engine from './engine.js?v=34yaji1'
-import { offlineIdentity } from './cloud/auth.mjs?v=35flow1'
-import { createPanel } from './cloud/panel.mjs?v=35flow1'
-import { YajiBuddy, YajiField } from './buddy.js?v=35flow1'
-import { installTide } from './tide.js?v=35flow1'
-import { speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=35flow1'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=36start1'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=36start1'
+import { createPanel } from './cloud/panel.mjs?v=36start1'
+import { YajiBuddy, YajiField } from './buddy.js?v=36start1'
+import { installTide } from './tide.js?v=36start1'
+import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=36start1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -65,6 +66,7 @@ const labels = {
 const accents = { us: '美', gb: '英' }
 let s,
   dict,
+  starter,
   headwords,
   uk,
   lists,
@@ -239,6 +241,7 @@ function show(title, body, cls = '') {
   modal.scrollTop = 0
 }
 function go(to, {focusNavigation = false, restoreView, afterRender} = {}) {
+  actionId++
   $('#toast').classList.remove('show')
   silence()
   tide.closeDialog(modal)
@@ -707,7 +710,7 @@ function setTranslation(button, expanded) {
   return text
 }
 function wordLinks(keys) {
-  return keys?.map((k) => btn('related ' + k, esc(word(k).w), 'wordLink')).join(' ')
+  return keys?.map((k) => btn('related ' + k, esc(starter?.index[k]?.w || word(k).w), 'wordLink')).join(' ')
 }
 function noteEditor(k) {
   const note = s.notes[k] || ''
@@ -907,7 +910,7 @@ function start(mode, replace = false) {
     size = s.batch
   if (mode === 'learn') {
     size = Math.min(plan(), size)
-    pool = newWords(s, book, dict)
+    pool = newWords(s, book, starter?.index || dict)
   }
   if (mode === 'review') pool = dueList(s)
   if (mode === 'retry') pool = weakWords()
@@ -1106,7 +1109,9 @@ function spellingPrompt(k) {
 // constructing thousands of regular expressions on startup or at review time.
 function alternativeAnswers(k, cloze, prompt) {
   if (!cloze) {
-    const same = headwords.filter((key) => key !== k && dict[key].zh === prompt)
+    const same = starter
+      ? [...starter.peers[k].spell]
+      : headwords.filter((key) => key !== k && dict[key].zh === prompt)
     for (const key of keys('custom')) {
       if (key === k || Object.hasOwn(dict, key)) continue
       if (s.custom[key].zh === prompt || (prompt.includes('______') && spellingPrompt(key) === prompt))
@@ -1114,6 +1119,7 @@ function alternativeAnswers(k, cloze, prompt) {
     }
     return same
   }
+  if (starter) return starter.peers[k].blank
   const { offset, target } = cloze
   const text = word(k).ex[0]
   const before = text.slice(0, offset), after = text.slice(offset + target.length)
@@ -1300,7 +1306,7 @@ function study() {
 }
 function readyQuestion(returning = false, cursor) {
   const { index } = s.session
-  if (!index && !returning && !answer && Object.hasOwn(dict,current().k) &&
+  if (!index && !returning && !answer && !starter && Object.hasOwn(dict,current().k) &&
       !navigator.connection?.saveData && navigator.onLine) voiceIndex(s.accent).catch(() => {})
   if (!returning && !answer && index && !reduceMotion.matches) {
     $('.session > .bar i').animate(
@@ -1780,7 +1786,7 @@ function settings() {
 function sources() {
   show(
     '资料与许可',
-    `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(Object.keys(dict).length)} 词，覆盖以源库标签为准。</p>
+    `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(headwords.length)} 词，覆盖以源库标签为准。</p>
   <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。基础发音由 eSpeak NG 合成，自然语音由 Kokoro-82M 合成。例句语音依据署名文本在本地生成。</p>
   <p>英英释义选自 Princeton WordNet 3.0 的部分义项，与中文例句的用法可能不同。</p>
   <p>双语例句包括芽记原创，以及来自 ManyThings 与 Tatoeba 的句对（CC BY 2.0 FR，中文转简体），来源与署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
@@ -1935,6 +1941,12 @@ function exportData() {
 let backup
 async function restore(file) {
   if (!file || cloud.signedIn) return
+  try {
+    await completeVocabulary('high')
+  } catch {
+    notify('词库尚未载入，请联网后再试')
+    return
+  }
   try {
     backup = validate(JSON.parse(await file.text()), dict)
     show(
@@ -2178,9 +2190,44 @@ async function clearAudio() {
   notify('已移除离线语音，仍可联网收听')
 }
 
+// Never draw a partial search, sample a smaller pool or replace a saved
+// question. Only a verified batch can run ahead of the complete dictionary.
+function needsDictionary(cmd, mode) {
+  if (['mail', 'search', 'searchAll', 'list', 'add', 'related', 'retry', 'weakPractice'].includes(cmd))
+    return true
+  if (cmd === 'resume' || (cmd === 'daily' && s.session))
+    return s.session.items.some(item => item.type === 'listen' || !Object.hasOwn(dict, item.k))
+  if (cmd === 'daily') {
+    const due = dueList(s)
+    if (due.length) return s.book === 'custom' || due.slice(0, s.batch).some(k => !Object.hasOwn(dict, k))
+    if (!keys(s.book).length) return true
+    mode = 'learn'
+  } else if ((cmd === 'start' && s.session) || (cmd !== 'start' && cmd !== 'replace')) return false
+  if (mode !== 'learn' || s.book === 'custom' || s.order === 'random') return true
+  return newWords(s, keys(s.book), starter.index)
+    .slice(0, Math.min(plan(), s.batch)).some(k => !Object.hasOwn(dict, k))
+}
+
+let actionId = 0
 function act(action, button, event, ready = false) {
   const [cmd, ...parts] = action.split(' '),
     k = parts.join(' ')
+  const id = ++actionId
+  if (starter && needsDictionary(cmd, k)) {
+    const origin = page
+    const dialog = modal.open
+    const currentAction = () => id === actionId && origin === page && dialog === modal.open &&
+      (!button || button.isConnected) && !failed
+    notify('正在载入完整词库…')
+    completeVocabulary('high').then(() => {
+      if (!currentAction()) return
+      $('#toast').classList.remove('show')
+      act(action, button, event, ready)
+    }, () => {
+      if (currentAction()) notify('词库尚未载入，请联网后再试')
+    })
+    return
+  }
   const dialogStep = ['detail', 'backList', 'backWord', 'related', 'searchAll', 'nextLetter', 'openLetter', 'cloud', 'guestPreview', 'account']
   if (!ready && modal.open && dialogStep.includes(cmd)) {
     tide.swapDialog(() => act(action, button, event, true), ['backWord','backList','account'].includes(cmd) ? -1 : 1)
@@ -2692,7 +2739,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.matches('input,select,textarea,summary,a')) return
   if (e.key === '/') {
     e.preventDefault()
-    list('all')
+    act('search', null, e)
     return
   }
   if (page !== 'study' || main.inert || !s.session) return
@@ -2788,28 +2835,46 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=35flow1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=36start1', { updateViaCache: 'none' })
+  if (registration.installing) {
+    const installing = registration.installing
+    installing.addEventListener('statechange', () => {
+      if (installing.state === 'redundant' && !registration.active && navigator.onLine)
+        notify('离线资源暂未就绪，请联网刷新重试')
+    })
+  }
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
+let completing
+function completeVocabulary(priority) {
+  if (!starter && dict) return Promise.resolve()
+  if (!completing) {
+    completing = fullVocabulary(priority).then(({ words, ipa }) => {
+      dict = words
+      uk = ipa
+      starter = null
+    }).finally(() => { completing = null })
+  }
+  return completing
+}
+
 async function boot() {
   try {
-    const [stored, words, ipa] = await Promise.all([
-      guest.load(),
-      fetch('./data/words.json?v=34yaji1').then((r) => r.json()),
-      fetch('./data/uk.tsv?v=34yaji1').then((r) => r.text()),
-    ])
-    dict = words
-    headwords = Object.keys(dict)
-    uk = Object.fromEntries(
-      ipa
-        .trim()
-        .split('\n')
-        .map((line) => line.split('\t')),
-    )
+    const fastGuest = web && !hasLogin() && !navigator.serviceWorker?.controller
+    const [stored] = await Promise.all([guest.load(), fastGuest || completeVocabulary('high')])
+    if (fastGuest) starter = await starterVocabulary(stored, canonical).catch(() => null)
+    // A login in another tab while loading must also use the full validator.
+    if (starter && !hasLogin()) {
+      dict = starter.words
+      uk = starter.ipa
+      setStarterClips(starter.clips)
+    } else await completeVocabulary('high')
+    const catalog = starter?.index || dict
+    headwords = Object.keys(catalog)
     lists = Object.fromEntries(Object.keys(books).map((b) => [b, []]))
     for (const key of headwords) {
-      for (const book of dict[key].b) lists[book].push(key)
+      for (const book of catalog[key].b) lists[book].push(key)
     }
     s = await cloud.boot(dict, validate(stored, dict))
     readAddDraft()
@@ -2819,8 +2884,21 @@ async function boot() {
     go('home')
     if (cloud.signedIn) cloud.schedule(150)
     window.speechSynthesis?.getVoices()
-    if (location.protocol !== 'file:' && 'serviceWorker' in navigator)
-      enableOffline().catch(() => notify('暂时无法离线使用'))
+    if (web) {
+      // Allow the first tap and foreground recording to start first. Share
+      // this fetch with interactive requests and retry after a disconnection.
+      const prepare = async () => {
+        try {
+          await completeVocabulary('low')
+          if ('serviceWorker' in navigator) await enableOffline()
+        } catch {
+          notify('完整词库或离线资源暂未就绪，联网后重试')
+          window.addEventListener('online', prepare, { once: true })
+        }
+      }
+      if (starter) setTimeout(prepare, 850)
+      else prepare()
+    }
     setInterval(() => {
       if (document.hidden || failed) return
       tick()
