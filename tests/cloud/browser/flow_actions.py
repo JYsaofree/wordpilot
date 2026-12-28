@@ -72,7 +72,7 @@ def motion(p):
     p.locator(".flowDock.isPocket").wait_for()
     p.locator(".watchTrail").wait_for(state="detached", timeout=22000)
     assert {'home','stats','library','practice'} <= set(p.evaluate("tourPages"))
-    assert p.locator("body").get_attribute("data-page") == "home"
+    p.locator("body[data-page=home] main:not([inert])").wait_for()
     p.locator("dialog[open] #settings").wait_for()
     action(p, "close")
     assert p.locator("main h1:focus").count() == 1
@@ -123,8 +123,11 @@ def study(p):
     action(p, "go practice")
     action(p, "start spell")
     action(p, "replace spell")
+    p.locator("dialog").wait_for(state="hidden")
     p.locator("#spelling").wait_for()
+    p.locator("#spelling:focus").wait_for()
     p.locator("#spelling").fill("unfinished")
+    assert p.locator("#spelling").input_value() == "unfinished"
     # Reduced visual viewport approximates a keyboard, without claiming a device keyboard.
     p.set_viewport_size(dict(width=390,height=430))
     p.locator("#spelling").scroll_into_view_if_needed()
@@ -139,7 +142,8 @@ def study(p):
 
 def return_to_calendar(p):
     p.keyboard.press("Escape")
-    p.locator("body[data-page=practice] main:not([inert])").wait_for()
+    # The restored session was resumed from Home after reload.
+    p.locator("body[data-page=home] main:not([inert])").wait_for()
     action(p, "go stats")
     action(p, "month -1")
     label = p.locator('[data-act="month 0"]')
@@ -155,13 +159,20 @@ def return_to_calendar(p):
     p.locator("body[data-page=stats] main:not([inert])").wait_for()
     assert label.inner_text() == month
     assert p.evaluate("scrollY") == position
+    p.locator("dialog[open] #settings").wait_for()
+    action(p, "close")
+    assert p.locator("main h1:focus").count() == 1
 
 
 def main():
     with sync_playwright() as pw:
         for name in sys.argv[2:] or ("chromium","webkit","firefox"):
-            browser = getattr(pw, name).launch(**(
-                {"executable_path":os.environ.get("YAJI_CHROMIUM")} if name=="chromium" else {}))
+            options = {}
+            if name == "chromium":
+                options["executable_path"] = os.environ.get("YAJI_CHROMIUM")
+            if name == "webkit" and os.getenv("YAJI_WEBKIT_GTK"):
+                options["headless"] = False
+            browser = getattr(pw, name).launch(**options)
             context=browser.new_context(viewport=dict(width=390,height=844),locale="zh-CN")
             page=context.new_page()
             page.set_default_timeout(10000)
