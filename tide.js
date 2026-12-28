@@ -38,7 +38,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     pocket.type = 'button'
     pocket.className = 'flowPocket'
     pocket.setAttribute('aria-controls',rail.id)
-    pocket.setAttribute('aria-expanded','false')
+    pocket.setAttribute('aria-expanded','true')
     pocket.inert = true
     pocket.addEventListener('click', e => {
       e.stopPropagation()
@@ -314,10 +314,10 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       rect = { left:first.left, top:first.top, width:first.width * buttons.length, height:first.height }
     } else if (main.contains(el) && !el.closest('details,form,.heat,.graph,.calendar,.example,.note,.versions,[contenteditable]')) {
       if (e.clientX < 22 || e.clientX > innerWidth - 22) return
-      if (pressed?.closest('.currentBook')) kind = 'book'
+      if (pressed?.matches('.courier, .readingNow, [data-act=switch]')) kind = 'book'
       else if (selected >= 0) kind = 'page'
       else if (!pressed && el.closest('.lesson .wordFace, .lesson .section, .lesson:not([data-view=live]) .paper')) kind = 'browse'
-      else if (el.closest('.wordSide .paper') && (!pressed || pressed.matches('.companion')) &&
+      else if (el.closest('.wordSide .paper') && (!pressed || pressed.matches('.companion, .recallHints button')) &&
         main.querySelector('[data-act=reveal],[data-act=conceal]'))
         kind = 'card'
     }
@@ -427,12 +427,6 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       const idx = inside ? near((e.clientX - g.rect.left) / g.rect.width * buttons.length) : selected
       rail.classList.remove('held')
       light(-1)
-      if (inside && !g.drag) {
-        const contact = pool.children[idx]
-        animate(contact.querySelector('svg'), [
-          {scale:'.88'}, {scale:'1.18',offset:.55}, {scale:'1'}
-        ],325)
-      }
       // The highlighted tab is still the old one during exit. Tapping it
       // again must supersede the pending route. Repeated taps on the
       // destination keep the original animation deadline.
@@ -510,7 +504,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   })
 
   // One shared light, sampled once per paint. Native panning and pinch remain enabled.
-  const surfaces = '.vista,.readingNow,.rhythm,.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace'
+  const surfaces = '.vista,.readingNow,.rhythm,.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace'
   const litSurfaces = new Set()
   let lightFrame, latestPoint, mousePoint, touchActive=false
   const clearLight = () => {
@@ -740,7 +734,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       exiting ? 'translateY(23px) scale(.97)' : 'translateY(-22px) scale(.975)'
     const animation = main.animate([
       first, {opacity:.24, transform:offset}
-    ], {duration:147, fill:'forwards', easing:'cubic-bezier(.24,0,.56,.6)'})
+    ], {duration:115, fill:'forwards', easing:'cubic-bezier(.24,0,.56,.6)'})
     departure = animation
     animation.finished.then(() => {
       if (departure === animation) finishNavigation()
@@ -777,7 +771,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     // The study controls are usable from the first frame. Only the companion moves.
     const offset = tabs ? 'translateX(' + direction * 42 + 'px) scale(.98)' :
       to === 'study' ? 'none' : 'translateY(-16px)'
-    entrance = animate(main,[{ opacity:.44, transform:offset },{opacity:1,transform:'none'}],355)
+    entrance = animate(main,[{ opacity:.44, transform:offset },{opacity:1,transform:'none'}],285)
     // Work only on the artwork; all targets stay fixed while a screen settles.
     const art = main.querySelectorAll('.drill .fd-tool, .shelf .cover, .journal .week, .finish .totals')
     let order=0

@@ -31,7 +31,7 @@
 
 ## 开发与验证
 
-用 Python 在项目父目录运行 `python3 -m http.server 8000` 后打开项目子目录。测试脚本使用 Python Playwright，Firefox 示例为 `python3 tests/check.py http://localhost:8000/vocabulary-garden/ firefox`，Chrome 测试连接云端本机端口 29229 的浏览器，在隔离上下文内执行。用 `python3 tools/standalone.py ../garden.html` 打包单文件版。
+构建后运行 `python3 -m http.server 8000 --bind 127.0.0.1 --directory dist`。在另一终端执行 `python3 tests/check.py http://127.0.0.1:8000/yaji/ firefox` 验证完整学习流程，也可选择 `chrome` 或 `webkit`。Chrome 测试可用 `YAJI_CHROMIUM` 指定本机浏览器，否则连接调试端口 29229。运行 `python3 tests/cloud/browser/airpost.py http://127.0.0.1:8000/yaji/` 验证三种浏览器上的液态导航、收栏及十种视口尺寸。用 `python3 tools/standalone.py ../garden.html` 打包单文件版。
 
 ### 隔离的账号测试
 
@@ -53,4 +53,4 @@ python3 tests/cloud/browser/legacy.py dist/yaji
 - 参考不背单词的短组与语境、墨墨的回忆自评、扇贝的计划和百词斩的视觉记忆。把图画放在学习入口，答题前隐藏释义和提示，减少依赖图像猜词。参考用户对重复、付费发音和词条切换的反馈。https://sspai.com/post/87587
 - 借鉴 Anki 的到期队列，提供主动选书、提前练习和可见的时间间隔。FSRS 能建模难度、稳定性和可提取性，本版选择可在本地逐步验证的 SM-2 变体。https://docs.ankiweb.net/faqs/what-spaced-repetition-algorithm · https://fltmag.com/spaced-repetition-flashcard-apps/
 - 参考 Quizlet 的多形式练习和 Duolingo 连续学习反馈，保留可自由切换的模式，按真实答题打卡。参考 Vocabulazy 的学习操作层级。https://uk.pcmag.com/language-learning/74848/quizlet · https://www.androidauthority.com/reasons-give-up-duolingo-streak-3543009/ · https://dribbble.com/shots/3151844-Redesign-Vocabulazy-App
-- 首页和练习入口用局部柔光与图标反馈指针位置，鼠标移出恢复。主按钮按下时下沉，松开或取消时回弹。小兔随学习状态侧耳、展叶，收藏和订正各有独立反馈。触屏和键盘可操作，系统开启减少动态效果时保留颜色、文字和焦点提示。https://buildui.com/recipes/spotlight · https://www.joshwcomeau.com/animation/3d-button/ · https://emilkowal.ski/ui/7-practical-animation-tips · https://motion.dev/docs/react-hover-animation
+- 湖畔首页的纸飞机支持点击、拖动与回航。学习和练习入口用局部柔光反馈指针位置。液态底栏的填色和轮廓共享同一条路径，反向操作持续沿用当前速度。浅暗主题分别调整文字、底色和边缘对比度。触屏和键盘均可操作，系统开启减少动态效果时保留颜色、文字和焦点提示。https://linear.app/now/behind-the-latest-design-refresh · https://emilkowal.ski/ui/great-animations · https://buildui.com/recipes/spotlight

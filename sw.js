@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v35wind1'
+const cacheName = prefix + 'app-v35lake1'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -31,23 +31,14 @@ const shell = [
   'data/lines-gb.json',
   'assets/yaji-dawn.webp',
   'assets/yaji-dusk.webp',
-  'assets/field.webp',
-  'assets/moon.webp',
   'assets/DMSerifText.woff2',
   'assets/Nunito.woff2',
-  'assets/bud.png',
-  'assets/covers.webp',
   'assets/mark.png',
   'assets/pwa192.png',
   'assets/pwa512.png',
   'assets/icons.svg',
   'assets/budRegular.woff2',
   'assets/budBold.woff2',
-  'assets/spell.png',
-  'assets/listen.png',
-  'assets/random.png',
-  'assets/errors.png',
-  'assets/blank.png',
   'SOURCES.md',
 ]
 // Preload replacements only for voice packs a learner already downloaded.
@@ -1805,11 +1796,11 @@ self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
   const changed = new Set([
     './', 'index.html', 'app.js', 'engine.js', 'data/words.json', 'data/uk.tsv', 'SOURCES.md',
-    'style.css', 'tide.js', 'buddy.js', 'sound.js', 'cloud/panel.mjs',
+    'appearance.js', 'manifest.webmanifest', 'style.css', 'tide.js', 'buddy.js', 'sound.js', 'cloud/panel.mjs',
     'data/voice-us.json', 'data/voice-gb.json', 'data/lines-us.json', 'data/lines-gb.json',
   ])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=35wind1' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=35lake1' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(prepareVoiceUpdates).then(() => self.skipWaiting()))

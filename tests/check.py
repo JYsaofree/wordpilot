@@ -1,8 +1,9 @@
 """Run against a clean HTTP deployment at the supplied base URL."""
 
 from pathlib import Path
-import sys, json, re
+import sys, json, re, os
 from datetime import datetime, timezone
+from time import monotonic
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
@@ -74,14 +75,14 @@ base = sys.argv[1]
 browser = sys.argv[2] if len(sys.argv) > 2 else "chrome"
 errors = []
 with sync_playwright() as pw:
-    b = (
-        pw.chromium.connect_over_cdp("http://localhost:29229")
-        if browser == "chrome"
-        else getattr(pw, browser).launch()
-    )
+    if browser == "chrome" and os.environ.get("YAJI_CHROMIUM"):
+        b = pw.chromium.launch(executable_path=os.environ["YAJI_CHROMIUM"])
+    elif browser == "chrome":
+        b = pw.chromium.connect_over_cdp("http://localhost:29229")
+    else:
+        b = getattr(pw, browser).launch()
     ctx = b.new_context(
         locale="zh-CN",
-        bypass_csp=True,
         timezone_id="Asia/Shanghai",
         viewport={"width": 1366, "height": 900},
     )
@@ -103,7 +104,22 @@ with sync_playwright() as pw:
     }"""
     )
 
+    def wait_until(expression, timeout=15000):
+        # WebKit implements wait_for_function via eval, blocked by the site's CSP.
+        deadline = monotonic() + timeout / 1000
+        while not page.evaluate(expression):
+            if monotonic() >= deadline:
+                raise AssertionError(expression)
+            page.wait_for_timeout(50)
+
     def click(a):
+        if a.startswith("go "):
+            if (page.locator(".lesson").is_visible()
+                    and not page.locator(f'main [data-act="{a}"]:visible').count()):
+                pause = page.locator('main .lesson .section button[data-act^="go "]').first
+                click(pause.get_attribute("data-act"))
+            if page.locator(".flowDock.isPocket").count():
+                page.locator(".flowPocket").click()
         page.locator(f'[data-act="{a}"]:visible').first.click()
         if a.startswith("go "):
             page.locator(f'body[data-page="{a[3:]}"]').wait_for()
@@ -173,7 +189,7 @@ with sync_playwright() as pw:
         flush=True,
     )
     if not base.startswith("file:"):
-        page.wait_for_function("!!navigator.serviceWorker.controller", timeout=60000)
+        wait_until("!!navigator.serviceWorker.controller", timeout=60000)
         page.evaluate(
             """async()=>{
           const {initial,record,day,schedule,dueList}=await import('./engine.js')
@@ -201,9 +217,9 @@ with sync_playwright() as pw:
     click("daily")
     click("star achieve")
     click("sound us achieve")
-    page.wait_for_function("window.finished===true")
+    wait_until("window.finished===true")
     click("sound gb achieve")
-    page.wait_for_function("window.played>=2")
+    wait_until("window.played>=2")
     click("reveal")
     has("达到")
     page.locator(".details summary").focus()
@@ -258,7 +274,7 @@ with sync_playwright() as pw:
     page.locator("#backup").set_input_files(
         {"name": "bad.json", "mimeType": "application/json", "buffer": b'{"version":1}'}
     )
-    page.wait_for_function(
+    wait_until(
         "document.querySelector('#toast').textContent.includes('无效')"
     )
     assert saved_state == state()
@@ -366,7 +382,7 @@ with sync_playwright() as pw:
     if browser == "chrome" and not base.startswith("file:"):
         click("settings")
         click("offline")
-        page.wait_for_function(
+        wait_until(
             "document.querySelector('[data-act=offline]').innerText.includes('已就绪')",
             timeout=120000,
         )
@@ -385,7 +401,7 @@ with sync_playwright() as pw:
         page.reload()
         page.wait_for_selector(".hero")
         click("settings")
-        page.wait_for_function(
+        wait_until(
             "document.querySelector('[data-act=offline]').innerText.includes('已就绪')"
         )
         click("close")
@@ -395,10 +411,10 @@ with sync_playwright() as pw:
         has("今日学习")
         assert len(state()["cards"]) > 5
         click("start listen")
-        page.wait_for_function("window.played>=1")
+        wait_until("window.played>=1")
         print("Offline reload and audio OK", flush=True)
     assert not errors, errors
     ctx.close()
-    if browser != "chrome":
+    if browser != "chrome" or os.environ.get("YAJI_CHROMIUM"):
         b.close()
     print("PASS", flush=True)

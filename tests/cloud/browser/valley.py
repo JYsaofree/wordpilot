@@ -77,49 +77,49 @@ def custom(p):
              "Single word never leaks while active")
 
 
-def interrupted_hold(p):
-    button = p.locator(".greet")
-    box = button.bounding_box()
+def hold(p):
+    control = p.locator(".courier")
+    box = control.bounding_box()
     point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
     cd = p.context.new_cdp_session(p)
     cd.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-    p.wait_for_selector('.yj-live[data-motion="pet"]', state="attached")
+    control.locator("..").locator(".fingerDown").wait_for(state="attached")
+    return cd, point
+
+
+def interrupted_hold(p):
+    cd, _ = hold(p)
     p.evaluate("window.dispatchEvent(new Event('blur'))")
     p.evaluate("window.dispatchEvent(new Event('focus'))")
     cd.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    qa.check(button.get_attribute("aria-expanded") == "false"
-             and not p.locator(".yj-live[data-motion]").count(),
-             "Releasing a suspended hold gives no greeting")
-    button.tap()
-    qa.check(button.get_attribute("aria-expanded") == "true"
-             and p.locator(".yj-live").get_attribute("data-motion") == "wave",
-             "First fresh tap after suspension greets once")
+    plane = p.locator(".courier .airPost")
+    qa.check(not plane.evaluate("e => e.getAnimations().length")
+             and not p.locator(".courier.fingerDown,.wake,.flying").count(),
+             "Releasing a suspended hold does not launch the plane")
+    act(p, "greet")
+    qa.check(plane.evaluate("e => e.getAnimations().length === 1"),
+             "First fresh tap after suspension launches exactly once")
 
 
 def motion(p):
     act(p, "greet")
-    qa.check(p.locator(".fd-fly").evaluate("(e) => e.getAnimations().some(a=>a.id==='hop')"),
-             "Greeting animates the butterfly")
+    qa.check(p.locator(".stitched").evaluate("e => e.getAnimations().some(a=>a instanceof Animation && !a.animationName)"),
+             "Launch animates the flight path")
     p.emulate_media(reduced_motion="reduce")
-    p.locator(".yj-live[data-motion]").wait_for(state="detached", timeout=500)
-    qa.check(not p.locator(".fd-fly").evaluate("(e) => e.getAnimations().some(a=>a.id==='hop')"),
-             "Turning off motion clears butterfly and bunny immediately")
-
+    p.wait_for_selector('html[data-life=quiet]')
+    qa.check(not p.locator(".courier").evaluate("e => e.getAnimations({subtree:true}).length"),
+             "Turning off motion clears the plane and its trail immediately")
     p.emulate_media(reduced_motion="no-preference")
-    box = p.locator(".greet").bounding_box()
-    cd = p.context.new_cdp_session(p)
-    cd.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{
-        "x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] * .42
-    }]})
-    p.wait_for_selector('.yj-live[data-motion="pet"]', state="attached")
+    p.wait_for_selector('html[data-life=full]')
+    cd, _ = hold(p)
     p.emulate_media(reduced_motion="reduce")
-    p.locator(".yj-live[data-motion]").wait_for(state="detached", timeout=500)
+    p.wait_for_selector('html[data-life=quiet]')
     cd.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    qa.check(p.locator(".greet").get_attribute("aria-expanded") == "false",
+    qa.check(not p.locator(".loopLine.marked,.courier.fingerDown").count(),
              "Motion change cancels a held gesture through release")
     act(p, "greet")
-    qa.check(p.locator(".greet").get_attribute("aria-expanded") == "true"
-             and not p.locator(".yj-live[data-motion]").count(),
+    qa.check(p.locator(".courier .loopLine.marked").count() == 1
+             and not p.locator(".courier").evaluate("e => e.getAnimations({subtree:true}).length"),
              "Next reduced-motion tap gives static feedback")
 
 
