@@ -19,10 +19,10 @@ import {
 import * as guest from './storage.js'
 import * as engine from './engine.js'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=32brook6flow'
-import { YajiBuddy, YajiField } from './buddy.js?v=32brook6flow'
-import { installTide } from './tide.js?v=32brook6flow'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=32brook6flow'
+import { createPanel } from './cloud/panel.mjs?v=33yaji1'
+import { YajiBuddy, YajiField } from './buddy.js?v=33yaji1'
+import { installTide } from './tide.js?v=33yaji1'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=33yaji1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -1650,7 +1650,7 @@ function settings() {
     <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${cloud.signedIn ? btn('cloud', '云端快照', 'sub') : btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
     <input id="backup" hidden type="file" accept=".json,application/json">
     <h2 class="section">离线收听</h2>
-    ${web ? '<small>发音按需加载，听过的内容会尽量保存在这台设备上。想离线听全词库，可以在无线网络下下载。</small>' : ''}
+    ${web ? '<small>平时按需加载，听过的内容会尽量保存在这台设备上。下载全词库前请预留空间，建议使用无线网络。</small><small class="packSize"></small>' : ''}
     ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线词句语音包', 'sub wide')}
     ${web ? '<div class="downloadActions">' + btn('pauseDownload', '暂停下载', 'link') + btn('removeAudio', '移除离线语音', 'link') + '</div>' : ''}
     ${btn('sources', '词库来源与许可', 'link wide')}`,
@@ -1662,7 +1662,7 @@ function sources() {
   show(
     '资料与许可',
     `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(Object.keys(dict).length)} 词，覆盖以源库标签为准。</p>
-  <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。基础发音由 eSpeak NG 合成，部分词句采用 Kokoro-82M 英美神经合成。例句语音依据署名文本在本地生成。</p>
+  <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。基础发音由 eSpeak NG 合成，自然语音由 Kokoro-82M 合成。例句语音依据署名文本在本地生成。</p>
   <p>英英释义选自 Princeton WordNet 3.0 的部分义项，与中文例句的用法可能不同。</p>
   <p>双语例句来自 ManyThings 与 Tatoeba（CC BY 2.0 FR，中文转简体），署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
   <a href="./SOURCES.md" target="_blank" rel="noopener">完整来源、署名与许可文件</a></div>`,
@@ -1825,18 +1825,13 @@ async function restore(file) {
     notify('备份格式或数据无效，未覆盖当前进度')
   }
 }
-// Read the current registration's cache, including partial downloads from
-// listening drills. Verify pack lengths against the indexed MP3 boundaries.
-async function speechPacks() {
-  const registration = await navigator.serviceWorker.getRegistration()
-  if (!registration?.active || registration.scope !== new URL('./', location.href).href) return
-  const name = 'vocabulary-garden:' + registration.scope + ':audio-v1'
-  const cache = await caches.open(name)
-  const paths = new Set((await cache.keys()).map((request) => request.url))
+// The indexes are fixed for the lifetime of this page. Cache contents can change.
+let packIndex
+async function buildPackIndex(scope) {
   const packs = new Map()
   for (const entry of Object.values(await audioIndex())) {
     for (const [pack, , end] of [entry.us, entry.gb]) {
-      const path = new URL('./data/' + pack + '.bin', registration.scope).href
+      const path = new URL('./data/' + pack + '.bin', scope).href
       packs.set(path, Math.max(packs.get(path) || 0, end))
     }
   }
@@ -1844,12 +1839,21 @@ async function speechPacks() {
     const voice = await voiceIndex(accent)
     const lines = await voiceIndex(accent, 'lines')
     for (const [pack, bytes] of Object.entries({ [voice.pack]: voice.bytes, ...voice.studio?.packs, ...lines.packs })) {
-      packs.set(new URL('./data/' + pack, registration.scope).href, bytes)
+      packs.set(new URL('./data/' + pack, scope).href, bytes)
     }
   }
-  return { cache, packs, paths }
+  return packs
+}
+async function speechPacks() {
+  const registration = await navigator.serviceWorker.getRegistration()
+  if (!registration?.active || registration.scope !== new URL('./', location.href).href) return
+  const cache = await caches.open('vocabulary-garden:' + registration.scope + ':audio-v1')
+  const paths = new Set((await cache.keys()).map(request => request.url))
+  packIndex ??= await buildPackIndex(registration.scope)
+  return { cache, packs: packIndex, paths }
 }
 let localSpeech = false
+let removingAudio = false
 function downloadControls() {
   const pause = $('[data-act="pauseDownload"]')
   const remove = $('[data-act="removeAudio"]')
@@ -1858,7 +1862,8 @@ function downloadControls() {
   pause.disabled = pauseDownload
   pause.textContent = pauseDownload ? '暂停中…' : '暂停下载'
   remove.hidden = downloading || !localSpeech
-  $('[data-act="offline"]').disabled = downloading
+  remove.disabled = removingAudio
+  $('[data-act="offline"]').disabled = downloading || removingAudio
 }
 function offlineStatus(value) {
   offline = value
@@ -1866,23 +1871,46 @@ function offlineStatus(value) {
   if (target) target.textContent = value
   downloadControls()
 }
-async function showDownloadStatus() {
+function audioSize(bytes) {
+  return (bytes / 1e6).toFixed(1) + ' MB'
+}
+async function showDownloadStatus(message) {
   if (downloading || !navigator.serviceWorker?.controller) return
   const data = await speechPacks()
   if (!data || downloading) return
   const { packs, paths } = data
-  const count = [...packs.keys()].filter((path) => paths.has(path)).length
+  let count = 0, bytes = 0, missing = 0
+  for (const [path, size] of packs) {
+    bytes += size
+    if (paths.has(path)) count++
+    else missing += size
+  }
   localSpeech = count > 0 || [...paths].some(path => new URL(path).pathname.endsWith('.bin'))
   const total = packs.size
-  const missing = [...packs].reduce((size, [name, bytes]) => size + (paths.has(name) ? 0 : bytes), 0)
-  const size = (missing / 1e6).toFixed(1) + ' MB'
-  if (count === total) offlineStatus('语音包已就绪 · 检查完整性')
-  else if (count) offlineStatus('继续下载 · ' + count + ' / ' + total + ' · ' + size)
-  else offlineStatus('下载离线语音包 · ' + size)
+  const hint = $('.packSize')
+  if (hint) {
+    hint.textContent = '共 ' + audioSize(bytes) + '，还需下载 ' + audioSize(missing)
+    navigator.storage?.estimate?.().then(({ quota, usage }) => {
+      if (quota - usage < missing) hint.textContent += '。可用空间可能不足，请先清理空间。'
+    }).catch(() => {})
+  }
+  if (message) offlineStatus(message)
+  else if (count === total) offlineStatus('语音包已就绪 · 检查完整性')
+  else if (count) offlineStatus('继续下载 · ' + count + ' / ' + total + ' · ' + audioSize(missing))
+  else offlineStatus('下载离线语音包 · ' + audioSize(bytes))
 }
 let pauseDownload = false
+async function validAudioPack(response, path, size) {
+  if (!response?.ok) return false
+  const bytes = await response.arrayBuffer()
+  if (bytes.byteLength !== size) return false
+  const expected = /-([a-f0-9]{16})\.bin$/.exec(path)?.[1]
+  if (!expected) return true
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  return Array.from(hash.subarray(0, 8), x => x.toString(16).padStart(2, '0')).join('') === expected
+}
 async function download() {
-  if (downloading) return
+  if (downloading || removingAudio) return
   if (location.protocol === 'file:') return notify('离线版已包含全部内置语音')
   if (!navigator.serviceWorker?.controller) return notify('离线功能尚未就绪，请联网刷新后重试')
   pauseDownload = false
@@ -1896,33 +1924,41 @@ async function download() {
       return notify('离线功能尚未就绪，请联网刷新后重试')
     }
     const { cache, packs } = data
-    const queue = [...packs.entries()]
-    let completed = 0
+    const queue = packs.entries()
+    let completed = 0, failed = false, lastPaint = 0
     async function processNext() {
-      while (queue.length && !pauseDownload) {
-        const [path, size] = queue.shift()
+      while (!pauseDownload && !failed) {
+        const next = queue.next()
+        if (next.done) return
+        const [path, size] = next.value
         const cached = await cache.match(path)
-        if (!cached || (await cached.arrayBuffer()).byteLength !== size) {
+        if (!await validAudioPack(cached, path, size)) {
           if (cached) await cache.delete(path)
-          const response = await fetch(path)
-          if (!response.ok || (await response.arrayBuffer()).byteLength !== size || !(await cache.match(path))) {
+          const response = await fetch(path, { signal: AbortSignal.timeout?.(30000) })
+          if (!await validAudioPack(response, path, size) || !(await cache.match(path))) {
             await cache.delete(path)
             throw Error()
           }
         }
         localSpeech = true
-        offlineStatus('检查与下载 ' + ++completed + ' / ' + packs.size)
+        completed++
+        const now = performance.now()
+        if (completed === 1 || now - lastPaint >= 150) {
+          offlineStatus('检查与下载 ' + completed + ' / ' + packs.size)
+          lastPaint = now
+        }
       }
     }
-    const results = await Promise.allSettled([processNext(), processNext(), processNext()])
-    if (results.some((result) => result.status === 'rejected')) throw Error()
-    offlineStatus(queue.length ? '已暂停 · 继续下载' : '语音包已就绪 · 检查完整性')
+    await Promise.all(Array.from({ length: 3 }, () => processNext().catch(() => { failed = true })))
+    if (failed) throw Error()
+    offlineStatus(completed < packs.size ? '已暂停 · 继续下载' : '语音包已就绪 · 检查完整性')
   } catch {
     offlineStatus('下载中断 · 继续下载')
   }
   downloading = false
   downloadControls()
   notify(offline)
+  showDownloadStatus(offline).catch(() => {})
 }
 let slowLine = false
 
@@ -2329,7 +2365,12 @@ function act(action, button, event, ready = false) {
     case 'removeAudio':
       if (downloading) return notify('请先暂停下载')
       if (!window.confirm('移除本机的离线发音？学习记录会保留，之后可以重新下载。')) break
-      clearAudio().catch(() => notify('请稍后重试'))
+      removingAudio = true
+      downloadControls()
+      clearAudio().catch(() => notify('请稍后重试')).finally(() => {
+        removingAudio = false
+        downloadControls()
+      })
       break
     case 'sound': {
       // Try a pronunciation for this card only. Never overwrite an account preference.
@@ -2606,7 +2647,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=32brook6flow', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=33yaji1', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }

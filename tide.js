@@ -601,9 +601,9 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     }
     const tabs = from in routes && to in routes
     const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
-    // Keep the bottom row clear of the mobile dock while returning from study.
+    // The study controls are usable from the first frame. Only the companion moves.
     const offset = tabs ? 'translateX(' + direction * 15 + 'px)' :
-      to === 'study' ? 'translateY(6px)' : 'translateY(-4px)'
+      to === 'study' ? 'none' : 'translateY(-4px)'
     entrance = animate(main,[{ opacity:.29, transform:offset },{opacity:1,transform:'none'}],225)
     // Work only on the artwork; all targets stay fixed while a screen settles.
     const art = main.querySelectorAll('.drill .fd-tool, .shelf .cover, .journal .week, .finish .totals')

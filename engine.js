@@ -138,6 +138,7 @@ export function mastered(c) {
 // Do not grade spelling distinctions on identical or near-indistinguishable audio.
 const sameRecording = [
   ['accessary', 'accessory'],
+  ['draw', 'drawer'],
   ['equip', 'equipe'],
   ['precede', 'proceed'],
 ]
