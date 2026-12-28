@@ -2197,6 +2197,13 @@ function act(action, button, event, ready = false) {
       const delta = to - (historyIndex ?? s.session.index)
       if (delta) browseWord(delta)
       else main.querySelector('.browseAll')?.focus({preventScroll:true})
+      // The animated fallback keeps the page inert until the dialog closes.
+      if (modal.open) {
+        const target = delta ? $('#spelling') || $('.flash') : $('.browseAll')
+        modal.addEventListener('close', () => {
+          if (!modal.open && target?.isConnected) target.focus({preventScroll:true})
+        }, {once:true})
+      }
       break
     }
     case 'peekMeaning':
