@@ -15,17 +15,27 @@ export function silence() {
   update('idle')
 }
 
-// Keep timeouts active while reading the body, as a response can stall after headers.
+// Measure inactivity, not the total transfer time of a pack on a slow link.
 async function boundedAsset(path, signal, wait) {
   const control = new AbortController()
   const stop = () => control.abort()
   if (signal?.aborted) stop()
   signal?.addEventListener('abort', stop, { once: true })
-  const timer = setTimeout(stop, wait)
+  let timer = setTimeout(stop, wait)
   try {
-    const response = await fetch(path, { signal: control.signal })
+    const headers = path.endsWith('.bin') ? { 'X-Yaji-Playback': '1' } : {}
+    const response = await fetch(path, { signal: control.signal, headers })
     if (!response.ok) throw Error('Audio unavailable')
-    return await response.arrayBuffer()
+    if (!response.body) return await response.arrayBuffer()
+    const reader = response.body.getReader()
+    const chunks = []
+    while (true) {
+      clearTimeout(timer)
+      timer = setTimeout(stop, wait)
+      const { value, done } = await reader.read()
+      if (done) return new Blob(chunks).arrayBuffer()
+      chunks.push(value)
+    }
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', stop)
