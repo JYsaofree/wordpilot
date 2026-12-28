@@ -16,14 +16,14 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=34yaji1'
-import * as guest from './storage.js?v=35flow1'
-import * as engine from './engine.js?v=34yaji1'
-import { offlineIdentity } from './cloud/auth.mjs?v=35flow1'
-import { createPanel } from './cloud/panel.mjs?v=35flow1'
-import { YajiBuddy, YajiField } from './buddy.js?v=35flow1'
-import { installTide } from './tide.js?v=35flow1'
-import { speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=35flow1'
+} from './engine.js?v=35lake1'
+import * as guest from './storage.js?v=35lake1'
+import * as engine from './engine.js?v=35lake1'
+import { offlineIdentity } from './cloud/auth.mjs'
+import { createPanel } from './cloud/panel.mjs?v=35lake1'
+import { YajiBuddy, YajiField } from './buddy.js?v=35lake1'
+import { installTide } from './tide.js?v=35lake1'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=35lake1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -56,9 +56,9 @@ const labels = {
   reverse: '看释义，回想单词',
   spell: '看中文写英文',
   listen: '听发音选单词',
-  blank: '在语境中回忆单词',
+  blank: '用语境记单词',
   errors: '集中复习易错词',
-  random: '随机抽取本书单词',
+  random: '本书随机抽词',
   stage: '测验本书已学词汇',
   stars: '回顾已收藏的单词',
 }
@@ -154,7 +154,7 @@ const systemNight = matchMedia('(prefers-color-scheme: dark)')
 // Motion is local to this screen. It is never written into study snapshots.
 const deviceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const reduceMotion = new EventTarget()
-let windMode = 'system'
+let windMode = 'system', tour
 try {
   const saved=localStorage.getItem('yaji:wind')
   if (['quiet','full'].includes(saved)) windMode=saved
@@ -168,6 +168,172 @@ function windState() {
 }
 windState()
 deviceMotion.addEventListener('change',windState)
+function movementMenu() {
+  const option = (id,text) => btn('wind '+id,text,id===windMode ? 'chosen' : '')
+  const canPlay=Object.hasOwn(nav,page)
+  show('动效',`<div class="motionPrefs">
+    <div class="waveSample" aria-hidden="true"><i></i><b>${icon('house',21)}</b><b>${icon('library-big',21)}</b><b>${icon('dumbbell',21)}</b><b>${icon('chart-no-axes-combined',21)}</b></div>
+    <div class="windOptions">${option('system','跟随系统')}${option('full','完整动效')}${option('quiet','减少动效')}</div>
+    <p>${reduceMotion.matches ? '当前已减少动效。选择「完整动效」可在这台设备上开启。' : '点按或拖动底栏切换页面。向下滚动，底栏会收至左下角，上滑或轻点即可展开。'}</p>
+    ${canPlay ? btn('runTour',icon('play',18)+(reduceMotion.matches?'仅本次播放演示':'播放动效演示'),'primary wide') : ''}
+  </div>`,'movementPanel')
+}
+// WAAPI layers use the actual button as the origin. No screenshots or body clones.
+function breakDay(button) {
+  if (reduceMotion.matches) return
+  const box=button.getBoundingClientRect()
+  const ring = document.createElement('div')
+  ring.className='dayRipple'
+  ring.setAttribute('aria-hidden','true')
+  ring.style.left=box.x+box.width/2+'px'
+  ring.style.top=box.y+box.height/2+'px'
+  document.body.append(ring)
+  const anim = ring.animate([{transform:'scale(.01)',opacity:.8},{opacity:.44,offset:.46},{transform:'scale(1)',opacity:0}],{duration:730,easing:'cubic-bezier(.16,.7,.24,1)'})
+  anim.oncancel=anim.onfinish=()=>ring.remove()
+}
+function petals(button) {
+  if (reduceMotion.matches || !button?.isConnected) return
+  const b=button.getBoundingClientRect()
+  for (let i=0;i<10;i++) {
+    const el=document.createElement('i')
+    el.className='popLeaf'
+    el.style.cssText='left:'+(b.left+b.width/2)+'px;top:'+(b.top+b.height*.4)+'px;--n:'+i
+    el.setAttribute('aria-hidden','true')
+    document.body.append(el)
+    const a=i*2.4, x=Math.cos(a)*(40+b.width*.56),y=Math.sin(a)*34-64
+    const move=(k,l)=>'translate('+x*k+'px,'+(y*k+l)+'px) rotate('+((i%2?1:-1)*k*230)+'deg) scale('+Math.min(1,k*2)+')'
+    const animation=el.animate([{transform:move(.12,10),opacity:0},{transform:move(.68,0),offset:.32,opacity:1},{transform:move(1,14),offset:.7,opacity:.95},{transform:move(1.25,48),opacity:0}],{duration:720+28*i,easing:'ease-out'})
+    animation.oncancel=animation.onfinish=()=>el.remove()
+  }
+}
+function landscape(to, from) {
+  if (reduceMotion.matches || to==='study' || to===from) return
+  const lift=(el,y=17,delay=0)=>tide.animate(el,[
+    {opacity:.43,translate:'0 '+y+'px',scale:.972},
+    {opacity:1,translate:'0 -1.7px',scale:1.002,offset:.74},
+    {opacity:1,translate:'none',scale:1}
+  ],340,delay)
+  const targets={
+    home:'.sunDate,.vistaCopy h1,.workload,.workbench .kitIcon,.reader .cover,.goalRing',
+    library:'.title, .personal, .shelf',
+    practice:'.title,.kit,.contrastStart,.shortcut',
+    stats:'.title,.overview>div,.retention,.insights>section,.calendar,.firstPage',
+    finish:'.finishScene,.scoreStrip > *, .finish .primary'
+  }
+  if(targets[to]) [...main.querySelectorAll(targets[to])].slice(0,13).forEach((el,i)=>lift(el, 14, Math.min(150, i * 28)))
+  if(to==='home') {
+    const svg=main.querySelector('.vista .glider')
+    tide.animate(svg,[{translate:'-150% 55%',rotate:'-22deg',scale:.4,opacity:0},{translate:'-57% -15%',rotate:'12deg',scale:.8,opacity:1,offset:.55},{translate:'-18% 8%',rotate:'10deg',scale:.96,offset:.8},{translate:'0 0',rotate:'0deg',scale:1}],930,45)
+    if(!from) {
+      tide.animate(document.querySelector('.flowDock'),[{opacity:0}, {opacity:1}], 260)
+    }
+  }
+  if (from==='study' && Object.hasOwn(nav,to)) {
+    tide.animate(document.querySelector('.flowDock'),[{translate:'0 58px',opacity:0,scale:.78},{translate:'0 -3px',opacity:1,scale:1.01,offset:.75},{translate:'none',scale:1}],400)
+  }
+  if (to==='finish') petals(main.querySelector('.yj-finish'))
+}
+// The tour invokes the four real routes. It never begins, rates or changes a lesson.
+function playTrail() {
+  tour?.abort()
+  const controller=tour=new AbortController()
+  const {signal}=controller
+  const temporary=reduceMotion.matches, savedChoice=windMode
+  if(temporary){windMode='full';windState()}
+  const arrived=page
+  const trail=document.createElement('button')
+  trail.type='button'
+  trail.className='watchTrail'
+  trail.innerHTML=`<i></i><span></span>${icon('x',16)}`
+  document.body.append(trail)
+  const dot=document.createElement('span')
+  dot.className='trailDot'
+  dot.setAttribute('aria-hidden','true')
+  document.body.append(dot)
+  const label=trail.querySelector('span')
+  const stop=()=>controller.abort()
+  for(const key of ['pointerdown','keydown','wheel','touchstart','pagehide'])
+    window.addEventListener(key,stop,{capture:true,passive:true,signal})
+  window.addEventListener('blur',stop,{signal})
+  document.addEventListener('visibilitychange',stop,{signal})
+  trail.addEventListener('click',stop,{signal})
+  const timers=[]
+  signal.addEventListener('abort',()=>{
+    for(const id of timers) clearTimeout(id)
+    trail.remove()
+    dot.remove()
+    if(temporary){windMode=savedChoice;windState()}
+    if(tour===controller)tour=undefined
+  })
+  function cue(ms, name, callback) {
+    timers.push(setTimeout(()=>{
+      if (signal.aborted || modal.open || document.hidden) return stop()
+      if(name) label.textContent=name
+      callback()
+    },ms))
+  }
+  function pulse(target) {
+    if(!target)return
+    const b=target.getBoundingClientRect()
+    dot.style.left=(b.left+b.width/2)+'px'
+    dot.style.top=(b.top+b.height/2)+'px'
+    tide.animate(dot,[{opacity:1,scale:.25},{opacity:.78,scale:1},{opacity:0,scale:1.7}],590)
+  }
+  function tab(where) {
+    pulse(document.querySelector('nav button[data-act="go '+where+'"]'))
+    go(where)
+  }
+  let traceFrame
+  const cleanup=()=>{
+    cancelAnimationFrame(traceFrame)
+    tide.clearLight()
+    if(displayRoot.dataset.demoSky){delete displayRoot.dataset.demoSky;head()}
+  }
+  signal.addEventListener('abort',cleanup)
+  function sweep(){
+    const start=performance.now()
+    const a=main.querySelector('.kit'),b=main.querySelectorAll('.kit')[1]
+    if(!a||!b)return
+    const r=a.getBoundingClientRect(),s=b.getBoundingClientRect()
+    if(r.top>=innerHeight-85) return
+    dot.classList.add('guiding')
+    function follow(now){
+      const u=Math.min(1,(now-start)/1330)
+      const x=r.left+r.width*.12+u*(s.right-s.width*.15-r.left-r.width*.12)
+      const y=Math.min(innerHeight-105,r.top+r.height*(.47+Math.sin(u*6.28)*.22))
+      dot.style.left=x+'px'
+      dot.style.top=y+'px'
+      tide.sample({clientX:x,clientY:y},false)
+      if (u<1) traceFrame=requestAnimationFrame(follow)
+      else{dot.classList.remove('guiding');tide.clearLight()}
+    }
+    traceFrame=requestAnimationFrame(follow)
+  }
+  label.textContent='轻点纸飞机'
+  if (arrived!=='home') go('home')
+  else window.scrollTo(0,0)
+  cue(1020,'放飞纸飞机',()=>{const plane=main.querySelector('.courier');pulse(plane);plane?.click()})
+  cue(2480,'昼夜切换',()=>{
+    const button=document.querySelector('[data-act=theme]')
+    pulse(button)
+    const shade=themeNow()==='light'?'dark':'light'
+    switchSky(button,shade,()=>{if(!signal.aborted){displayRoot.dataset.demoSky=shade;head()}})
+  })
+  cue(4570,'跟手光照',sweep)
+  cue(6120,'跨栏切换',()=>tab('stats'))
+  cue(7820,'反向切换',()=>tab('library'))
+  cue(9450,'向下收起',()=>{
+    const n=Math.min(315,document.documentElement.scrollHeight-innerHeight)
+    if(n>40)window.scrollTo({top:n,behavior:'smooth'})
+    else tide.fold(true)
+  })
+  cue(11100,'轻点展开',()=>{pulse(document.querySelector('.flowPocket'));tide.fold(false)})
+  cue(12280,'练习入场',()=>tab('practice'))
+  cue(14170,'返回'+nav[arrived][0],()=>tab(arrived))
+  cue(15700,'',stop)
+}
+
+
 function displayMode() {
   return displayRoot.dataset.appearance === 'system' ? 'system' : s.theme
 }
@@ -177,6 +343,7 @@ function selectDisplay(value) {
   if (value !== 'system') s.theme = value
 }
 function themeNow() {
+  if (displayRoot.dataset.demoSky) return displayRoot.dataset.demoSky
   return displayMode() === 'system' ? (systemNight.matches ? 'dark' : 'light') : s.theme
 }
 let paletteTimer
@@ -187,8 +354,8 @@ function paintTheme() {
     displayRoot.classList.add('changingPalette')
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
-  if (displayRoot.dataset.theme !== value) displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0c1c22' : '#f7f7ef'
+  displayRoot.dataset.theme = value
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(displayRoot).getPropertyValue('--bg').trim()
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -201,6 +368,149 @@ systemNight.addEventListener('change', () => {
 
 YajiBuddy.attach(main, reduceMotion, modal)
 const tide = installTide({ main, modal, routes: nav, go, reduced: reduceMotion, browse: browseWord })
+// Make the paper follow a pointer a short way without moving the hit target.
+function registerLake(){
+  let surface,frame,point
+  const clear=()=>{
+    cancelAnimationFrame(frame)
+    surface?.style.removeProperty('--lean')
+    surface?.style.removeProperty('--pitch')
+    surface=point=frame=undefined
+  }
+  function move(e){
+    if (reduceMotion.matches || !e.isPrimary || modal.open) return
+    const place=e.target.closest?.('.vista')
+    if(!place) { if(surface)clear(); return }
+    surface=place
+    point=e
+    if(!frame) frame=requestAnimationFrame(()=>{
+      frame=undefined
+      const r=surface.getBoundingClientRect()
+      if(!r.width||!r.height)return
+      surface.style.setProperty('--lean',((point.clientX-r.left)/r.width-.5).toFixed(3))
+      surface.style.setProperty('--pitch',((point.clientY-r.top)/r.height-.5).toFixed(3))
+    })
+  }
+  for(const key of ['pointermove','pointerdown']) main.addEventListener(key,move,{passive:true})
+  main.addEventListener('pointerleave',clear)
+  for(const key of ['pointerup','pointercancel']) window.addEventListener(key,e=>{if(e.pointerType!=='mouse') clear()},{passive:true})
+  window.addEventListener('blur',clear)
+  reduceMotion.addEventListener('change',clear)
+}
+registerLake()
+
+let changingLight
+// Only a drag that begins on the paper claims the pointer. The surrounding
+// scenery and sentence panels still belong to the browser's scroller.
+function flyPaper(){
+  let drag, suppress, landing
+  const end=(e,aborted=false)=>{
+    if(!drag||e?.pointerId!=null&&drag.id!==e.pointerId)return
+    const {control,art,id,dx,dy,active,stroke}=drag
+    drag=null
+    if(control.hasPointerCapture(id))control.releasePointerCapture(id)
+    if (aborted || active) suppress = {control, until:performance.now()+430}
+    if (!active) return
+    control.classList.remove('flying')
+    stroke?.remove()
+    const start=art.style.transform
+    art.style.removeProperty('transform')
+    if(aborted||reduceMotion.matches||!art.isConnected)return
+    const k=Math.min(1,Math.hypot(dx,dy)/130)
+    landing=art.animate([
+      {transform:start},
+      {transform:'translate('+dx*.33+'px,'+(dy*.46-18*k)+'px) rotate(-9deg)',offset:.38},
+      {transform:'translate('+(-dx*.046)+'px,3px) rotate(4deg)',offset:.72},
+      {transform:'none'}
+    ],{duration:420+k*230,easing:'cubic-bezier(.17,.6,.24,1)'})
+  }
+  main.addEventListener('pointerdown',e=>{
+    const control=e.target.closest?.('.courier')
+    if (!control || e.button !== 0 || !e.isPrimary) return
+    end(null,true)
+    landing?.cancel()
+    suppress=null
+    if (reduceMotion.matches) return
+    const art=control.querySelector('.airPost')
+    for(const a of art.getAnimations())a.cancel()
+    const r=art.getBoundingClientRect(), scene=control.closest('.vista').getBoundingClientRect()
+    drag={id:e.pointerId,control,art,x:e.clientX,y:e.clientY,r,scene,dx:0,dy:0}
+    control.setPointerCapture(e.pointerId)
+  })
+  main.addEventListener('pointermove',e=>{
+    if(!drag||drag.id!==e.pointerId)return
+    const {r,scene,control,art}=drag
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+    if(!drag.active){
+      if(Math.hypot(dx,dy)<6)return
+      drag.active=true
+      control.classList.remove('fingerDown')
+      control.classList.add('flying')
+      const stroke=document.createElementNS('http://www.w3.org/2000/svg','svg')
+      stroke.setAttribute('viewBox','0 0 '+scene.width+' '+scene.height)
+      stroke.setAttribute('aria-hidden','true')
+      stroke.setAttribute('class','wake')
+      stroke.innerHTML='<path stroke="white" stroke-width="2.6" stroke-dasharray="5 8" stroke-linecap="round" fill="none"/>'
+      drag.stroke=stroke
+      control.closest('.vista').append(stroke)
+    }
+    drag.dx=Math.min(scene.right-r.right+1,Math.max(scene.left-r.left+4,dx))
+    drag.dy=Math.min(scene.bottom-r.bottom+2,Math.max(scene.top-r.top+4,dy))
+    const x=r.left-scene.left+r.width*.43,y=r.top-scene.top+r.height*.58
+    const a=Math.max(-28,Math.min(32,dy*.27))
+    art.style.transform='translate('+drag.dx+'px,'+drag.dy+'px) rotate('+a+'deg)'
+    drag.stroke.firstChild.setAttribute('d','M'+x+' '+y+'q'+drag.dx*.35+' '+(drag.dy*.5+Math.min(80,Math.abs(dx)*.31))+' '+drag.dx+' '+drag.dy)
+  },{passive:true})
+  window.addEventListener('pointerup',e=>end(e),true)
+  for(const name of ['pointercancel','lostpointercapture'])window.addEventListener(name,e=>end(e,true),true)
+  for(const name of ['resize','scroll','blur','pagehide'])window.addEventListener(name,()=>end(null,true),{passive:true})
+  reduceMotion.addEventListener('change',()=>end(null,true))
+  document.addEventListener('visibilitychange',()=>end(null,true))
+  document.addEventListener('click',e=>{
+    if(suppress&&e.detail&&performance.now()<=suppress.until&&suppress.control.contains(e.target)){
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      suppress=null
+    }
+  },true)
+}
+flyPaper()
+
+
+function switchSky(button,nextTheme,temporaryFlip) {
+  const flip=temporaryFlip || (()=>{
+    selectDisplay(nextTheme)
+    const restoreFocus=button.matches(':focus-visible')
+    head()
+    if (restoreFocus) $('[data-act=theme]').focus({preventScroll:true})
+    persist()
+  })
+  if (reduceMotion.matches || !document.startViewTransition || changingLight) {
+    changingLight?.skipTransition()
+    breakDay(button)
+    flip()
+    return
+  }
+  const r=button.getBoundingClientRect(), x=r.x+r.width/2,y=r.y+r.height/2
+  const edge=Math.hypot(Math.max(innerWidth-x,x),Math.max(innerHeight-y,y))
+  const root=document.documentElement
+  root.style.setProperty('--origin-x',x+'px')
+  root.style.setProperty('--origin-y',y+'px')
+  root.style.setProperty('--to-edge',Math.ceil(edge)+'px')
+  root.classList.add('skyChange')
+  let applied=false
+  const commit=()=>{if(!applied){applied=true;flip()}}
+  try{
+    const swap=changingLight=document.startViewTransition(commit)
+    swap.ready.catch(()=>{})
+    swap.finished.catch(commit).finally(()=>{
+      if(changingLight===swap){changingLight=null;root.classList.remove('skyChange')}
+    })
+  }catch {root.classList.remove('skyChange');changingLight=null;commit()}
+}
+reduceMotion.addEventListener('change',()=>changingLight?.skipTransition())
+
+
 function head() {
   paintTheme()
   // Preserve the rail, focus and in-flight gestures during screen and sync updates.
@@ -211,7 +521,7 @@ function head() {
         .map(([id, [text, i]]) => btn('go ' + id, icon(i, 20) + '<span>' + text + '</span>'))
         .join('')}</nav>
       <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
-      ${web ? cloud.badge : ''}${ib('theme', 'moon', '切换到深色模式')}${ib('settings', 'settings', '设置')}</div></div>`
+      ${btn('movement','<i aria-hidden="true"><b></b><b></b><b></b><b></b></i><span>动效</span>','windSwitch','动效与演示')}${web ? cloud.badge : ''}${ib('theme', 'moon', '切换到深色模式')}${ib('settings', 'settings', '设置')}</div></div>`
   }
   tide.select(page)
   const toggle = $('[data-act=theme]')
@@ -238,7 +548,7 @@ function show(title, body, cls = '') {
   }
   modal.scrollTop = 0
 }
-function go(to, {focusNavigation = false, restoreView, afterRender} = {}) {
+function go(to, {focusNavigation = false} = {}) {
   $('#toast').classList.remove('show')
   silence()
   tide.closeDialog(modal)
@@ -247,30 +557,27 @@ function go(to, {focusNavigation = false, restoreView, afterRender} = {}) {
   const from = document.body.dataset.page
   const turnFrom = from === 'study' && to === 'study' ? tide.glide() : null
   const garden = from === 'home' && to === 'study' && !reduceMotion.matches
-    ? main.querySelector('.currentBook .yj-body')?.getBoundingClientRect() : null
+    ? main.querySelector('.postRoute .airPost')?.getBoundingClientRect() : null
   tide.navigate(from, to, () => {
     if (failed) return
     if (page === 'study') tick()
-    if (restoreView && to === 'stats') monthOffset = restoreView.month
-    else if (page !== 'stats') monthOffset = 0
+    if (page !== 'stats') monthOffset = 0
     page = to
     historyIndex = null
     savedReading = null
     if (canApply()) cloud.schedule()
+    document.body.dataset.page = page
     answer = page === 'study' ? s.session.feedback || null : null
-    if (from !== page || page !== 'study') {
-      document.body.dataset.page = page
-      head()
-      document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
-    }
+    head()
+    document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
     main.innerHTML = { home, library, practice, stats, study, finish }[page]()
-    window.scrollTo(0, restoreView?.top ?? 0)
+    window.scrollTo(0, 0)
     if (page === 'study') readyQuestion()
     else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
     tide.enter(from, to, garden)
+    landscape(to, from)
     if (turnFrom) tide.land(turnFrom, 1)
     if (focusNavigation) $('nav [data-act="go ' + to + '"]')?.focus({preventScroll:true})
-    afterRender?.()
   })
 }
 function shortcut(m) {
@@ -280,7 +587,9 @@ function shortcut(m) {
     if (count) description = count + ' 个错词'
     else if (page === 'practice') description = '暂无错词'
   }
-  return btn('start ' + m, YajiField.tool(m) + `<div>${modes[m]}<small>${description}</small></div>`, 'drill')
+  return btn('start ' + m, `<div><b>${modes[m]}</b><small>${esc(description)}</small></div>
+    <span class="kitIcon">${YajiField.tool(m)}</span>
+    <span class="kitGo" aria-hidden="true">${icon('arrow-right',16)}</span>`, 'drill kit')
 }
 function week() {
   const offset = (new Date().getDay() + 6) % 7
@@ -340,7 +649,7 @@ function openMail() {
   const busy = new Set((s.session?.items || []).map(item => item.k))
   const pool = keys(s.book).filter(k => !busy.has(k) && word(k)?.zh)
   if (!pool.length) {
-    notify(s.session ? '先学完这一组，再来收信吧' : '收进几个单词后，小兔就能寄信啦')
+    notify(s.session ? '先学完这一组，再来收信吧' : '收进几个单词后，就能收到来信了')
     return
   }
   const dayNumber = Math.floor(Date.parse(day()) / 86400000)
@@ -363,7 +672,7 @@ function displayMail() {
   const k = mail[letterNo]
   const entry = word(k)
   if (!entry) return tide.closeDialog(modal)
-  show('小兔来信', `<div class="fd-letter">
+  show('湖畔来信', `<div class="fd-letter">
     <div class="fd-postmark"><span>${esc(name(s.book))}</span><span>${letterNo + 1} / ${mail.length}</span></div>
     <div class="fd-card">
       <div class="fd-cardFace">${YajiField.trail}${YajiField.seal}
@@ -395,17 +704,9 @@ function unfoldLetter() {
   if (overflow > 0) modal.scrollBy(0, overflow)
 }
 
-function greeting(message) {
-  return `<button class="greet" data-act="greet" aria-label="和小兔打招呼，按住可以摸摸头" aria-expanded="false">
-          <span hidden role="status">${esc(message)}</span>
-        </button>`
-}
-
 function readingBuddy(message) {
-  return `<div class="bookPlate budGarden yj-small">
-    ${YajiBuddy.draw('garden', s.days[day()]?.new || 0, s.goal)}
-    ${greeting(message)}
-  </div>`
+  return `<button type="button" class="paperBadge" data-act="greet" aria-expanded="false" aria-label="纸飞机提示">
+    ${YajiBuddy.draw('folio')}<span role="status" hidden>${esc(message)}</span></button>`
 }
 
 function home() {
@@ -419,11 +720,10 @@ function home() {
   let title = '今日计划完成'
   let action = '自由练习'
   let hint = '今天新学了 ' + (today.new || 0) + ' 个词'
-  let message = '辛苦啦，明天见'
+
   if (session) {
     title = `这组还剩 <span class="taskCount"><em>${session.items.length - session.index}</em> 词</span>`
     action = '继续学习'
-    message = session.index ? '接着上次的进度来吧' : '从这组的第一个词开始吧'
     const bookLabel =
       session.book && session.book !== s.book && session.mode === 'learn'
         ? name(session.book) + ' · '
@@ -436,21 +736,17 @@ function home() {
     title = `先复习 <span class="taskCount"><em>${due}</em> 个旧词</span>`
     action = '开始复习'
     hint = '到期复习 · 本组 ' + Math.min(due, s.batch) + ' 词'
-    message = '先看看还记得多少'
   } else if (!total) {
     title = '写下第一个词'
     action = '添加单词'
     hint = '支持批量粘贴单词和释义'
-    message = '想把哪个词收进来？'
   } else if (remaining) {
     title = `今日学 <span class="taskCount"><em>${remaining}</em> 个新词</span>`
     action = '开始学习'
     hint = remaining > s.batch ? '分 ' + Math.ceil(remaining / s.batch) + ' 组学完 · 本组 ' + s.batch + ' 词' : '本组 ' + remaining + ' 词'
-    message = '一起学完这组吧'
   } else if (learned === total) {
     title = '这本词书学完了'
     hint = '切换词书或巩固已学单词'
-    message = '整本都学完啦！'
   }
   let bookCount = total ? fmt(total) + ' 个单词' : '待添加单词'
   if (learned) bookCount = '已学 ' + fmt(learned) + ' / ' + fmt(total) + ' 词'
@@ -459,49 +755,68 @@ function home() {
   const weak = weakWords()
   const next = due ? '' : upcoming()
   const completed = today.new || today.answers || today.review
+  const goalProgress = Math.min(100, percent(today.new || 0, s.goal))
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
   return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
-  <section class="todayGrid hero" data-due="${due}">
-  ${YajiField.field}
-  <div class="todayHeading row"><p class="dateline">${icon('sprout',16)}${date}</p>
-    ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
-  </div>
-    <div class="agenda">
+  <section class="hero vista" data-due="${due}">
+    <div class="alpine" aria-hidden="true">
+      <span class="lakeSky"></span><span class="morningMist"></span>
+      <div class="gleams">${Array.from({length:14},(_,i)=>`<i style="--x:${34+(i*23)%59}%;--y:${18+(i*31)%70}%;--t:${-(i*.47).toFixed(2)}s;--size:${4+(i*7)%9}px"></i>`).join('')}</div>
+      <svg class="geese" viewBox="0 0 132 52" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+        ${[[14,16,1],[65,6,.59],[92,32,.76]].map(([x,y,z])=>`<g transform="translate(${x} ${y}) scale(${z})"><path d="M-13 0Q-4 0 0 8Q5 0 14 0"/></g>`).join('')}
+      </svg>
+    </div>
+    <div class="vistaCopy">
+      <div class="sunDate">${icon('sun',18)}${icon('moon',18)}<span>${date}</span></div>
       <h1>${title}</h1>
-      <div class="taskDetail"><span>${esc(hint)}</span>${session?.index ? bar(session.index, session.items.length) : ''}</div>
+      <div class="workload"><span>${esc(hint)}</span>${session?.index ? bar(session.index, session.items.length) : ''}</div>
+      <div class="startRow">${btn('daily', '<span>' + action + '</span>' + icon('arrow-right', 23), 'primary big')}
+      ${btn('plan', icon('sliders-horizontal', 17) + '<span>计划</span>', 'editPlan', '调整计划')}</div>
     </div>
-    ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
-    <div class="currentBook">
-      <div class="bookPlate budGarden">
-        ${YajiBuddy.draw('garden', today.new || 0, s.goal, true)}
-        ${YajiField.butterfly}
-        ${total ? btn('mail', YajiField.seal + '<span>拆信</span>', 'fd-envelope', '拆开小兔来信') : ''}
-        ${btn('list ' + s.book, YajiField.coverArt(s.book) + books[s.book][1] + bookmark, 'cover ' + s.book, '打开' + name(s.book))}
-        ${greeting(message)}
-      </div>
-      <div class="bookCaption">
-        ${btn('list ' + s.book, '<b>' + name(s.book) + '</b><small>' + bookCount + '</small>', 'bookTitle')}
-        ${btn('switch', '换书' + icon('chevron-down', 16), 'link', '切换词书')}
-      </div>
+    <div class="postRoute">
+      <button type="button" class="courier" data-act="greet" aria-label="让纸飞机绕湖飞行">
+        <svg class="loopLine" aria-hidden="true" viewBox="0 0 400 140" fill="none">
+          <path class="stitched" d="M9 111C68 56 135 151 204 80C263 19 171 12 183 61C196 117 289 86 361 24" stroke="currentColor" stroke-linecap="round" stroke-width="3.2" stroke-dasharray="7 12"/>
+          <circle cx="9" cy="111" r="5" fill="currentColor"/>
+        </svg>
+        <span class="glider">${YajiBuddy.draw('garden')}</span>
+      </button>
     </div>
+    ${total ? btn('mail', YajiField.seal+'<span>今日来信</span>'+icon('chevron-right',16),'airmail','拆开今日来信') : ''}
+
+    <div class="windfall" aria-hidden="true">${[0,1,2,3,4].map(i=>`<span style="--i:${i}"><i></i></span>`).join('')}</div>
   </section>
   ${weak.length || next ? `<div class="todayPath">
     ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : '<span>· ' + esc(word(weak[0]).w) + '</span>'), 'link') : ''}
     ${next}
   </div>` : ''}
-  <section class="quick">
+  <div class="workbench"><section class="quick">
     <div class="row"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
     <div class="drills">${shortcuts.filter((mode) => mode !== 'random').map(shortcut).join('')}</div>
   </section>
-  ${completed ? `<section class="journal">
-    <div class="row"><h2>今日足迹</h2>${btn('go stats', '连续 ' + streak(s.days) + ' 天' + icon('chevron-right', 16), 'link')}</div>
-    <div class="totals">
+    <section class="reader">
+      <div class="row"><h2>正在学习</h2>
+      ${btn('switch', '换词书' + icon('chevron-down', 15), 'link', '切换词书')}</div>
+      ${btn('list ' + s.book, `
+      <span class="cover ${s.book}">${YajiField.coverArt(s.book)}${books[s.book][1]}${bookmark}</span>
+      <span class="bookTitle"><b>${name(s.book)}</b><small>${bookCount}</small>
+        ${bar(learned,total)}
+      </span>${icon('chevron-right',17)}`,'readingNow','打开' + name(s.book))}
+    </section>
+  </div>
+  <section class="rhythm" aria-label="本周学习">
+    <div class="flowSummary">
+      <span class="goalRing" style="--done:${goalProgress}%" aria-hidden="true">${icon('sprout',21)}</span>
+      <div><h2>本周足迹</h2><small>今日新学 ${today.new || 0} / ${s.goal} 词${today.review ? ' · 复习 ' + today.review + ' 词' : ''}</small></div>
+    </div>
+    <div class="week">${week()}</div>
+    ${btn('go stats', icon('chart-no-axes-combined',18) + (completed ? '连续 ' + streak(s.days) + ' 天' : '学习统计'), 'link flowStats', '查看学习统计')}
+    ${completed ? `<div class="totals">
       ${today.new ? btn('start learn', '新学 ' + today.new + ' / ' + s.goal) : ''}
       ${today.review ? btn('start review', '复习 ' + today.review + ' 词') : ''}
       ${btn('go stats', today.seconds >= 60 ? Math.floor(today.seconds / 60) + ' 分钟' : '不足 1 分钟')}
-    </div>
-    <div class="week">${week()}</div>
-  </section>` : ''}`
+    </div>` : ''}
+  </section>`
 }
 function bookRow(b, browse = false) {
   const learned = studied(b).length
@@ -514,7 +829,7 @@ function bookRow(b, browse = false) {
     ${browse && learned ? bar(learned, total) : ''}</span>`
   const volume = browse ? btn('list ' + b, label, 'inline volume', '查看单词 · ' + name(b))
     : `<span class="inline">${label}</span>`
-  return `<div class="row bookrow">${volume}
+  return `<div class="row bookrow" data-volume="${esc(b)}">${volume}
     ${btn('setbook ' + b, b === s.book ? icon('check', 16) + '学习中' : '选择', b === s.book ? 'textGreen' : 'sub')}
   </div>`
 }
@@ -531,7 +846,7 @@ function library() {
       ).join('')}
     </div>
     <div class="books shelves">${Object.keys(books)
-      .map((b) => `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
+      .map((b) => `<section data-book="${esc(b)}" class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
       .join('')}</div>
     ${btn('sources', '词库来源与许可', 'link sourceLink')}`
 }
@@ -1087,8 +1402,9 @@ function browseWord(step) {
       const translate = response.querySelector('.translate')
       if (saved.translation && translate) setTranslation(translate, true)
     }
-    readyQuestion(true, saved?.editor)
+    readyQuestion(true)
     if (saved) {
+      if (saved.editor != null) $('#spelling')?.setSelectionRange(saved.editor,saved.editor)
       response.scrollTop = saved.scroll
       main.querySelector('.paper').scrollTop = saved.paperScroll
       window.scrollTo(0, saved.pageY)
@@ -1237,7 +1553,7 @@ function companion(item) {
       ${tag ? btn('clue', item.hint ? '词性 · ' + esc(tag) : '看看词性', 'link') : ''}
       ${word(item.k).ex ? '<button class="link" data-act="context" aria-expanded="false">' + icon('book-open', 16) + '看看语境</button>' : ''}
     </div>
-    <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
+    <button class="companion" data-act="play" aria-label="听单词发音" title="听单词发音">
       ${YajiBuddy.draw('word')}
       <i class="yj-tone" aria-hidden="true">${icon('volume-2',14)}</i>
     </button>
@@ -1273,7 +1589,7 @@ function study() {
     </span></div>${bar(a.index, a.items.length)}
     <section class="panel flash ${shown ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
       <div class="paper" tabindex="0" aria-label="单词卡">
-        <div class="wordFace">${visible ? YajiField.trail : ''}
+        <div class="wordFace">${visible ? '<div class="inkScene" aria-hidden="true"></div>' : ''}
           <div class="row"><span class="tag">${icon('sprout', 16)} ${tag}</span>
           ${!shown && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : browsing ? '' : progress}
           ${visible ? star(k) : ''}</div>
@@ -1298,10 +1614,8 @@ function study() {
       ${lastBrowsable(a) ? '<span><kbd>← / →</kbd>换词</span>' : ''}<span><kbd>Esc</kbd>${browsing?'返回':'暂停'}</span>
     </div></div>`
 }
-function readyQuestion(returning = false, cursor) {
+function readyQuestion(returning = false) {
   const { index } = s.session
-  if (!index && !returning && !answer && Object.hasOwn(dict,current().k) &&
-      !navigator.connection?.saveData && navigator.onLine) voiceIndex(s.accent).catch(() => {})
   if (!returning && !answer && index && !reduceMotion.matches) {
     $('.session > .bar i').animate(
       [
@@ -1313,15 +1627,8 @@ function readyQuestion(returning = false, cursor) {
   }
   const input = $('#spelling')
   if (input) {
-    const focusInput = () => {
-      if (!input.isConnected || modal.open) return
-      input.focus()
-      const position = cursor ?? input.value.length
-      input.setSelectionRange(position, position)
-    }
-    // Firefox closes the outgoing dialog after its fallback exit animation.
-    if (modal.open) modal.addEventListener('close', focusInput, { once:true })
-    else focusInput()
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
   } else focusReadingStart($('.flash'))
   if (!returning && !answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
     play(current().k)
@@ -1341,17 +1648,13 @@ function reveal(grade, given = '') {
 }
 function refreshCard(revealed) {
   if (current().type === 'card') {
+    const previous = $('.wordFace')
     const content = document.createElement('template')
     content.innerHTML = study()
-    const next = content.content
-    // Keep the card, heading, pronunciation and illustration mounted while
-    // changing sides. Their layout and focus targets already match this word.
-    $('.flash').className = next.querySelector('.flash').className
-    for (const selector of ['.wordFace .row', '.response', '.actions', '.keyHelp'])
-      main.querySelector(selector).replaceWith(next.querySelector(selector))
-    $('.wordFace .conceal')?.remove()
-    const conceal = next.querySelector('.conceal')
-    if (conceal) $('.wordFace').append(conceal)
+    const face = content.content.querySelector('.wordFace')
+    face.querySelector('h1').replaceWith(previous.querySelector('h1'))
+    face.querySelector('.pron').replaceWith(previous.querySelector('.pron'))
+    main.replaceChildren(content.content)
   } else main.innerHTML = study()
   focusReadingStart($('.flash'))
   tide.turn(revealed)
@@ -1431,8 +1734,8 @@ function finish() {
   ]
   return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
     <div class="finishScene">
-      <button class="trophy yj-finish" type="button" data-act="greet" aria-label="和小兔击掌" aria-expanded="false">
-        ${YajiBuddy.draw('finish')}<span role="status" hidden>击掌！</span>
+      <button class="trophy yj-finish" type="button" data-act="greet" aria-label="再放飞一次纸飞机" aria-expanded="false">
+        ${YajiBuddy.draw('finish')}<span role="status" hidden>飞得更远了！</span>
       </button>
       <div>
         <h1>${first ? (goalMet ? '今日目标达成' : '这组学完了') : modes[mode] + '完成'}</h1>
@@ -1559,12 +1862,14 @@ function stats() {
   const cards = Object.values(s.cards)
   const heading = `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>`
   if (!cards.length) {
-    return `${heading}<section class="firstPage">
-      ${readingBuddy(s.session ? '还记得上一张卡吗？' : '陪你从第一个词开始')}
+    return `${heading}<div class="firstSteps"><section class="firstPage">
+      <div class="dayGoal">${icon('sprout',17)}每日目标 · ${s.goal} 个新词</div>
+      ${readingBuddy(s.session ? '还记得上一张卡吗？' : '今天先记住一个词吧')}
       <h2>${s.session ? '接着上一组学习' : '从第一组单词开始'}</h2>
       <p>评完第一个词，就能看到下次复习时间。</p>
       ${btn('daily', (s.session ? '继续学习' : '开始学习') + icon('arrow-right'), 'primary big')}
-    </section>`
+    </section>
+    <section class="panel calendar">${monthGrid()}</section></div>`
   }
   const today = s.days[day()] || {}
   const levels = [0, 0, 0]
@@ -1646,89 +1951,6 @@ function quickPlan() {
 }
 // Keep separate tentative choices when the OS populates its voice list late.
 let pendingVoices = new Map()
-// Preview real pages without starting a lesson or persisting a different motion preference.
-function previewMotion() {
-  const origin = page
-  const restoreView = { month: monthOffset, top: window.scrollY }
-  const choice = windMode
-  const controller = new AbortController()
-  const { signal } = controller
-  const timers = []
-  let frame
-  windMode = 'full'
-  windState()
-  const stop = document.createElement('button')
-  stop.type = 'button'
-  stop.className = 'watchTrail'
-  stop.textContent = '结束演示'
-  document.body.append(stop)
-  stop.focus({ preventScroll:true })
-  function finish() {
-    if (signal.aborted) return
-    controller.abort()
-    timers.forEach(clearTimeout)
-    cancelAnimationFrame(frame)
-    tide.clearLight()
-    stop.remove()
-    windMode = choice
-    windState()
-    if (failed || modal.open || !$('#settings')) return
-    go(origin, { restoreView, afterRender() {
-      // Reopen the draft once the restored heading can receive focus.
-      if (modal.open || !$('#settings')) return
-      tide.prepareDialog(modal)
-      tide.openDialog(modal)
-      modal.querySelector('[data-act=runTour]').focus()
-    } })
-  }
-  window.addEventListener('keydown', e => {
-    e.preventDefault()
-    e.stopPropagation()
-    finish()
-  }, { capture:true, signal })
-  window.addEventListener('click', e => {
-    if (!e.isTrusted) return
-    e.preventDefault()
-    e.stopPropagation()
-    finish()
-  }, { capture:true, signal })
-  // A captured drag must not select a page behind the preview.
-  window.addEventListener('pointerdown', e => e.stopPropagation(), { capture:true, signal })
-  stop.addEventListener('click', finish, { signal })
-  document.addEventListener('visibilitychange', finish, { signal })
-  function cue(ms, action) {
-    timers.push(setTimeout(() => {
-      if (modal.open || failed || document.hidden) return finish()
-      action()
-    }, ms))
-  }
-  function sweep(start) {
-    const cards = main.querySelectorAll('.drill')
-    if (cards.length < 2) return
-    const a = cards[0].getBoundingClientRect()
-    const b = cards[1].getBoundingClientRect()
-    function move(now) {
-      const progress = Math.min(1, (now - start) / 1300)
-      tide.sample({
-        clientX: a.left + a.width * .15 + progress * (b.right - a.left - a.width * .3),
-        clientY: a.top + a.height * (.5 + .22 * Math.sin(progress * Math.PI * 2)),
-      }, false)
-      if (progress < 1) frame = requestAnimationFrame(move)
-      else tide.clearLight()
-    }
-    frame = requestAnimationFrame(move)
-  }
-  go('home')
-  cue(640, () => main.querySelector('.greet')?.click())
-  cue(1530, () => main.querySelector('.quick .drill')?.scrollIntoView({block:'nearest',behavior:'smooth'}))
-  cue(1840, () => sweep(performance.now()))
-  cue(3300, () => go('stats'))
-  cue(4800, () => go('library'))
-  cue(6100, () => tide.fold(true))
-  cue(7500, () => tide.fold(false))
-  cue(8600, () => go('practice'))
-  cue(11000, finish)
-}
 function settings() {
   pendingVoices = new Map()
   if (location.protocol !== 'file:') showDownloadStatus().catch(() => {})
@@ -1738,8 +1960,6 @@ function settings() {
     '学习设置',
     `<form id="settings">
     <label>外观<select name="appearance">${option('system', '跟随系统', displayMode())}${option('light', '浅色', displayMode())}${option('dark', '深色', displayMode())}</select></label>
-    <label>界面动效<select name="wind">${option('system', '跟随系统', windMode)}${option('full', '完整动效', windMode)}${option('quiet', '减少动效', windMode)}</select></label>
-    ${Object.hasOwn(nav, page) ? '<button type="button" data-act="runTour" class="link">' + icon('play', 16) + '预览完整动效</button>' : ''}
     <fieldset><legend>学习计划</legend>
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
@@ -2168,7 +2388,6 @@ async function clearAudio() {
   const data = await speechPacks()
   if (!data) return notify('暂无离线语音')
   silence()
-  clearReplay()
   // This cache belongs only to this site's voice downloads. Retired files
   // are kept across upgrades until the learner chooses to clear audio.
   for (const request of await data.cache.keys()) {
@@ -2187,6 +2406,22 @@ function act(action, button, event, ready = false) {
     return
   }
   switch (cmd) {
+    case 'movement':
+      movementMenu()
+      break
+    case 'wind':
+      if (!['system','quiet','full'].includes(k)) return
+      windMode=k
+      try { localStorage.setItem('yaji:wind',windMode) } catch {}
+      windState()
+      movementMenu()
+      modal.querySelector('[data-act="wind '+k+'"]')?.focus({preventScroll:true})
+      break
+    case 'runTour':
+      if (!Object.hasOwn(nav,page)) return
+      tide.closeDialog(modal)
+      playTrail()
+      break
     case 'mail':
       openMail()
       break
@@ -2221,18 +2456,10 @@ function act(action, button, event, ready = false) {
     case 'settings':
       settings()
       break
-    case 'runTour':
-      modal.addEventListener('close', previewMotion, { once:true })
-      tide.closeDialog(modal)
-      break
     case 'theme': {
       const nextTheme = themeNow() === 'dark' ? 'light' : 'dark'
       if (s.theme !== nextTheme && !allowFirstEdit()) return
-      selectDisplay(nextTheme)
-      const restoreFocus = button.matches(':focus-visible')
-      head()
-      if (restoreFocus) $('[data-act=theme]').focus({ preventScroll: true })
-      persist()
+      switchSky(button,nextTheme)
       break
     }
     case 'switch':
@@ -2260,6 +2487,7 @@ function act(action, button, event, ready = false) {
       break
     case 'greet':
       YajiBuddy.hello(event)
+      if (button.matches('.yj-finish')) petals(button)
       break
     case 'daily':
       if (s.session) resume()
@@ -2636,12 +2864,6 @@ document.addEventListener('submit', (e) => {
       ['accent', 'voice', 'order'].some(key => s[key] !== data.get(key)) ||
       s.autoplay !== data.has('autoplay')
     if (changesAccount && !allowFirstEdit()) return
-    const mode = data.get('wind')
-    if (['system','full','quiet'].includes(mode) && mode !== windMode) {
-      windMode = mode
-      try {localStorage.setItem('yaji:wind',mode)} catch {}
-      windState()
-    }
     selectDisplay(data.get('appearance'))
     s.goal = Number(data.get('goal'))
     s.batch = Number(data.get('batch'))
@@ -2659,10 +2881,7 @@ document.addEventListener('submit', (e) => {
     persist()
     tide.closeDialog(modal)
     if (page === 'study' && !s.session) go('home')
-    else {
-      if (page === 'study') head()
-      go(page)
-    }
+    else go(page)
     notify('设置已保存')
   } else if (e.target.id === 'retype') {
     const input = e.target.querySelector('input')
@@ -2788,7 +3007,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=35flow1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=35lake1', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
@@ -2796,8 +3015,8 @@ async function boot() {
   try {
     const [stored, words, ipa] = await Promise.all([
       guest.load(),
-      fetch('./data/words.json?v=34yaji1').then((r) => r.json()),
-      fetch('./data/uk.tsv?v=34yaji1').then((r) => r.text()),
+      fetch('./data/words.json?v=35lake1').then((r) => r.json()),
+      fetch('./data/uk.tsv?v=35lake1').then((r) => r.text()),
     ])
     dict = words
     headwords = Object.keys(dict)
@@ -2817,6 +3036,17 @@ async function boot() {
     if (!displayRoot.dataset.appearance && !cloud.signedIn && !s.revision && s.theme === 'light')
       selectDisplay('system')
     go('home')
+    if (new URLSearchParams(location.search).get('tour') === '1' && !modal.open) {
+      // This is a one-shot tour. Reload resumes the reader, never the demo.
+      if(location.protocol!=='file:') try {
+        const address=new URL(location.href)
+        address.searchParams.delete('tour')
+        history.replaceState(history.state,'',address)
+      } catch {}
+      // Never override a reduced-motion device by following a link.
+      if (reduceMotion.matches) movementMenu()
+      else playTrail()
+    }
     if (cloud.signedIn) cloud.schedule(150)
     window.speechSynthesis?.getVoices()
     if (location.protocol !== 'file:' && 'serviceWorker' in navigator)

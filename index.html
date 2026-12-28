@@ -5,30 +5,27 @@
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https://bgnltihrfacadndkqlho.supabase.co; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob: data:; form-action 'none'; frame-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#f7f7ef" />
+    <meta name="theme-color" content="#f5f7f4" />
     <meta
       name="description"
       content="芽记单词 · 从四级、六级到考研，按记忆间隔复习，用拼写、听音和例句练习英语。"
     />
     <title>芽记单词 · 今日学习</title>
-    <link rel="icon" href="./assets/pwa192.png" />
+    <link rel="icon" href="./assets/mark.png" />
     <link rel="apple-touch-icon" href="./assets/pwa192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="stylesheet" href="./style.css?v=35flow1" />
-    <link rel="modulepreload" href="./app.js?v=35flow1" />
-    <link rel="preload" as="fetch" href="./data/words.json?v=34yaji1" crossorigin />
-    <link rel="preload" as="fetch" href="./data/uk.tsv?v=34yaji1" crossorigin />
-    <script src="./appearance.js?v=34yaji1"></script>
+    <script src="./appearance.js?v=35lake1"></script>
+    <link rel="stylesheet" href="./style.css?v=35lake1" />
     <link rel="preload" href="./assets/Nunito.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <header></header>
     <main>
-      <div class="empty loading"><img src="./assets/bud.png" fetchpriority="low" width="100" height="100" alt="" />正在打开词书…</div>
+      <div class="empty loading"><i class="foldLoader" aria-hidden="true"></i>正在打开词书…</div>
     </main>
     <dialog aria-labelledby="title"></dialog>
     <div role="status" id="toast"></div>
-    <script type="module" src="./app.js?v=35flow1"></script>
+    <script type="module" src="./app.js?v=35lake1"></script>
   </body>
 </html>

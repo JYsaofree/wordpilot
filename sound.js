@@ -2,28 +2,6 @@ let soundId = 0
 let activeSound, ranges
 const voiceIndexes = new Map()
 
-// Keep a small working set of recently played public MP3 slices. No player,
-// browser voice, user text, object URL or failed download is retained.
-const replay = new Map()
-let replaySize = 0
-export function clearReplay() {
-  replay.clear()
-  replaySize = 0
-}
-function forget(id) {
-  const bytes = replay.get(id)
-  if (bytes) {
-    replaySize -= bytes.byteLength
-    replay.delete(id)
-  }
-}
-function remember(id, bytes) {
-  forget(id)
-  replay.set(id, bytes)
-  replaySize += bytes.byteLength
-  while (replay.size > 24 || replaySize > 1536 * 1024) forget(replay.keys().next().value)
-}
-
 export function silence() {
   soundId++
   if (!activeSound) return
@@ -64,7 +42,7 @@ async function boundedAsset(path, signal, wait) {
   }
 }
 function loadAudioJson(name) {
-  return boundedAsset('./data/' + name + '.json?v=34yaji1', null, 3500)
+  return boundedAsset('./data/' + name + '.json?v=35lake1', null, 3500)
     .then(bytes => JSON.parse(new TextDecoder().decode(bytes)))
 }
 
@@ -164,10 +142,7 @@ async function playClip(slot, bytes, source, speed) {
     deadline = setTimeout(() => reject(Error('Audio start timed out')), 3200)
   })
   try { await Promise.race([player.play(), stopped]) } finally { clearTimeout(deadline) }
-  player.onerror = () => {
-    if (live() && slot.replayKey) forget(slot.replayKey)
-    speechLifecycle(slot, 'error')
-  }
+  player.onerror = () => speechLifecycle(slot, 'error')
 }
 
 export function changeSpeechRate(key, rate) {
@@ -198,7 +173,6 @@ export async function togglePause() {
     speechLifecycle(slot, 'paused', slot.source)
   } catch (error) {
     if (slot.intent !== intent || (error?.name === 'AbortError' && slot.audio?.paused)) return
-    if (slot === activeSound && slot.replayKey) forget(slot.replayKey)
     speechLifecycle(slot, 'error')
   }
 }
@@ -259,17 +233,11 @@ export async function speak(key, text, settings, update, { phrase = false, speed
   update('loading')
   async function play(pack, start, end, source, size) {
     if (!live()) return
-    const id = [pack, start, end, size].join(':')
-    const bytes = replay.get(id) ?? await audioClip(slot, pack, start, end, size)
+    const bytes = await audioClip(slot, pack, start, end, size)
     if (!live()) return
     try {
       await playClip(slot, bytes, source, speed)
-      if (live()) {
-        slot.replayKey = id
-        remember(id, bytes)
-      }
     } catch (err) {
-      if (live()) forget(id)
       slot.stopFrames?.()
       slot.stopFrames = undefined
       if (slot.audio) {

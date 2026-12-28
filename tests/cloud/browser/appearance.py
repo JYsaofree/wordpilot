@@ -160,30 +160,30 @@ def companion_gestures():
                 p.mouse.move(x+dx, y, steps=8)
                 p.mouse.up()
 
-        bunny = p.locator('.companion')
-        box = bunny.bounding_box()
+        plane = p.locator('.companion')
+        box = plane.bounding_box()
         center = (box['x'] + box['width']/2, box['y'] + box['height']/2)
         if touch:
-            bunny.tap()
+            plane.tap()
         else:
-            bunny.click()
+            plane.click()
         assert p.evaluate("plays") == 1
         p.wait_for_timeout(1000)
         p.evaluate("window.plays=0")
         slide(*center, -25)
-        assert bunny.is_visible() and p.evaluate('plays') == 0
+        assert plane.is_visible() and p.evaluate('plays') == 0
         for x, y in [(296, 398), (272, 398), center]:
             slide(x, y, -180)
             assert p.locator('.grade1').is_visible() and p.evaluate('plays') == 0
             slide(105, 350, 180)
-            assert bunny.is_visible() and '1 / 10' in p.locator('.lesson .section').inner_text()
+            assert plane.is_visible() and '1 / 10' in p.locator('.lesson .section').inner_text()
         if touch:
             p.wait_for_timeout(700)
-            bunny.tap()
+            plane.tap()
         else:
-            bunny.click()
-        qa.check(p.evaluate('plays') == 1 and bunny.is_visible(),
-                 ('Touch' if touch else 'Mouse') + ' rabbit tap plays, drag reveals, short drag cancels, reverse never grades')
+            plane.click()
+        qa.check(p.evaluate('plays') == 1 and plane.is_visible(),
+                 ('Touch' if touch else 'Mouse') + ' plane tap plays, drag reveals, short drag cancels, reverse never grades')
         p.context.close()
 
 
@@ -192,8 +192,9 @@ def book_controls():
         p = qa.init(touch)
         trace_input(p, book=True)
         cdp = p.context.new_cdp_session(p)
-        for selector in ('.bookPlate .cover', '.bookTitle', '.bookCaption .link', '.greet'):
+        for selector in ('.readingNow .cover', '.readingNow .bookTitle', '.reader [data-act=switch]', '.courier'):
             control = p.locator(selector)
+            control.scroll_into_view_if_needed()
             box = control.bounding_box()
             assert min(box['width'], box['height']) >= 44
             x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
@@ -204,28 +205,27 @@ def book_controls():
                         'type': 'touchMove' if i else 'touchStart',
                         'touchPoints': [dict(x=x+dx*i/8, y=y)]})
                     p.wait_for_timeout(35)
-                assert not p.locator('.currentBook .fingerDown').count()
+                assert not p.locator('.reader .fingerDown,.courier.fingerDown').count()
                 cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
             else:
                 p.mouse.move(x, y)
                 p.mouse.down()
                 p.mouse.move(x+100, y-90, steps=6)
                 p.mouse.up()
-            assert not p.locator('dialog[open], .greet[aria-expanded=true]').count()
+            assert not p.locator('dialog[open], .courier.flying, .wake').count()
             for mode in (['touch'] if touch else ['mouse', 'keyboard']):
                 if mode == 'keyboard':
-                    control.focus()
+                    control.locator('xpath=ancestor-or-self::button[1]').focus()
                     p.keyboard.press('Enter')
                 elif touch:
                     control.tap()
                 else:
                     control.click()
-                if selector == '.greet':
-                    p.wait_for_selector('.greet[aria-expanded=true]')
+                if selector == '.courier':
+                    p.wait_for_function("document.querySelector('.courier .airPost').getAnimations().some(a => a.playState === 'running')")
                     assert not p.locator('dialog[open]').count()
-                    qa.act(p, 'greet')
                 else:
-                    expected = '切换词书' if selector == '.bookCaption .link' else '大学英语四级'
+                    expected = '切换词书' if selector == '.reader [data-act=switch]' else '大学英语四级'
                     assert p.locator('dialog[open] #title').inner_text() == expected
                     qa.act(p, 'close')
                 qa.check(p.locator('.hero').is_visible(), f'{mode} {selector} independent after drag-out')
@@ -279,7 +279,7 @@ def home_layout():
     qa.act(p, 'setbook custom')
     qa.act(p, 'greet')
     qa.check('添加单词' in p.locator('[data-act=daily]').inner_text()
-             and '完成' not in p.locator('.greet span').inner_text()
+             and '完成' not in p.locator('.vistaCopy').inner_text()
              and not p.locator('.bookmark').count(), 'Empty custom book invites adding words')
     p.context.close()
 
@@ -488,7 +488,7 @@ def journey():
               'Mouse release selects intended destination')
     desk.locator('nav .current').focus()
     desk.keyboard.press('ArrowRight')
-    check(desk.locator('nav .current:focus').get_attribute('aria-label') == '我的词库', 'Keyboard focus travels with selection')
+    check(desk.locator('nav .current:focus').inner_text() == '我的词库', 'Keyboard focus travels with selection')
     check(not qa.errors, 'Desktop interactions have no script errors')
     reveal_gestures()
     reveal_burst()

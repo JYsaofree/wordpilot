@@ -1,6 +1,6 @@
 """Exercise the actual dock and learning card on a loopback Pages build.
 
-Run with python3 tests/cloud/browser/flow.py http://127.0.0.1:8655/yaji/
+Run with python3 tests/cloud/browser/airpost.py http://127.0.0.1:8655/yaji/
 Optional extra arguments select browser engines.
 """
 import os
@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 SIZES = [(320, 568), (375, 667), (390, 844), (412, 915), (430, 932),
-         (768, 1024), (1024, 768), (1280, 800), (1366, 768), (1440, 900), (1920, 1080)]
+         (768, 1024), (1024, 768), (1366, 768), (1440, 900), (1920, 1080)]
 
 
 def start_trace(page):
@@ -106,22 +106,8 @@ def pocket(page, touch):
     page.locator(".flowDock:not(.isPocket)").wait_for()
     page.wait_for_timeout(550)
     start_trace(page)
-    compact = page.evaluate("document.documentElement.scrollHeight <= innerHeight+2")
-    if not compact:
+    if page.evaluate("document.documentElement.scrollHeight > innerHeight+2"):
         page.evaluate("scrollTo(0, 240)")
-    elif touch and page.context.browser.browser_type.name == "webkit":
-        # Mobile WebKit has no Playwright mouse wheel. Exercise the compact
-        # page's touch-intent handler with the same start/end coordinates.
-        page.evaluate("""() => {
-            const target = document.querySelector('main')
-            for (const [type, y] of [['touchstart', 360], ['touchend', 100]]) {
-                const point = { clientX: 130, clientY: y }
-                const event = new Event(type, {bubbles:true})
-                event.touches = type === 'touchstart' ? [point] : []
-                event.changedTouches = [point]
-                target.dispatchEvent(event)
-            }
-        }""")
     else:
         page.mouse.wheel(0, 260)
     page.locator(".flowDock.isPocket").wait_for()
@@ -142,10 +128,10 @@ def check_layout(page, url, size, mode):
     width, height = size
     touch = width <= 1024
     page.goto(url)
-    page.locator(".todayGrid").wait_for()
+    page.locator(".vista").wait_for()
     page.locator(f'html[data-theme="{mode}"][data-life=full]').wait_for(state="attached")
     visit(page, "home")
-    for selector in (".greet", ".todayHeading .link", ".fd-envelope", ".bookPlate .cover", ".todayGrid .primary"):
+    for selector in (".courier", ".editPlan", ".airmail", ".vista .primary"):
         target(page, selector)
     count = travel(page, touch)
     pocket(page, touch)
@@ -158,7 +144,7 @@ def check_layout(page, url, size, mode):
     page.keyboard.press("Home")
     visit(page, "home")
     assert not page.evaluate("document.getAnimations().some(a => a.playState==='running')")
-    click(page, ".todayGrid .primary", touch)
+    click(page, ".vista .primary", touch)
     visit(page, "study")
     assert page.locator(".flash h1").inner_text() == "achieve"
     controls = ".flash h1, .flash .pron, .flash .actions"
@@ -171,7 +157,7 @@ def check_layout(page, url, size, mode):
     page.keyboard.press("3")
     assert page.locator(".flash h1").inner_text() == "improve"
     page.reload()
-    click(page, ".todayGrid .primary", touch)
+    click(page, ".vista .primary", touch)
     visit(page, "study")
     assert page.locator(".flash h1").inner_text() == "improve"
     return count
@@ -185,10 +171,6 @@ def main():
             options = {}
             if name == "chromium":
                 options["executable_path"] = os.environ.get("YAJI_CHROMIUM")
-            if name == "webkit" and os.getenv("YAJI_WEBKIT_GTK"):
-                # Linux Playwright uses WebKitGTK for headed sessions and WPE
-                # for headless sessions. Exercise the same assertions on both.
-                options["headless"] = False
             browser = getattr(pw, name).launch(**options)
             print(name, browser.version, flush=True)
             for width, height in SIZES:

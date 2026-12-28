@@ -20,7 +20,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   // clip the second ink colour with the same Bézier path as the water.
   let dock, pocket, pool, rim, streak, trailing, cell = 0, depth = 0
   let folded = false, lastY = 0, travel = 0, wheelTime = 0, shortTouch
-  const compactNames = labels.map(key => routes[key][0])
+  const compactNames = ['学习','词库','练习','统计']
   const digits = n => Math.round(n*100)/100
   function measure() {
     const rect = getComputedStyle(buttons[0])
@@ -65,20 +65,18 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     measure()
   }
   // Pulse both ink layers together while the clipping boundary travels.
-  const crests = new WeakMap()
   function crest(next) {
     for (const point of [buttons[next],pool.children[next]]) {
       const art=point?.querySelector('svg')
       if (!art) continue
-      crests.get(art)?.cancel()
-      const motion = animate(art,[
+      art.getAnimations().forEach(a=>a.cancel())
+      animate(art,[
         {scale:1,translate:'0 0'},
         {scale:'.84 .76',translate:'0 2px',offset:.17},
         {scale:'1.17 1.23',translate:'0 -4px',rotate:'-8deg',offset:.47},
         {scale:'1.06 .93',translate:'0 1px',rotate:'5deg',offset:.78},
         {scale:1,translate:'0 0',rotate:'0deg'}
       ],460,35)
-      if (motion) crests.set(art,motion)
     }
   }
   function paint() {
@@ -123,12 +121,12 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     let dt = clamp((t-(lastFrame ?? t-12))/1000, .001, .14)
     lastFrame = t
     const pulling = gesture?.kind === 'nav' && gesture.drag
-    const w = pulling ? 62 : 14.4
+    const w = pulling ? 56 : 10.65
     while (dt > 0) {
       const h = Math.min(.004,dt)
       speed += ((target-x)*w*w - speed*w*(pulling?1.9:1.55))*h
       x += speed*h
-      trailing += (x-trailing)*(1-Math.exp(-h*(pulling?26:10.5)))
+      trailing += (x-trailing)*(1-Math.exp(-h*(pulling?21:8.8)))
       dt -= h
     }
     if (Math.abs(x-target)+Math.abs(speed)+Math.abs(trailing-target)<.007 || reduced.matches) {
@@ -140,7 +138,6 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   }
   function aim(value,immediate=false) {
     if (!rail) return
-    if (!immediate && !frame && x===value && target===value) return
     if (!immediate && !reduced.matches && target!==value && Number.isInteger(value) && !gesture?.drag)
       crest(value)
     target = clamp(value,0,labels.length-1)
@@ -199,14 +196,14 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     intent(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1))
   },{passive:true})
   document.addEventListener('touchstart',e=>{
-    shortTouch=e.touches.length===1 && !modal.open && selected>=0 &&
-      !e.target.closest?.('dialog,input,textarea,select,.flowDock,.currentBook') ? e.touches[0] : null
+    shortTouch=e.touches.length===1 && !modal.open && compactPage() &&
+      !e.target.closest?.('dialog,input,textarea,select,.flowDock,.courier') ? e.touches[0] : null
   },{passive:true})
   document.addEventListener('touchend',e=>{
     if(!shortTouch || e.touches.length || !e.changedTouches.length) return
     const end=e.changedTouches[0]
     const dy=shortTouch.clientY-end.clientY
-    if (Math.abs(dy)>Math.max(38,Math.abs(end.clientX-shortTouch.clientX)*1.4) && compactPage()) intent(dy)
+    if (Math.abs(dy)>Math.max(38,Math.abs(end.clientX-shortTouch.clientX)*1.4)) intent(dy)
     shortTouch=null
   },{passive:true})
   document.addEventListener('touchcancel',()=>{shortTouch=null},{passive:true})
@@ -256,7 +253,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
         pocket.setAttribute('aria-label',title)
         pocket.title=title
       }
-      if (!cell && selected >= 0) measure()
+      measure()
     }
     rail.classList.toggle('atRest', selected < 0)
     buttons.forEach((button, i) => {
@@ -297,7 +294,6 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     if (e.pointerType === 'touch' && (e.clientX < 20 || e.clientX > innerWidth - 20)) return
     if (e.button !== 0 || e.ctrlKey || e.altKey || e.metaKey || !rail) return
     if (gesture) cancel()
-    const recentSwipe = lastClick?.book === true && performance.now() - lastClick.at < 500
     lastClick = null
     const el = e.target
     if (!(el instanceof Element) || el.closest('.flowPocket,input,textarea,select,option,code,a,button:disabled')) return
@@ -318,15 +314,15 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       rect = { left:first.left, top:first.top, width:first.width * buttons.length, height:first.height }
     } else if (main.contains(el) && !el.closest('details,form,.heat,.graph,.calendar,.example,.note,.versions,[contenteditable]')) {
       if (e.clientX < 22 || e.clientX > innerWidth - 22) return
-      if (pressed?.closest('.currentBook')) kind = 'book'
+      if (pressed?.matches('.courier, .readingNow, [data-act=switch]')) kind = 'book'
       else if (selected >= 0) kind = 'page'
       else if (!pressed && el.closest('.lesson .wordFace, .lesson .section, .lesson:not([data-view=live]) .paper')) kind = 'browse'
-      else if (el.closest('.wordSide .paper') && (!pressed || pressed.matches('.companion,.recallHints button')) &&
+      else if (el.closest('.wordSide .paper') && (!pressed || pressed.matches('.companion, .recallHints button')) &&
         main.querySelector('[data-act=reveal],[data-act=conceal]'))
         kind = 'card'
     }
     if (!kind) return
-    gesture = {kind, rect, recentSwipe, id:e.pointerId, start:e.clientX, top:e.clientY, index:selected, dx:0,
+    gesture = {kind, rect, id:e.pointerId, start:e.clientX, top:e.clientY, index:selected, dx:0,
       since:performance.now(), capture:pressed || el, original:el, node:kind==='browse'?main.querySelector('.flash'):kind==='card'?el.closest('.flash'):main}
     if (kind === 'nav') {
       const index = near((e.clientX - rect.left) / rect.width * labels.length)
@@ -386,7 +382,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     const dy = e.clientY - g.top
     g.dx = dx
     if (g.kind === 'book') {
-      if (Math.hypot(dx,dy)>10) g.drag=true
+      if (Math.hypot(dx, dy) > 10) g.drag = true
       if (g.drag || !g.capture.contains(document.elementFromPoint(e.clientX, e.clientY))) unpress()
       return
     }
@@ -425,14 +421,8 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     document.body.classList.remove('tracking')
     hint.classList.remove('on')
     const navDrag = g.kind === 'nav'
-    // Chromium can suppress the compatibility click immediately after a
-    // horizontal swipe. Handle only the next short tap on the book itself.
-    const tapAfterSwipe = g.kind === 'book' && g.recentSwipe && e?.pointerType === 'touch' &&
-      !g.drag && !leftBook && performance.now() - g.since < 400 &&
-      g.capture.matches('.bookTitle,.cover') && Math.hypot(e.clientX-g.start,e.clientY-g.top) <= 10
-    if (e && (navDrag || g.drag || leftBook || tapAfterSwipe))
-      lastClick = {book:g.kind === 'book' && g.drag,x:e.clientX,y:e.clientY,at:performance.now()}
-    if (tapAfterSwipe) g.capture.click()
+    if (e && (navDrag || g.drag || leftBook))
+      lastClick = {id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()}
     if (navDrag) {
       const inside = e && onRail(g,e)
       const idx = inside ? near((e.clientX - g.rect.left) / g.rect.width * buttons.length) : selected
@@ -444,13 +434,12 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       if (inside && idx === pendingTab) aim(idx)
       else if (inside && (idx !== selected || departure)) go(labels[idx])
       else {
-        if (inside && !g.drag && !reduced.matches) crest(idx)
         aim(Math.max(idx,0))
         if (inside) window.scrollTo({top:0,behavior:reduced.matches?'instant':'smooth'})
       }
       return
     }
-    if (!g.drag || g.kind==='book') return
+    if (!g.drag || g.kind === 'book') return
     const dx = e ? e.clientX - g.start : 0
     const far = Math.abs(dx) >= Math.min(96, Math.max(52, innerWidth * .17))
     const flick = Math.abs(dx) >= 35 && performance.now() - g.since < 220
@@ -500,10 +489,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   },true)
   window.addEventListener('blur', cancel)
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      cancel()
-      if (departure) finishNavigation()
-    }
+    if (document.hidden) cancel()
   })
   window.addEventListener('resize', () => { if (gesture) cancel() })
   reduced.addEventListener('change', () => {
@@ -519,7 +505,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   })
 
   // One shared light, sampled once per paint. Native panning and pinch remain enabled.
-  const surfaces = '.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace'
+  const surfaces = '.vista,.readingNow,.rhythm,.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace'
   const litSurfaces = new Set()
   let lightFrame, latestPoint, mousePoint, touchActive=false
   const clearLight = () => {
@@ -540,24 +526,8 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     const hits = new Map()
     const reach = touch ? 113 : 145
     if (!over) {
-      // A long catalogue can have hundreds of rows. Only measure the
-      // surfaces under the pointer and their immediate neighbours.
-      const visible = new Set()
-      const hit = document.elementFromPoint(px,py)
-      const root = modal.open ? modal : document.body
-      for (let el=hit?.closest(surfaces); el && root.contains(el); el=el.parentElement?.closest(surfaces)) {
-        visible.add(el)
-        for (const adj of [el.previousElementSibling,el.nextElementSibling]) {
-          if (adj?.matches(surfaces)) visible.add(adj)
-        }
-      }
-      if (!visible.size && hit && root.contains(hit)) {
-        const group=hit.closest('.quick,.drills,.books,.planChoices,.choices,.pron')
-        if (group) for (const el of group.children) {
-          if (el.matches(surfaces)) visible.add(el)
-          if (visible.size===6) break
-        }
-      }
+      const visible = modal.open ? modal.querySelectorAll(surfaces)
+        : document.querySelectorAll('main :is('+surfaces+'),header .search')
       for (const el of visible) {
         const r=el.getBoundingClientRect()
         if (!r.width || !r.height || r.bottom<0 || r.top>innerHeight || r.left>px+reach || r.right<px-reach) continue
@@ -634,17 +604,6 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     if (!scrollFrame) scrollFrame=requestAnimationFrame(scroll)
   },{passive:true})
 
-  function afterExit(animation, maxWait, done) {
-    let finished = false
-    function complete() {
-      if (finished) return
-      finished = true
-      clearTimeout(timer)
-      done()
-    }
-    const timer = setTimeout(complete, maxWait)
-    animation.finished.then(complete, complete)
-  }
   const closingDialogs = new Map()
   const preparedDialogs = new WeakSet()
   const nativeDialogExit = CSS.supports('overlay', 'auto')
@@ -685,16 +644,16 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     const first = {opacity:style.opacity, transform:style.transform}
     const animation = dialog.animate([
       first, {opacity:0, transform:'translateY(26px) scale(.948)'}
-    ], {duration:135,fill:'forwards',easing:'ease-in'})
+    ], {duration:180,fill:'forwards',easing:'ease-in'})
     closingDialogs.set(dialog, animation)
-    afterExit(animation, 144, () => {
+    animation.finished.then(() => {
       if (closingDialogs.get(dialog) !== animation) return
       closingDialogs.delete(dialog)
       dialog.inert = false
       if (dialog.isConnected) dialog.close()
       animation.cancel()
       delete dialog.dataset.closing
-    })
+    }, () => {})
   }
   let entrance, departure, renderNext, dialogChange, dialogNext, pendingTab = -1
   function finishDialogChange(discard = false) {
@@ -723,11 +682,11 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     dialogNext = render
     modal.inert = true
     modal.dataset.transition = 'exit'
-    const animation = modal.animate([{opacity:1,translate:'none'},{opacity:.36,translate:(-dir*9)+'px 0'}], {duration:50,fill:'forwards',easing:'cubic-bezier(.25,0,.75,.4)'})
+    const animation = modal.animate([{opacity:1,translate:'none'},{opacity:.36,translate:(-dir*19)+'px 0'}], {duration:88,fill:'forwards',easing:'cubic-bezier(.25,0,.75,.4)'})
     dialogChange = animation
-    afterExit(animation, 52, () => {
+    animation.finished.then(() => {
       if (dialogChange === animation) finishDialogChange()
-    })
+    }, () => {})
   }
   modal.addEventListener('close', () => finishDialogChange(true))
   modal.addEventListener('cancel', () => finishDialogChange(true))
@@ -749,18 +708,16 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       return
     }
     fold(false)
-    if (from !== to && from in routes && to in routes) aim(labels.indexOf(to))
-    const immediate = reduced.matches || !from || from === to || document.hidden
-    // Read the current pose only if it will be used by the next animation.
-    const style = departure || (!immediate && entrance?.playState==='running') ? getComputedStyle(main) : null
-    const first = style ? {opacity:style.opacity, transform:style.transform} : {opacity:1, transform:'none'}
+    if (from in routes && to in routes) aim(labels.indexOf(to))
+    const style = getComputedStyle(main)
+    const first = {opacity:style.opacity, transform:style.transform}
     const interrupted = !!departure
     departure?.cancel()
     departure = undefined
     renderNext = render
     entrance?.cancel()
     clearLight()
-    if (immediate) {
+    if (reduced.matches || !from || from === to || document.hidden) {
       finishNavigation()
       if (interrupted && from === to) animate(main,[first,{opacity:1,transform:'none'}],150)
       return
@@ -774,21 +731,15 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     const tabs = from in routes && to in routes
     const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
     const exiting = from === 'study' || from === 'finish'
-    const offset = tabs ? 'translateX(' + -direction * 9 + 'px)' :
-      exiting ? 'translateY(7px)' : 'translateY(-7px)'
+    const offset = tabs ? 'translateX(' + -direction * 29 + 'px) scale(.975)' :
+      exiting ? 'translateY(23px) scale(.97)' : 'translateY(-22px) scale(.975)'
     const animation = main.animate([
-      first, {opacity:.58, transform:offset}
-    ], {duration:45, fill:'forwards', easing:'ease-out'})
+      first, {opacity:.24, transform:offset}
+    ], {duration:115, fill:'forwards', easing:'cubic-bezier(.24,0,.56,.6)'})
     departure = animation
-    afterExit(animation, 46, () => {
-      // Let the outgoing frame reach the screen before building the next page.
-      // Under CPU pressure the exit timer can otherwise run before that paint.
-      const commit = () => {
-        if (departure === animation) finishNavigation()
-      }
-      if (document.hidden || reduced.matches) commit()
-      else requestAnimationFrame(() => setTimeout(commit, 0))
-    })
+    animation.finished.then(() => {
+      if (departure === animation) finishNavigation()
+    }, () => {})
   }
   function enter(from, to, garden) {
     clearLight()
@@ -819,14 +770,14 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     const tabs = from in routes && to in routes
     const direction = Math.sign(labels.indexOf(to) - labels.indexOf(from))
     // The study controls are usable from the first frame. Only the companion moves.
-    const offset = tabs ? 'translateX(' + direction * 13 + 'px)' :
-      to === 'study' ? 'none' : 'translateY(-8px)'
-    entrance = animate(main,[{ opacity:.65, transform:offset },{opacity:1,transform:'none'}],202)
+    const offset = tabs ? 'translateX(' + direction * 42 + 'px) scale(.98)' :
+      to === 'study' ? 'none' : 'translateY(-16px)'
+    entrance = animate(main,[{ opacity:.44, transform:offset },{opacity:1,transform:'none'}],285)
     // Work only on the artwork; all targets stay fixed while a screen settles.
     const art = main.querySelectorAll('.drill .fd-tool, .shelf .cover, .journal .week, .finish .totals')
     let order=0
     for (const el of art) {
-      animate(el,[{translate:'0 9px',opacity:.52},{translate:'none',opacity:1}],264,order*22)
+      animate(el,[{translate:'0 18px',opacity:.25},{translate:'none',opacity:1}],380,order*34)
       if (++order===6) break
     }
     main.dataset.transition = 'enter'

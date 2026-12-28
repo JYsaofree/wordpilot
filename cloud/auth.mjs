@@ -53,17 +53,9 @@ export async function createYajiAuth(factory, request = globalThis.fetch) {
   }
   const pub = (s) => (s?.user?.id ? { id: s.user.id } : null)
   return {
-    async identity({ preferCachedName = false } = {}) {
+    async identity() {
       const session = await read(),
         user = pub(session)
-      // Only the display label can be reused. The session always supplies the
-      // owner, and account access still goes through the normal authenticated API.
-      if (user?.id && preferCachedName) {
-        try {
-          const handle = localStorage.getItem('yaji.name.' + user.id)
-          if (handle && /^[a-z][a-z0-9_]{1,23}$/i.test(handle)) return { ...user, handle }
-        } catch {}
-      }
       if (user?.id) {
         try {
           const response = await request(projectUrl + '/rest/v1/rpc/yaji_my_name', {
