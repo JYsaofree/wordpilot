@@ -15,14 +15,15 @@ import {
   streak,
   validate,
   canonical,
-} from './engine.js'
-import * as guest from './storage.js?v=33yaji1'
-import * as engine from './engine.js'
+  exampleMatch,
+} from './engine.js?v=34yaji1'
+import * as guest from './storage.js?v=34yaji1'
+import * as engine from './engine.js?v=34yaji1'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=33yaji1'
-import { YajiBuddy, YajiField } from './buddy.js?v=33yaji1'
-import { installTide } from './tide.js?v=33yaji1'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=33yaji1'
+import { createPanel } from './cloud/panel.mjs?v=34yaji1'
+import { YajiBuddy, YajiField } from './buddy.js?v=34yaji1'
+import { installTide } from './tide.js?v=34yaji1'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=34yaji1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -653,18 +654,19 @@ function pronunciation(k) {
 function sentence(k) {
   const example = word(k).ex
   const target = example[3] || k
-  const match = example[0].match(new RegExp('\\b' + target + '\\b', 'i'))
-  const before = esc(example[0].slice(0, match.index))
-  const after = esc(example[0].slice(match.index + match[0].length))
-  return { before, after, original: esc(match[0]), target, offset: match.index }
+  const match = exampleMatch(example[0], target)
+  const before = example[0].slice(0, match.index)
+  const after = example[0].slice(match.index + match[0].length)
+  return { before, after, original: match[0], target, offset: match.index }
 }
 function exampleText(k, hint = false) {
   const [, chinese, credit] = word(k).ex
   const { before, original, after } = sentence(k)
   const via = credit.includes('Attribution:') ? ' · ManyThings' : ''
+  const conversion = credit.includes('tatoeba.org') ? ' · 简体转换' : ''
   return `<div class="example">
     <div class="proseLabel">例句</div>
-    <span lang="en">${before}<strong class="plain">${original}</strong>${after}</span>
+    <span lang="en">${esc(before)}<strong class="plain">${esc(original)}</strong>${esc(after)}</span>
     <div class="listenRow">
       ${btn('line ' + k, icon('volume-2', 18) + '<span>听整句</span>', 'listenLine')}
       ${btn('rate ' + k, slowLine ? '0.8×' : '1.0×', 'rate', '切换整句语速')}
@@ -674,7 +676,7 @@ function exampleText(k, hint = false) {
     <progress aria-label="整句播放进度" max="1" value="0"></progress>
     <div class="lineStatus" role="status">${accents[s.accent]}音 · 整句跟读</div>
     ${hint ? '' : `<small class="translation" hidden>${esc(chinese)}</small>`}
-    <details><summary>例句署名</summary>${esc(credit)}${via} · 简体转换</details>
+    <details><summary>例句署名</summary>${esc(credit)}${via}${conversion}</details>
   </div>`
 }
 function setTranslation(button, expanded) {
@@ -867,7 +869,7 @@ function retrieval(k, prior) {
   if (ex && prior !== 'blank') {
     const { before, after, target } = sentence(k)
     const rest = before + ' ' + after
-    if (![k, target].some((v) => new RegExp('\\b' + v + '\\b', 'i').test(rest))) return { k, type: 'blank' }
+    if (![k, target].some((v) => exampleMatch(rest, v))) return { k, type: 'blank' }
   }
   return { k, type: 'spell' }
 }
@@ -1150,7 +1152,7 @@ function front(item) {
   const others = alternativeAnswers(k, cloze, meaning)
   const note = others.length ? distinguish(cloze?.target || k, others) : null
   const prompt = cloze
-    ? `<h2 lang="en">${cloze.before}<span class="plain">______</span>${cloze.after}</h2>
+    ? `<h2 lang="en">${esc(cloze.before)}<span class="plain">______</span>${esc(cloze.after)}</h2>
        ${note ? `<div class="questionContext">${esc(w.ex[1])}</div>` : ''}
        <small>还原原句 · ${note?.text || cloze.target.length + ' 个字符'}${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
     : `<h2>${esc(meaning)}</h2>${note ? `<small>${note.text}</small>` : ''}`
@@ -1664,7 +1666,7 @@ function sources() {
     `<div class="detail"><p>ECDICT（MIT）考试标签，四级 ${fmt(keys('cet4').length)}，六级 ${fmt(keys('cet6').length)}，考研 ${fmt(keys('ky').length)}。另有高频核心词 ${fmt(keys('core').length)}、原创辨析 ${keys('mix').length} 词。跨书去重共 ${fmt(Object.keys(dict).length)} 词，覆盖以源库标签为准。</p>
   <p>英美音标来自 ipa-dict 与 Britfone，英音数据分别沿用 GPLv3 和 MIT，美音沿用 MIT 与 CMU 条款。基础发音由 eSpeak NG 合成，自然语音由 Kokoro-82M 合成。例句语音依据署名文本在本地生成。</p>
   <p>英英释义选自 Princeton WordNet 3.0 的部分义项，与中文例句的用法可能不同。</p>
-  <p>双语例句来自 ManyThings 与 Tatoeba（CC BY 2.0 FR，中文转简体），署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
+  <p>双语例句包括芽记原创，以及来自 ManyThings 与 Tatoeba 的句对（CC BY 2.0 FR，中文转简体），来源与署名见词条。搭配、近反义词部分来自 Princeton WordNet 3.0，可能对应不同义项。</p>
   <a href="./SOURCES.md" target="_blank" rel="noopener">完整来源、署名与许可文件</a></div>`,
   )
 }
@@ -2655,7 +2657,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=33yaji1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=34yaji1', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
@@ -2663,8 +2665,8 @@ async function boot() {
   try {
     const [stored, words, ipa] = await Promise.all([
       guest.load(),
-      fetch('./data/words.json').then((r) => r.json()),
-      fetch('./data/uk.tsv').then((r) => r.text()),
+      fetch('./data/words.json?v=34yaji1').then((r) => r.json()),
+      fetch('./data/uk.tsv?v=34yaji1').then((r) => r.text()),
     ])
     dict = words
     headwords = Object.keys(dict)

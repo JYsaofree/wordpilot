@@ -89,7 +89,7 @@ code = code.replace("./assets/${m}.png", "${illustrations[m]}")
 start = """
 const illustrations=IMAGES
 async function readAsset(path) {
-    const data = document.getElementById('asset-' + path)?.textContent
+    const data = document.getElementById('asset-' + path.split('?')[0])?.textContent
     if (!data) return new Response('', { status: 404 })
     if (Uint8Array.fromBase64) return new Response(Uint8Array.fromBase64(data))
     const binary = atob(data)

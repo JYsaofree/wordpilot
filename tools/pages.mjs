@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { cpSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { listeningDistractor } from '../engine.js'
+import { exampleMatch, listeningDistractor } from '../engine.js'
 
 const site = 'dist/yaji'
 rmSync('dist', { recursive: true, force: true })
@@ -89,10 +89,21 @@ function checkHeadword(id, buffer, start, end) {
 }
 
 const voiceKeys = {}
+const expectedClips = new Set()
+for (const [key, { ex }] of Object.entries(words)) {
+  assert(ex?.[0] && /[\p{Script=Han}]/u.test(ex[1]), 'Missing bilingual example: ' + key)
+  const target = ex[3] || key
+  const match = exampleMatch(ex[0], target)
+  assert(match && !exampleMatch(ex[0].slice(match.index + match[0].length), target), 'Ambiguous target: ' + key)
+  expectedClips.add('w:' + key)
+  expectedClips.add('s:' + key)
+}
 for (const accent of ['us', 'gb']) {
   const voice = JSON.parse(read('data/voice-' + accent + '.json'))
   const lines = JSON.parse(read('data/lines-' + accent + '.json'))
   voiceKeys[accent] = new Set([...Object.keys(voice.clips), ...Object.keys(voice.studio?.clips || {})])
+  assert.deepEqual(voiceKeys[accent], expectedClips, 'Incomplete natural audio: ' + accent)
+  assert.deepEqual(new Set(Object.keys(lines.clips)), new Set(Object.keys(words)))
   const original = verifyPack(voice.pack, voice.bytes, Object.values(voice.clips))
   for (const [id, [start, end, text]] of Object.entries(voice.clips)) {
     checkHeadword(id, original, start, end)
@@ -124,7 +135,6 @@ for (const accent of ['us', 'gb']) {
   const phrases = new Map()
   const ranges = new Map(Object.keys(lines.packs).map((name) => [name, []]))
   for (const [key, entry] of Object.entries(words)) {
-    if (!entry.ex) continue
     const [text] = entry.ex
     const slice = lines.clips[key]
     if (phrases.has(text)) assert.deepEqual(slice, phrases.get(text))

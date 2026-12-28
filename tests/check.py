@@ -11,7 +11,7 @@ audio = json.loads((root / "data/audio.json").read_text())
 assert words.keys() == audio.keys()
 assert len(words) == 7341
 assert not {"reservior", "uptodate"} & words.keys()
-assert sum("ex" in w for w in words.values()) == 5650
+assert all(w.get("ex") for w in words.values())
 assert sum("en" in w for w in words.values()) == 5708
 assert all(
     w["en"][0] in ("n.", "v.", "adj.", "adv.") and k not in w["en"][1].lower()
@@ -39,20 +39,19 @@ for lang in ("gb", "us"):
         if "ex" in v:
             en, zh, credit, *variant = v["ex"]
             target = variant[0] if variant else k
-            assert not re.search(r"(?<![a-z])" + target + r"(?![a-z])", zh, re.I)
-            assert re.fullmatch("[a-z]+(?:-[a-z]+)*", target)
-            assert len(re.findall(r"\b" + re.escape(target) + r"\b", en, re.I)) == 1, (
+            assert not re.search(r"(?<![a-z])" + re.escape(target) + r"(?![a-z])", zh, re.I)
+            assert re.fullmatch(r"[a-z]+(?:-[a-z]+)*|(?:[a-z]\.)+", target)
+            assert len(re.findall(r"(?<!\w)" + re.escape(target) + r"(?!\w)", en, re.I)) == 1, (
                 k,
                 en,
             )
             assert re.search("[一-龥]", zh)
-            assert len(re.findall("#[0-9]+", credit)) == 2
+            if credit != "芽记单词原创例句":
+                assert "tatoeba.org" in credit and len(re.findall("#[0-9]+", credit)) == 2
             if variant:
                 assert ":" + target in v["forms"]
         for field in ("syn", "ant", "related"):
             assert all(item in words for item in v.get(field, []))
-        if "ex" in v:
-            assert "tatoeba" in v["ex"][2]
         pack, a, b = audio[k][lang]
         assert pack.startswith(lang) and a == prev.get(pack, 0) and a < b
         prev[pack] = b
@@ -64,9 +63,12 @@ for lang in ("gb", "us"):
         (root / "data" / (p + ".bin")).stat().st_size == n for p, n in prev.items()
     )
 for lang in ("gb", "us"):
-    pack_names.add(json.loads((root / "data" / f"voice-{lang}.json").read_text())["pack"])
+    voice = json.loads((root / "data" / f"voice-{lang}.json").read_text())
+    pack_names.add(voice["pack"])
+    pack_names.update(voice["studio"]["packs"])
     pack_names.update(json.loads((root / "data" / f"lines-{lang}.json").read_text())["packs"])
-assert {file.name for file in (root / "data").glob("*.bin")} == pack_names
+retired = set(re.findall(r'"([^"]+\.bin)": \[', (root / "sw.js").read_text()))
+assert {file.name for file in (root / "data").glob("*.bin")} == pack_names | retired
 print("Data and audio offsets OK", len(words), len(audio) * 2, flush=True)
 base = sys.argv[1]
 browser = sys.argv[2] if len(sys.argv) > 2 else "chrome"
@@ -103,6 +105,12 @@ with sync_playwright() as pw:
 
     def click(a):
         page.locator(f'[data-act="{a}"]:visible').first.click()
+        if a.startswith("go "):
+            page.locator(f'body[data-page="{a[3:]}"]').wait_for()
+        elif a == "daily" or a.startswith("start "):
+            page.locator('body[data-page="study"], dialog[open] [data-act^="replace "]').first.wait_for()
+        elif a == "close":
+            page.locator("dialog").wait_for(state="hidden")
 
     def has(t):
         assert t in page.locator("body").inner_text(), (
