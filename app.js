@@ -322,7 +322,7 @@ function playTrail() {
   cue(4570,'跟手光照',sweep)
   cue(6120,'跨栏切换',()=>tab('stats'))
   cue(7820,'反向切换',()=>tab('library'))
-  cue(9450,'向下滚动 · 收起',()=>{
+  cue(9450,'向下收起',()=>{
     const n=Math.min(315,document.documentElement.scrollHeight-innerHeight)
     if(n>40)window.scrollTo({top:n,behavior:'smooth'})
     else tide.fold(true)

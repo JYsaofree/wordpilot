@@ -5994,3 +5994,16 @@ html body dialog .bookrow>button.textGreen{border-radius:100px}
 @media(min-width:370px) and (max-width:1000px){
  body .shelf .bookrow>button.textGreen{padding-inline:11px}
 }
+/* The rim and fill receive one path in the same frame. No extra icon easing. */
+header .top .flowDock nav .dropLens :is(.flowWater,svg.flowRim) {
+  transition:none;
+}
+@media(max-width:700px) {
+  body:has(.watchTrail) header .top .tools>button:not([data-act=theme],[data-act=settings]){
+    visibility:hidden;
+  }
+  body .watchTrail{font-size:13px;gap:6px;padding:0 12px;left:calc(50% - 7px)}
+}
+@media(max-width:365px){
+  body .watchTrail{font-size:12px;padding:0 8px;gap:5px;left:calc(50% - 5px)}
+}
