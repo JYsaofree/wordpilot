@@ -2193,8 +2193,9 @@ async function clearAudio() {
 // Never draw a partial search, sample a smaller pool or replace a saved
 // question. Only a verified batch can run ahead of the complete dictionary.
 function needsDictionary(cmd, mode) {
-  if (['mail', 'search', 'searchAll', 'list', 'add', 'related', 'retry', 'weakPractice'].includes(cmd))
+  if (['mail', 'search', 'searchAll', 'list', 'add', 'related', 'weakPractice'].includes(cmd))
     return true
+  if (cmd === 'retry') return reviewItems().some(item => !Object.hasOwn(dict, item.k))
   if (cmd === 'resume' || (cmd === 'daily' && s.session))
     return s.session.items.some(item => item.type === 'listen' || !Object.hasOwn(dict, item.k))
   if (cmd === 'daily') {
