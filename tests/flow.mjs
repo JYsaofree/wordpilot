@@ -137,4 +137,46 @@ for (const status of ['partial', 'unsupported', 'damaged']) {
   assert.deepEqual(requests, status === 'damaged' ? [range, undefined] : [range])
   silence()
 }
-console.log('Flow shell, identity and replay checks passed')
+const [from, to] = voice.clips['s:achieve']
+assert.equal(voice.pack, pack)
+const sentence = full.subarray(from, to)
+const sentenceHash = createHash('sha256').update(sentence).digest('hex')
+const sentenceRange = 'bytes=' + from + '-' + (to - 1)
+setStarterClips({us: {
+  'w:achieve': [pack, start, end, full.length, hash],
+  's:achieve': [pack, from, to, full.length, sentenceHash],
+}})
+for (const scenario of ['success', 'ignored', 'broken', 'interrupted', 'saveData']) {
+  clearReplay()
+  Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: scenario === 'saveData' } })
+  const calls = []
+  let speculative
+  globalThis.fetch = async (path, options) => {
+    calls.push([options.headers.Range, options.priority])
+    const data = options.headers.Range === range ? clip : sentence
+    if (options.priority === 'low') {
+      speculative = options.signal
+      if (scenario === 'ignored') return new Response(full)
+      if (scenario === 'interrupted')
+        return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)))
+    }
+    const corrupt = scenario === 'broken' && options.priority === 'low'
+    return new Response(corrupt ? new Uint8Array(data.length) : data,
+      { status: 206, headers: { 'Content-Length': String(data.length) } })
+  }
+  const count = plays
+  await play('us', false)
+  if (scenario === 'interrupted') silence()
+  await new Promise(resolve => setTimeout(resolve, 50))
+  const expected = [[range, 'high']]
+  if (scenario !== 'saveData') expected.push([sentenceRange, 'low'])
+  assert.deepEqual(calls, expected)
+  if (scenario === 'interrupted' || scenario === 'ignored') assert.ok(speculative.aborted)
+  assert.equal(plays, count + 1)
+  await play('us', true)
+  if (scenario !== 'success') expected.push([sentenceRange, 'high'])
+  assert.deepEqual(calls, expected)
+  assert.equal(plays, count + 2)
+  silence()
+}
+console.log('Flow shell, identity, replay and sentence range checks passed')

@@ -3,7 +3,7 @@
   if (location.protocol !== 'file:') {
     const paths = navigator.serviceWorker?.controller
       ? ['words.json?v=34yaji1', 'uk.tsv?v=34yaji1']
-      : ['starter.json?v=36start1']
+      : ['starter.json?v=36start2']
     for (const path of paths) {
       const link = document.createElement('link')
       link.rel = 'preload'

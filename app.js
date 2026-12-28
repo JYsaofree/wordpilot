@@ -17,14 +17,14 @@ import {
   canonical,
   exampleMatch,
 } from './engine.js?v=34yaji1'
-import * as guest from './storage.js?v=36start1'
+import * as guest from './storage.js?v=36start2'
 import * as engine from './engine.js?v=34yaji1'
-import { fullVocabulary, starterVocabulary } from './startup.js?v=36start1'
-import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=36start1'
-import { createPanel } from './cloud/panel.mjs?v=36start1'
-import { YajiBuddy, YajiField } from './buddy.js?v=36start1'
-import { installTide } from './tide.js?v=36start1'
-import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=36start1'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=36start2'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=36start2'
+import { createPanel } from './cloud/panel.mjs?v=36start2'
+import { YajiBuddy, YajiField } from './buddy.js?v=36start2'
+import { installTide } from './tide.js?v=36start2'
+import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=36start2'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -2836,7 +2836,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=36start1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=36start2', { updateViaCache: 'none' })
   if (registration.installing) {
     const installing = registration.installing
     installing.addEventListener('statechange', () => {

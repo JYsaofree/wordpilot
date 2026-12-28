@@ -30,7 +30,7 @@ export async function fullVocabulary(priority) {
 export async function starterVocabulary(state, canonical) {
   if (!release || !globalThis.crypto?.subtle) return null
   const { heads, clips, chunkSize, chunks, sample } =
-    await verifiedAsset('./data/starter.json?v=36start1', release.starter, 'high', 'json')
+    await verifiedAsset('./data/starter.json?v=36start2', release.starter, 'high', 'json')
   const index = Object.create(null)
   const words = Object.create(null)
   const ipa = Object.create(null)
@@ -63,7 +63,7 @@ export async function starterVocabulary(state, canonical) {
   }
   if (needed.size > 10) return null
   await Promise.all(Array.from(needed, async id => {
-    const path = './data/cards-' + id + '.json?v=36start1'
+    const path = './data/cards-' + id + '.json?v=36start2'
     include(await verifiedAsset(path, chunks[id], 'high', 'json'))
   }))
   return { index, words, ipa, peers, clips }
