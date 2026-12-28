@@ -238,7 +238,7 @@ function show(title, body, cls = '') {
   }
   modal.scrollTop = 0
 }
-function go(to, {focusNavigation = false, restoreView} = {}) {
+function go(to, {focusNavigation = false, restoreView, afterRender} = {}) {
   $('#toast').classList.remove('show')
   silence()
   tide.closeDialog(modal)
@@ -270,6 +270,7 @@ function go(to, {focusNavigation = false, restoreView} = {}) {
     tide.enter(from, to, garden)
     if (turnFrom) tide.land(turnFrom, 1)
     if (focusNavigation) $('nav [data-act="go ' + to + '"]')?.focus({preventScroll:true})
+    afterRender?.()
   })
 }
 function shortcut(m) {
@@ -1666,11 +1667,13 @@ function previewMotion() {
     windMode = choice
     windState()
     if (failed || modal.open || !$('#settings')) return
-    go(origin, { restoreView })
-    // Reopen the original form, including any edits that haven't been saved.
-    tide.prepareDialog(modal)
-    tide.openDialog(modal)
-    modal.querySelector('[data-act=runTour]').focus()
+    go(origin, { restoreView, afterRender() {
+      // Reopen the draft once the restored heading can receive focus.
+      if (modal.open || !$('#settings')) return
+      tide.prepareDialog(modal)
+      tide.openDialog(modal)
+      modal.querySelector('[data-act=runTour]').focus()
+    } })
   }
   window.addEventListener('keydown', e => {
     e.preventDefault()
