@@ -1816,8 +1816,11 @@ async function installShell() {
   const cache = await caches.open(cacheName)
   const previous = (await caches.keys()).filter(key => key.startsWith(prefix + 'app-'))
   const sources = await Promise.all(previous.map(key => caches.open(key)))
-  // The source checkout remains usable without generated startup data.
-  const queue = shell.filter(path => shellHashes || path !== 'data/starter.json')
+  // A first install can run entirely from the verified full dictionary,
+  // even when the optional first-visit shortcut failed. Before replacing
+  // an active release, still require the entire new release to validate.
+  const upgrading = !!self.registration.active
+  const queue = shell.filter(path => path !== 'data/starter.json' || (shellHashes && upgrading))
   async function copy() {
     while (queue.length) {
       const path = queue.shift()

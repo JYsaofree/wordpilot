@@ -120,9 +120,14 @@ try:
             p.goto(url, wait_until="domcontentloaded")
             action(p, "daily")
             p.locator('.flash h1:text-is("achieve")').wait_for()
+            ready(p)
+            p.context.set_offline(True)
+            p.reload(wait_until="domcontentloaded")
+            action(p, "daily")
+            p.locator('.flash h1:text-is("achieve")').wait_for()
             p.context.close()
         server.damage = {}
-        print("PASS both missing and damaged starter use the original full word order")
+        print("PASS missing and damaged starter preserve word order and install for offline resume")
 
         # Seed genuine progress before a first visit to the new app, with the
         # complete dictionary still held. The old choice and draft must survive.

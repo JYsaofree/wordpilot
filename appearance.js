@@ -1,13 +1,15 @@
 // Resolve before first paint. System mode only affects this device.
 ;(() => {
-  if (location.protocol !== 'file:' && navigator.serviceWorker?.controller) {
-    // Begin reading the verified offline bundle while the modules load.
-    for (const path of ['words.json', 'uk.tsv']) {
+  if (location.protocol !== 'file:') {
+    const paths = navigator.serviceWorker?.controller
+      ? ['words.json?v=34yaji1', 'uk.tsv?v=34yaji1']
+      : ['starter.json?v=36start1']
+    for (const path of paths) {
       const link = document.createElement('link')
       link.rel = 'preload'
       link.as = 'fetch'
       link.crossOrigin = 'anonymous'
-      link.href = './data/' + path + '?v=34yaji1'
+      link.href = './data/' + path
       document.head.append(link)
     }
   }
