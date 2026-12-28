@@ -1314,8 +1314,14 @@ function readyQuestion(returning = false) {
   }
   const input = $('#spelling')
   if (input) {
-    input.focus()
-    input.setSelectionRange(input.value.length, input.value.length)
+    const focusInput = () => {
+      if (!input.isConnected || modal.open) return
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+    }
+    // Firefox closes the outgoing dialog after its fallback exit animation.
+    if (modal.open) modal.addEventListener('close', focusInput, { once:true })
+    else focusInput()
   } else focusReadingStart($('.flash'))
   if (!returning && !answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
     play(current().k)
