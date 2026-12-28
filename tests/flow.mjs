@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createYajiAuth } from '../cloud/auth.mjs'
 import { createHash } from 'node:crypto'
+import { runInNewContext } from 'node:vm'
 import { speak, silence, clearReplay, setStarterClips } from '../sound.js'
 
 const file = path => readFile(new URL('../' + path, import.meta.url))
@@ -12,7 +13,31 @@ const worker = await file('sw.js').then(b => b.toString())
 const version = worker.match(/'app-v([\w-]+)'/)[1]
 const startup = (await file('startup.js')).toString()
 const ref = startup.match(/verifiedAsset\('([^']*starter.json[^']*)'/)[1]
-assert.ok(html.includes('as="fetch" href="'+ref+'" crossorigin'))
+assert.ok(html.includes('src="./appearance.js?v=' + version + '"'))
+const appearance = (await file('appearance.js')).toString()
+function preloads(controller) {
+  const links = []
+  runInNewContext(appearance, {
+    location: { protocol: 'https:' },
+    navigator: { serviceWorker: { controller } },
+    matchMedia: () => ({ matches: false }),
+    document: {
+      createElement: () => ({}),
+      head: { append: link => links.push(link) },
+      documentElement: { dataset: {} },
+      querySelector: () => ({}),
+    },
+  })
+  return links.map(link => {
+    assert.equal(link.rel, 'preload')
+    assert.equal(link.as, 'fetch')
+    assert.equal(link.crossOrigin, 'anonymous')
+    return link.href
+  })
+}
+assert.deepEqual(preloads(null), [ref])
+assert.deepEqual(preloads({}), ['./data/words.json?v=34yaji1', './data/uk.tsv?v=34yaji1'])
+assert.ok(!html.includes('data/starter.json'))
 assert.ok(worker.includes("'data/starter.json'"))
 for (const key of ['words.json', 'uk.tsv']) {
   assert.ok(!html.includes(key))
