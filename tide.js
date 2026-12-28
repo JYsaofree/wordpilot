@@ -382,7 +382,8 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     const dy = e.clientY - g.top
     g.dx = dx
     if (g.kind === 'book') {
-      if (!g.capture.contains(document.elementFromPoint(e.clientX, e.clientY))) unpress()
+      if (Math.hypot(dx, dy) > 10) g.drag = true
+      if (g.drag || !g.capture.contains(document.elementFromPoint(e.clientX, e.clientY))) unpress()
       return
     }
     if (g.kind === 'nav') {
@@ -438,7 +439,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       }
       return
     }
-    if (!g.drag) return
+    if (!g.drag || g.kind === 'book') return
     const dx = e ? e.clientX - g.start : 0
     const far = Math.abs(dx) >= Math.min(96, Math.max(52, innerWidth * .17))
     const flick = Math.abs(dx) >= 35 && performance.now() - g.since < 220
