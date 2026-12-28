@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v36start1'
+const cacheName = prefix + 'app-v36start2'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -1808,7 +1808,7 @@ function shellURL(path) {
     return path + '?v=34yaji1'
   if (['app.js', 'appearance.js', 'startup.js', 'data/starter.json', 'style.css', 'buddy.js', 'tide.js',
     'sound.js', 'storage.js', 'cloud/panel.mjs', 'cloud/auth.mjs'].includes(path))
-    return path + '?v=36start1'
+    return path + '?v=36start2'
   return path
 }
 
