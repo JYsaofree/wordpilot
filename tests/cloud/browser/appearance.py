@@ -316,7 +316,7 @@ def journey():
     check = qa.check
 
     def tap(action):
-        p.locator('[data-act="' + action + '"]:visible').first.tap()
+        qa.act(p, action, touch=True)
 
     def appearance(mode, theme):
         p.wait_for_selector(f'html[data-appearance="{mode}"][data-theme="{theme}"]')
@@ -378,24 +378,24 @@ def journey():
     target = center('nav [data-act="go practice"]')
     drag(original, target, False)
     check(center('.dropLens')['x'] > original['x'] + 65, 'Lens physically follows a finger')
-    check(p.locator('nav .preview').inner_text() == '专项练习' and p.locator('.hero').is_visible(),
+    check(p.locator('nav .preview').get_attribute('aria-label') == '专项练习' and p.locator('.hero').is_visible(),
           'Dragging previews a destination without leaving the page')
     touch('End', [])
     p.wait_for_timeout(530)
-    check(p.locator('nav [aria-current=page]').inner_text() == '专项练习' and
+    check(p.locator('nav [aria-current=page]').get_attribute('aria-label') == '专项练习' and
           abs(center('.dropLens')['x'] - target['x']) < 1, 'Release selects and settles')
     home_target, study_target = center('nav [data-act="go home"]'), target
     touch('Start', [study_target])
     touch('Move', [home_target])
     touch('Move', [study_target])
     touch('End', [])
-    check(p.locator('nav [aria-current=page]').inner_text() == '专项练习',
+    check(p.locator('nav [aria-current=page]').get_attribute('aria-label') == '专项练习',
           'Fast reversal back to the start keeps the selected page')
     drag(study_target, dict(x=home_target['x'], y=study_target['y'] - 130))
-    check(p.locator('nav [aria-current=page]').inner_text() == '专项练习',
+    check(p.locator('nav [aria-current=page]').get_attribute('aria-label') == '专项练习',
           'Releasing outside the navigation cancels selection')
     drag(dict(x=90, y=121), dict(x=264, y=121))
-    check(p.locator('nav [aria-current=page]').inner_text() == '我的词库',
+    check(p.locator('nav [aria-current=page]').get_attribute('aria-label') == '我的词库',
           'Right swipe opens the previous tab')
     tap('go home')
     p.wait_for_timeout(500)
@@ -488,7 +488,7 @@ def journey():
               'Mouse release selects intended destination')
     desk.locator('nav .current').focus()
     desk.keyboard.press('ArrowRight')
-    check(desk.locator('nav .current:focus').inner_text() == '我的词库', 'Keyboard focus travels with selection')
+    check(desk.locator('nav .current:focus').get_attribute('aria-label') == '我的词库', 'Keyboard focus travels with selection')
     check(not qa.errors, 'Desktop interactions have no script errors')
     reveal_gestures()
     reveal_burst()

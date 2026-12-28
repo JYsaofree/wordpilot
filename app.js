@@ -17,13 +17,13 @@ import {
   canonical,
   exampleMatch,
 } from './engine.js?v=34yaji1'
-import * as guest from './storage.js?v=34yaji1'
+import * as guest from './storage.js?v=35flow1'
 import * as engine from './engine.js?v=34yaji1'
-import { offlineIdentity } from './cloud/auth.mjs?v=35spring1'
-import { createPanel } from './cloud/panel.mjs?v=35spring1'
-import { YajiBuddy, YajiField } from './buddy.js?v=34yaji1'
-import { installTide } from './tide.js?v=35spring1'
-import { speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=35spring1'
+import { offlineIdentity } from './cloud/auth.mjs?v=35flow1'
+import { createPanel } from './cloud/panel.mjs?v=35flow1'
+import { YajiBuddy, YajiField } from './buddy.js?v=35flow1'
+import { installTide } from './tide.js?v=35flow1'
+import { speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=35flow1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -187,7 +187,7 @@ function paintTheme() {
     displayRoot.classList.add('changingPalette')
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
-  displayRoot.dataset.theme = value
+  if (displayRoot.dataset.theme !== value) displayRoot.dataset.theme = value
   document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0c1c22' : '#f7f7ef'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
@@ -256,10 +256,12 @@ function go(to, {focusNavigation = false} = {}) {
     historyIndex = null
     savedReading = null
     if (canApply()) cloud.schedule()
-    document.body.dataset.page = page
     answer = page === 'study' ? s.session.feedback || null : null
-    head()
-    document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
+    if (from !== page || page !== 'study') {
+      document.body.dataset.page = page
+      head()
+      document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
+    }
     main.innerHTML = { home, library, practice, stats, study, finish }[page]()
     window.scrollTo(0, 0)
     if (page === 'study') readyQuestion()
@@ -1331,13 +1333,17 @@ function reveal(grade, given = '') {
 }
 function refreshCard(revealed) {
   if (current().type === 'card') {
-    const previous = $('.wordFace')
     const content = document.createElement('template')
     content.innerHTML = study()
-    const face = content.content.querySelector('.wordFace')
-    face.querySelector('h1').replaceWith(previous.querySelector('h1'))
-    face.querySelector('.pron').replaceWith(previous.querySelector('.pron'))
-    main.replaceChildren(content.content)
+    const next = content.content
+    // Keep the card, heading, pronunciation and illustration mounted while
+    // changing sides. Their layout and focus targets already match this word.
+    $('.flash').className = next.querySelector('.flash').className
+    for (const selector of ['.wordFace .row', '.response', '.actions', '.keyHelp'])
+      main.querySelector(selector).replaceWith(next.querySelector(selector))
+    $('.wordFace .conceal')?.remove()
+    const conceal = next.querySelector('.conceal')
+    if (conceal) $('.wordFace').append(conceal)
   } else main.innerHTML = study()
   focusReadingStart($('.flash'))
   tide.turn(revealed)
@@ -1632,6 +1638,87 @@ function quickPlan() {
 }
 // Keep separate tentative choices when the OS populates its voice list late.
 let pendingVoices = new Map()
+// Preview real pages without starting a lesson or persisting a different motion preference.
+function previewMotion() {
+  const origin = page
+  const choice = windMode
+  const controller = new AbortController()
+  const { signal } = controller
+  const timers = []
+  let frame
+  windMode = 'full'
+  windState()
+  const stop = document.createElement('button')
+  stop.type = 'button'
+  stop.className = 'watchTrail'
+  stop.textContent = '结束演示'
+  document.body.append(stop)
+  stop.focus({ preventScroll:true })
+  function finish() {
+    if (signal.aborted) return
+    controller.abort()
+    timers.forEach(clearTimeout)
+    cancelAnimationFrame(frame)
+    tide.clearLight()
+    stop.remove()
+    windMode = choice
+    windState()
+    if (failed || modal.open || !$('#settings')) return
+    go(origin)
+    // Reopen the original form, including any edits that haven't been saved.
+    tide.prepareDialog(modal)
+    tide.openDialog(modal)
+    modal.querySelector('[data-act=runTour]').focus()
+  }
+  window.addEventListener('keydown', e => {
+    e.preventDefault()
+    e.stopPropagation()
+    finish()
+  }, { capture:true, signal })
+  window.addEventListener('click', e => {
+    if (!e.isTrusted) return
+    e.preventDefault()
+    e.stopPropagation()
+    finish()
+  }, { capture:true, signal })
+  // A captured drag must not select a page behind the preview.
+  window.addEventListener('pointerdown', e => e.stopPropagation(), { capture:true, signal })
+  stop.addEventListener('click', finish, { signal })
+  document.addEventListener('visibilitychange', finish, { signal })
+  function cue(ms, action) {
+    timers.push(setTimeout(() => {
+      if (modal.open || failed || document.hidden) return finish()
+      action()
+    }, ms))
+  }
+  function sweep(start) {
+    const cards = main.querySelectorAll('.drill')
+    if (cards.length < 2) return
+    const a = cards[0].getBoundingClientRect()
+    const b = cards[1].getBoundingClientRect()
+    function move(now) {
+      const progress = Math.min(1, (now - start) / 1300)
+      tide.sample({
+        clientX: a.left + a.width * .15 + progress * (b.right - a.left - a.width * .3),
+        clientY: a.top + a.height * (.5 + .22 * Math.sin(progress * Math.PI * 2)),
+      }, false)
+      if (progress < 1) frame = requestAnimationFrame(move)
+      else tide.clearLight()
+    }
+    frame = requestAnimationFrame(move)
+  }
+  go('home')
+  cue(640, () => main.querySelector('.greet')?.click())
+  cue(1530, () => main.querySelector('.quick .drill')?.scrollIntoView({block:'nearest',behavior:'smooth'}))
+  cue(1840, () => sweep(performance.now()))
+  cue(3300, () => go('stats'))
+  cue(4800, () => go('library'))
+  cue(6100, () => tide.fold(true))
+  cue(7500, () => tide.fold(false))
+  cue(8600, () => go('practice'))
+  cue(10100, () => go(origin))
+  cue(11000, finish)
+}
 function settings() {
   pendingVoices = new Map()
   if (location.protocol !== 'file:') showDownloadStatus().catch(() => {})
@@ -1642,6 +1729,7 @@ function settings() {
     `<form id="settings">
     <label>外观<select name="appearance">${option('system', '跟随系统', displayMode())}${option('light', '浅色', displayMode())}${option('dark', '深色', displayMode())}</select></label>
     <label>界面动效<select name="wind">${option('system', '跟随系统', windMode)}${option('full', '完整动效', windMode)}${option('quiet', '减少动效', windMode)}</select></label>
+    ${Object.hasOwn(nav, page) ? '<button type="button" data-act="runTour" class="link">' + icon('play', 16) + '预览完整动效</button>' : ''}
     <fieldset><legend>学习计划</legend>
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
@@ -2123,6 +2211,10 @@ function act(action, button, event, ready = false) {
     case 'settings':
       settings()
       break
+    case 'runTour':
+      modal.addEventListener('close', previewMotion, { once:true })
+      tide.closeDialog(modal)
+      break
     case 'theme': {
       const nextTheme = themeNow() === 'dark' ? 'light' : 'dark'
       if (s.theme !== nextTheme && !allowFirstEdit()) return
@@ -2557,7 +2649,10 @@ document.addEventListener('submit', (e) => {
     persist()
     tide.closeDialog(modal)
     if (page === 'study' && !s.session) go('home')
-    else go(page)
+    else {
+      if (page === 'study') head()
+      go(page)
+    }
     notify('设置已保存')
   } else if (e.target.id === 'retype') {
     const input = e.target.querySelector('input')
@@ -2683,7 +2778,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=35spring1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=35flow1', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
