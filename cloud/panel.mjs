@@ -1,6 +1,6 @@
-import { accountForms } from './access.mjs?v=24'
+import { accountForms } from './access.mjs?v=33yaji1'
 import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
-import { openDisk, createProfile } from './profile.mjs'
+import { openDisk, createProfile } from './profile.mjs?v=33yaji1'
 
 const count = (s) =>
   Object.keys(s.cards).length +
@@ -21,6 +21,8 @@ const title = {
 }
 export function createPanel({
   show,
+  transition,
+  dismiss,
   esc,
   notify,
   guest,
@@ -40,6 +42,7 @@ export function createPanel({
     timer,
     watch,
     working = false
+  const localExitNotice = 'yaji.localExitNotice'
   let loading
   function getAuth() {
     loading ??= createYajiAuth().catch((e) => {
@@ -138,6 +141,13 @@ export function createPanel({
       )
     return String(value)
   }
+  function syncControls(busy) {
+    const root = open()
+    if (!root) return
+    root.setAttribute('aria-busy', String(busy))
+    for (const control of root.querySelectorAll('[data-cloud=sync], [data-cloud=logout]'))
+      control.disabled = busy
+  }
   function render(body) {
     show(
       '账号与同步',
@@ -149,11 +159,14 @@ export function createPanel({
       'accountDialog',
     )
     const root = open()
+    syncControls(!!profile?.busy || working)
     for (const el of root.querySelectorAll('[data-cloud]'))
       el.onclick = () => action(el.dataset.cloud)
   }
   const forms = accountForms({
     render,
+    transition,
+    dismiss,
     open,
     esc,
     banner,
@@ -164,6 +177,7 @@ export function createPanel({
     busy: () => working,
     setBusy: (value) => {
       working = value
+      syncControls(working || !!profile?.busy)
     },
   })
   function login() {
@@ -186,8 +200,12 @@ export function createPanel({
     return (
       '<button class="copyNudge" data-act="guestPreview">' +
       icon('book-open', 22) +
-      '<span><b>这台设备上有游客进度</b><small>云端还是空的，先看看哪些记录可以带走。</small></span><strong>查看</strong></button>'
+      '<span><b>这台设备上有游客进度</b><small>仅空账号可复制。开始学习或保存设置前，请先查看。</small></span><strong>查看</strong></button>'
     )
+  }
+  function subtitle() {
+    if (profile.canImport) return '已登录 · 云端还没有学习记录'
+    return profile.pending ? '进度已保存在本机，等待同步' : '上次同步 ' + fmt(profile.at)
   }
   function panel() {
     if (!profile) {
@@ -200,15 +218,7 @@ export function createPanel({
       return login()
     }
     const c = profile.conflict
-    let html =
-      banner(
-        identity.handle || '已登录',
-        profile.canImport
-          ? '已登录 · 云端还没有学习记录'
-          : profile.pending
-            ? '进度已保存在本机，等待同步'
-            : '上次同步 ' + fmt(profile.at),
-      ) + summary(profile.current)
+    let html = banner(identity.handle || '已登录', subtitle()) + summary(profile.current)
     if (!canApply()) {
       html +=
         '<p>当前练习已保存在本机。回到首页即可载入其他设备的进度、处理冲突或备份。</p><button class="primary wide" data-act="go home">保存并回到首页</button>'
@@ -247,7 +257,7 @@ export function createPanel({
       if (profile.canImport)
         html +=
           (guestProgress
-            ? '<p class="importTip">本机还有一份游客存档。开始新学习前，先确认是否复制。</p>'
+            ? '<p class="importTip">仅空账号可复制游客进度。开始学习或保存设置前，请先查看。</p>'
             : '') + button('preview', '查看本机游客进度')
       html +=
         '<div class="two">' +
@@ -273,6 +283,7 @@ export function createPanel({
       return 'offline'
     }
     say('同步中…', '同步中')
+    syncControls(true)
     try {
       const result = await profile.sync({
         ...opts,
@@ -301,7 +312,12 @@ export function createPanel({
         }[result],
         result === 'synced' && profile.canImport ? '已登录' : labels[result],
       )
-      if (open() && (manual || open().querySelector('[data-cloud=sync]'))) panel()
+      // Keep the existing controls and focus on an unchanged background pull.
+      const standard = open()?.querySelector('[data-cloud=sync]')
+      if (!manual && standard && result === 'synced' &&
+          !!open().querySelector('[data-cloud=preview]') === profile.canImport) {
+        open().querySelector('.syncBanner p').textContent = subtitle()
+      } else if (open() && (manual || standard)) panel()
       else if (result === 'conflict') notify('同步有冲突，请到设置里选择保留的版本')
       else if (['updated', 'retained', 'occupied'].includes(result) && safe()) {
         drawHome()
@@ -325,6 +341,8 @@ export function createPanel({
       }
       if (!manual && safe() && retry <= 1) notify('暂未同步，已保存在本机')
       return 'failed'
+    } finally {
+      syncControls(working)
     }
   }
   function schedule(delay = 2300) {
@@ -342,6 +360,7 @@ export function createPanel({
   async function action(key) {
     if (working) return
     working = true
+    syncControls(true)
     try {
       if (['change', 'rotate'].includes(key) && profile) {
         if (profile.busy) {
@@ -377,8 +396,16 @@ export function createPanel({
         try {
           await auth.logout()
         } catch (e) {
-          if (profile) watch = auth.watch(identity.id, leave)
-          throw e
+          // A local sign-out may clear the device session before the
+          // remote acknowledgement arrives. Don't keep the signed-in
+          // editor open when its local credentials are already gone.
+          if (hasLogin()) {
+            if (profile) watch = auth.watch(identity.id, leave)
+            throw e
+          }
+          try {
+            sessionStorage.setItem(localExitNotice, '1')
+          } catch {}
         }
         profile?.close()
         location.reload()
@@ -459,6 +486,7 @@ export function createPanel({
       say('操作没有完成，请检查网络后重试。')
     } finally {
       working = false
+      syncControls(!!profile?.busy)
     }
   }
   let dictionary,
@@ -475,6 +503,9 @@ export function createPanel({
     panel,
     schedule,
     nudge,
+    get waitingForCopy() {
+      return Boolean(guestProgress && profile?.emptyForCopy)
+    },
     previewGuest() {
       if (!profile?.canImport) return panel()
       panel()
@@ -500,7 +531,14 @@ export function createPanel({
         guestState.stars.length ||
         ['cards', 'custom', 'notes', 'days'].some((k) => Object.keys(guestState[k] || {}).length)
       )
-      if (!hasLogin()) return guestState
+      const signedIn = hasLogin()
+      try {
+        const localExit = sessionStorage.getItem(localExitNotice)
+        if (localExit) sessionStorage.removeItem(localExitNotice)
+        if (localExit && !signedIn)
+          setTimeout(() => notify('已在本机退出，未收到云端确认。'), 200)
+      } catch {}
+      if (!signedIn) return guestState
       let disk, api
       try {
         dictionary = dict
@@ -560,15 +598,18 @@ export function createPanel({
         return guestState
       }
     },
-    save(s, onError) {
-      if (!profile) return guest.save(s, onError)
+    save(s, onError, onSaved) {
+      if (!profile) return guest.save(s, onError, onSaved)
       if (!profile.conflict)
         say(
           navigator.onLine ? '本机有新进度' : '已保存在本机，联网后自动同步',
           navigator.onLine ? '待同步' : '离线',
         )
       profile.save(s).then(
-        () => schedule(),
+        () => {
+          schedule()
+          onSaved?.()
+        },
         () => onError('账号进度写入失败，请检查存储空间。'),
       )
     },

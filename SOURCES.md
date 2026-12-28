@@ -34,14 +34,36 @@
 4. 安装 eSpeak NG 与 Python lameenc，运行 tools/sound.py 生成两套发音。需要重新绘图时使用 cairocffi、Pillow、NumPy 运行 tools/art.py。Ubuntu 安装 fonts-noto-cjk、Python fonttools、brotli 后可用 tools/fonts.py 重新生成字体子集。
 5. 数据或前端静态文件改变后更新 sw.js 的 cacheName。保留 data/audio.json 中的分包顺序。修改已发布音频内容需要更换对应分包名或更新 audioCache。浏览器安装完成后关闭所有芽记页面，再次打开即可启用新版。独立版生成脚本 tools/standalone.py 接受一个目标 HTML 路径。
 
-## 本地词句语音
+## 词句发音与离线收听
 
 | 资源 | 采集、加工及范围 | 许可与来源 |
 | --- | --- | --- |
 | 基础单词 | 已有 eSpeak NG 合成，英美各 7,341 词，保留原分包供离线使用与听音题 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) GPL-3.0-or-later，[LAME](https://lame.sourceforge.io/) LGPL |
 | 基础整句 | 用 eSpeak NG 和 LAME 本地生成英美各 5,581 个不同句子，覆盖 5,650 词。同一英文句在每个口音只存一次 | 文本署名见每条例句，文本沿用 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
-| 神经合成 | Kokoro v1.0，英音 bf_emma、美音 af_heart，分别覆盖 59 词和 31 句。离线生成 MP3，发布包包含生成音频 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) Apache-2.0，[kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) MIT |
+| 神经合成 | Kokoro v1.0，英音 bf_emma、美音 af_heart，原有每口音 59 词和 31 句。新增录音在构建机离线生成，网页按需取用同站音频 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) Apache-2.0，[kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) MIT |
 | 设备本地 | 使用浏览器标记为本地并且匹配所选口音的系统音色。安装情况、离线支持和读法因设备而异 | 由系统提供，无随包录音 |
 | 真人录音 | 附件的 Tatoeba 元数据仅用于候选筛选，网页和离线版共收录 0 条真人录音 | [Tatoeba 导出和录音条款](https://tatoeba.org/en/downloads#sentences-with-audio) |
 
+本版每种口音的神经合成录音覆盖全部 7,341 个词头与 5,581 条不同例句，覆盖 5,650 个含例句词条。双口音合计 25,844 个词头及不同例句录音入口，缺口为 0。同音词可产生相同音频，重复例句共享录音。1,691 个无原例句的词条仅有词头发音。分包见 data/voice-us.json 与 data/voice-gb.json。听音题优先用相应词库录音，缺失时仍可用基础合成音。播放录音不会把笔记或自定义词传给语音服务。新增录音由构建环境以 [Kokoro v1.0 ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) 的量化模型和 kokoro-js 1.2.1 的音色合成，许可文本见 licenses/Kokoro.txt。网页不提供模型权重。英文例句及音频文本沿用逐条署名的 CC BY 2.0 FR 来源。发音按单词和句子分别合成，读法可能受词性和上下文影响。
+
+31meadow6 追加 however、president、real 的词头和例句，共 6 个文本、12 段双口音 MP3。新增美音包 72,576 字节、英音包 78,288 字节，合计 150,864 字节。Studio 增量分包累计美音 63 包、英音 66 包，共 12,067,608 字节。构建使用 ONNX Runtime 1.22.1、lameenc 1.9.0，24 kHz 单声道、56 kbps。量化模型 SHA-256 为 `fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478`，模型及声线沿用 Apache-2.0，例句沿用上述逐条署名与 CC BY 2.0 FR 授权。
+
+31meadow8 用同一已校验的离线模型生成四级、六级与考研词书前段尚未覆盖的 80 个文本，涉及 40 个词头和 40 条例句，每条各有美音和英音，共 160 段。新增美音 984,312 字节、英音 1,042,944 字节，共 2,027,256 字节。Studio 增量分包累计美音 74 包、英音 77 包，合计 14,094,864 字节。原有包名与索引偏移不变，词句来源、模型和授权同上。
+
+32brook1voice 调整英音词头 produce（名词）和 status，保留原分包以支持旧标签页。32brook2week 沿用同一模型、声线、编码和许可，补齐默认词序及每日 20 词的首周计划。新增 154 个词头与 141 条不同例句，每种口音各 295 段，共 590 段。三个重复英语例句入口共享各自的录音，原文、译文、署名和旧录音索引不变。新增美音 39 包（3,565,968 字节）、英音 42 包（3,838,464 字节），共 7,404,432 字节。Studio 增量索引累计美音 115 包、英音 121 包，合计 21,812,280 字节。每个新分包最多 100 KiB，均按需取用。
+
 自定义词仅使用匹配的设备本地语音。无匹配音色时界面会提示。应用不会将自定义词或笔记发给外部服务。词音可能只适用于多义词的部分用法。设备音色无可靠播放时长时使用不定进度，MP3 显示整句进度。
+
+## 阅读版
+
+英文词头采用 [DM Serif Text](https://github.com/google/fonts/tree/main/ofl/dmseriftext) 的拉丁字符子集，SIL Open Font License 1.1，见 licenses/DMSerifText.txt。日景、月景为本项目原创插画。
+
+32brook3listen 重新剪辑首周英音 62 条、美音 5 条词头。音源沿用上版 Kokoro，按条目清理首尾杂音，未引入新声线。英音 assess 使用本词原独读及配套句子的同词发音拼接。原句来自 Tatoeba #802915 (CM) 和 #802914 (GlossaMatik)，按 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) 署名。所有整句录音保持原样。更新了 38 个内容寻址分包，离线清单合计仍为 409 个，按索引计算共 127,570,320 字节。旧文件保留用于兼容，完整离线下载只取当前索引中的文件。
+
+32brook5pause 仅调整英音 breath 的独读收尾。保留原始 MP3 前 31 帧，移除停顿后的一处短促杂音。其他词头、例句、署名和许可均沿用。旧分包留作兼容，当前离线清单为 409 个文件，共 127,568,808 字节。
+
+33yaji1 补齐每口音 6,850 个词头及 5,109 条不同例句，共生成 23,918 段。沿用上述量化模型、af_heart 与 bf_emma 声线和编码。新增美音 1,003 包、英音 1,034 包，共 282,812,208 字节，每包不超过 144 KiB。保留原有录音和兼容文件。当前完整离线清单为 2,446 个文件，共 410,381,016 字节（约 410.4 MB），在线使用按需下载。
+
+新增录音逐段检查 MP3 帧、解码、有效时长、响度、削波、静音和重复内容，并复核标记的语境读法。尾部清理使用 MP3 帧边界裁切，保留区的解码样本与原音逐点一致。技术检查不能代替听感判断，本轮没有逐条独立人工听审。原始资料的词性、专有名词与多义词仍可能存在读法差异。
+
+独立单 HTML 版保留完整基础语音，每口音最多内嵌 12 MiB 的增量自然语音，按现有分包顺序选取。网页版的全库自然语音由用户主动下载后用于离线收听。

@@ -6,6 +6,7 @@ export function silence() {
   soundId++
   if (!activeSound) return
   const { audio, url, abort, update, synthetic } = activeSound
+  activeSound.stopFrames?.()
   activeSound = undefined
   abort.abort()
   audio?.pause()
@@ -14,11 +15,35 @@ export function silence() {
   update('idle')
 }
 
+// Measure inactivity, not the total transfer time of a pack on a slow link.
+async function boundedAsset(path, signal, wait) {
+  const control = new AbortController()
+  const stop = () => control.abort()
+  if (signal?.aborted) stop()
+  signal?.addEventListener('abort', stop, { once: true })
+  let timer = setTimeout(stop, wait)
+  try {
+    const headers = path.endsWith('.bin') ? { 'X-Yaji-Playback': '1' } : {}
+    const response = await fetch(path, { signal: control.signal, headers })
+    if (!response.ok) throw Error('Audio unavailable')
+    if (!response.body) return await response.arrayBuffer()
+    const reader = response.body.getReader()
+    const chunks = []
+    while (true) {
+      clearTimeout(timer)
+      timer = setTimeout(stop, wait)
+      const { value, done } = await reader.read()
+      if (done) return new Blob(chunks).arrayBuffer()
+      chunks.push(value)
+    }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}
 function loadAudioJson(name) {
-  return fetch('./data/' + name + '.json').then((r) => {
-    if (!r.ok) throw Error('Audio index unavailable')
-    return r.json()
-  })
+  return boundedAsset('./data/' + name + '.json', null, 3500)
+    .then(bytes => JSON.parse(new TextDecoder().decode(bytes)))
 }
 
 export function audioIndex() {
@@ -41,23 +66,25 @@ export function voiceIndex(accent, type = 'voice') {
 
 export function localVoices(accent) {
   const locale = accent === 'us' ? 'en-us' : 'en-gb'
-  return (window.speechSynthesis?.getVoices() || [])
+  let available
+  try { available = window.speechSynthesis?.getVoices() || [] } catch { return [] }
+  const score = v => /enhanced|natural|premium|neural/i.test(v.name) ? 3 :
+    /espeak|festival|compact|pico|flite/i.test(v.name) ? 0 : v.default ? 2 : 1
+  return available
     .filter((voice) => voice.localService && voice.lang.replace('_', '-').toLowerCase() === locale)
-    .sort((a, b) => Number(/enhanced|natural|premium/i.test(b.name)) -
-      Number(/enhanced|natural|premium/i.test(a.name)) || a.name.localeCompare(b.name))
+    .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
 }
 
 async function audioClip(slot, pack, offset, end, length) {
-  const response = await fetch('./data/' + pack, { signal: slot.abort.signal })
-  if (!response.ok) throw Error('Audio pack unavailable')
-  const buffer = await response.arrayBuffer()
+  const buffer = await boundedAsset('./data/' + pack, slot.abort.signal, pack.startsWith('garden-') ? 2100 : 4800)
   if (buffer.byteLength < end || (length && buffer.byteLength !== length))
     throw Error('Incomplete audio pack')
   return buffer.slice(offset, end)
 }
 
 function speechLifecycle(slot, state, source, value = 0) {
-  if (slot.id !== soundId) return
+  if (slot.id !== soundId || slot !== activeSound) return
+  if (state !== 'playing') slot.stopFrames?.()
   if (source) slot.source = source
   slot.update(state, source, value)
   if (state === 'ended' || state === 'error') {
@@ -72,12 +99,49 @@ async function playClip(slot, bytes, source, speed) {
   const player = slot.audio = new Audio(slot.url)
   player.preservesPitch = true
   player.playbackRate = speed
-  player.onplaying = () => speechLifecycle(slot, 'playing', source)
-  player.onwaiting = () => speechLifecycle(slot, 'loading', source)
-  player.ontimeupdate = () =>
-    !player.paused && speechLifecycle(slot, 'playing', source, player.duration ? player.currentTime / player.duration : 0)
+  // Use media time even at 0.8x. A new 'playing' event after a pause
+  // or a stall resumes the current position, never an artificial zero.
+  let frame = null, running = false, started = false
+  const live = () => activeSound === slot && slot.audio === player && soundId === slot.id
+  const fraction = () => player.duration > 0 && Number.isFinite(player.duration)
+    ? Math.max(0, Math.min(1, player.currentTime / player.duration)) : 0
+  const paint = () => {
+    if (running && live() && !player.paused && !player.ended) slot.progress?.(fraction())
+  }
+  const tick = () => {
+    frame = null
+    if (!running || !live() || player.paused || player.ended) return
+    paint()
+    if (running && live()) frame = requestAnimationFrame(tick)
+  }
+  slot.stopFrames = () => {
+    running = false
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+  }
+  player.onplaying = () => {
+    if (!live() || player.paused) return
+    started = true
+    running = true
+    speechLifecycle(slot, 'playing', source, fraction())
+    if (running && slot.progress && frame === null) frame = requestAnimationFrame(tick)
+  }
+  player.onwaiting = () => {
+    if (live() && !player.paused)
+      speechLifecycle(slot, started ? 'buffering' : 'loading', source, fraction())
+  }
+  player.onpause = () => {
+    if (live() && player.paused && !player.ended && started)
+      speechLifecycle(slot, 'paused', source, fraction())
+  }
+  player.ontimeupdate = paint
   player.onended = () => speechLifecycle(slot, 'ended', source, 1)
-  await player.play()
+  // Bound media startup independently from network and from native TTS.
+  let deadline
+  const stopped = new Promise((_, reject) => {
+    deadline = setTimeout(() => reject(Error('Audio start timed out')), 3200)
+  })
+  try { await Promise.race([player.play(), stopped]) } finally { clearTimeout(deadline) }
   player.onerror = () => speechLifecycle(slot, 'error')
 }
 
@@ -92,10 +156,13 @@ export function changeSpeechRate(key, rate) {
 export async function togglePause() {
   const slot = activeSound
   if (!slot) return
+  // play() may still be pending when the learner pauses or resumes again.
+  // A late rejection from that superseded request must not destroy the new state.
+  const intent = slot.intent = Symbol()
   try {
     if (slot.audio) {
       if (slot.audio.paused) return await slot.audio.play()
-      slot.audio.pause()
+      return slot.audio.pause()
     } else if (slot.synthetic) {
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume()
@@ -104,76 +171,121 @@ export async function togglePause() {
       window.speechSynthesis.pause()
     } else return
     speechLifecycle(slot, 'paused', slot.source)
-  } catch {
+  } catch (error) {
+    if (slot.intent !== intent || (error?.name === 'AbortError' && slot.audio?.paused)) return
     speechLifecycle(slot, 'error')
   }
 }
 
-export async function speak(key, text, settings, update, { phrase = false, speed = 1, quiz = false, preview = false } = {}) {
+// A browser voice may exist in the menu and never fire any events. Never
+// strand a learner behind a loading spinner, or replay an abandoned card.
+function nativePlayback(slot, text, preferred, speed) {
+  return new Promise((resolve, reject) => {
+    const synth = window.speechSynthesis
+    const utterance = new SpeechSynthesisUtterance(text)
+    let started = false, done = false
+    const abort = () => finish(true)
+    function finish(ok) {
+      if (done) return
+      done = true
+      clearTimeout(deadline)
+      slot.abort.signal.removeEventListener('abort', abort)
+      utterance.onstart = utterance.onend = utterance.onerror = null
+      if (ok) return resolve()
+      slot.synthetic = false
+      try { synth.cancel() } catch {}
+      reject(Error('Device voice unavailable'))
+    }
+    // A pause deliberately has no deadline. Only time out waiting for onset.
+    const deadline = setTimeout(() => finish(false), 1250)
+    slot.abort.signal.addEventListener('abort', abort, { once: true })
+    slot.synthetic = true
+    utterance.voice = preferred
+    utterance.lang = preferred.lang
+    utterance.rate = speed * 0.96
+    utterance.onstart = () => {
+      started = true
+      clearTimeout(deadline)
+      speechLifecycle(slot, 'playing', '设备本地语音')
+    }
+    utterance.onend = () => {
+      if (!started) return finish(false)
+      finish(true)
+      speechLifecycle(slot, 'ended', '设备本地语音', 1)
+    }
+    utterance.onerror = () => {
+      if (!started) return finish(false)
+      finish(true)
+      speechLifecycle(slot, 'error')
+    }
+    try {
+      if (synth.paused) synth.resume()
+      synth.speak(utterance)
+    } catch { finish(false) }
+  })
+}
+
+export async function speak(key, text, settings, update, { phrase = false, speed = 1, quiz = false, builtin = true, progress } = {}) {
   silence()
-  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update }
+  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update, progress }
   const { accent } = settings
+  const live = () => slot.id === soundId && activeSound === slot
   update('loading')
   async function play(pack, start, end, source, size) {
-    if (slot.id !== soundId) return
+    if (!live()) return
     const bytes = await audioClip(slot, pack, start, end, size)
+    if (!live()) return
     try {
       await playClip(slot, bytes, source, speed)
     } catch (err) {
-      slot.audio?.pause()
+      slot.stopFrames?.()
+      slot.stopFrames = undefined
+      if (slot.audio) {
+        slot.audio.onplaying = slot.audio.onwaiting = slot.audio.onpause = slot.audio.ontimeupdate = null
+        slot.audio.onerror = slot.audio.onended = null
+        slot.audio.pause()
+      }
       if (slot.url) URL.revokeObjectURL(slot.url)
       slot.audio = slot.url = undefined
       throw err
     }
   }
-  async function fallback() {
-    if (slot.id !== soundId) return
-    try {
-      if (preview) throw Error('Voice unavailable')
-      if (phrase) {
-        const { clips, packs } = await voiceIndex(accent, 'lines')
-        const [start, end, pack] = clips[key]
-        await play(pack, start, end, '内置合成', packs[pack])
-      } else {
-        const index = await audioIndex()
-        if (!Object.hasOwn(index, key)) throw Error('Device voice required')
-        const [pack, start, end] = index[key][accent]
-        await play(pack + '.bin', start, end, '内置合成')
-      }
-    } catch {
-      speechLifecycle(slot, 'error')
+  // Only public dictionary IDs can address a recording. Custom vocabulary
+  // never leaves the device, including when no matching local voice exists.
+  async function recorded() {
+    const index = await voiceIndex(accent)
+    const id = (phrase ? 's:' : 'w:') + key
+    const part = index.studio?.clips[id]
+    if (part) return play(part[2], part[0], part[1], '自然语音', index.studio.packs[part[2]])
+    const clip = index.clips[id]
+    if (clip?.[2] !== text) throw Error('No recording')
+    return play(index.pack, clip[0], clip[1], '自然语音', index.bytes)
+  }
+  async function basic() {
+    if (phrase) {
+      const { clips, packs } = await voiceIndex(accent, 'lines')
+      const [start, end, pack] = clips[key]
+      return play(pack, start, end, '内置合成', packs[pack])
+    }
+    const index = await audioIndex()
+    if (!Object.hasOwn(index, key)) throw Error('Device voice required')
+    const [pack, start, end] = index[key][accent]
+    return play(pack + '.bin', start, end, '内置合成')
+  }
+  const voices = (!builtin || (!quiz && settings.voice === 'auto')) ? localVoices(accent) : []
+  const chosen = voices.find(v => v.voiceURI === settings.deviceVoice)
+  const device = () => nativePlayback(slot, text, chosen || voices[0], speed)
+  const routes = []
+  if (chosen) routes.push(device)
+  if (builtin) routes.push(recorded)
+  if (!chosen && voices.length) routes.push(device)
+  if (builtin) routes.push(basic)
+  for (const route of routes) {
+    if (!live()) return
+    try { await route(); return } catch (err) {
+      if (!live()) return
+      if (err?.name === 'NotAllowedError') break
     }
   }
-  const voices = !quiz && (settings.voice === 'auto' || preview) ? localVoices(accent) : []
-  const chosen = voices.find((v) => v.voiceURI === settings.deviceVoice)
-  if (!quiz && !chosen && !preview && settings.voice === 'auto') {
-    try {
-      const index = await voiceIndex(accent)
-      const clip = index.clips[(phrase ? 's:' : 'w:') + key]
-      if (clip?.[2] === text) {
-        await play(index.pack, clip[0], clip[1], '神经合成', index.bytes)
-        return
-      }
-    } catch {
-      if (slot.id !== soundId) return
-    }
-  }
-  if (slot.id !== soundId) return
-  const preferred = chosen || voices[0]
-  if (!preferred) return fallback()
-  try {
-    const synth = window.speechSynthesis
-    const utterance = new SpeechSynthesisUtterance(text)
-    slot.synthetic = true
-    utterance.voice = preferred
-    utterance.lang = preferred.lang
-    utterance.rate = speed * 0.93
-    utterance.onstart = () => speechLifecycle(slot, 'playing', '设备本地语音')
-    utterance.onend = () => speechLifecycle(slot, 'ended', '设备本地语音', 1)
-    utterance.onerror = fallback
-    if (synth.paused) synth.resume()
-    synth.speak(utterance)
-  } catch {
-    await fallback()
-  }
+  if (live()) speechLifecycle(slot, 'error')
 }

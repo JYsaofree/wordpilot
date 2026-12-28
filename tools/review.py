@@ -37,9 +37,22 @@ def review(entries):
         "and": "在加拿大，法语和英语都有人说。",
         "record": "她把买的每样东西都记了下来。",
     }
+    revised_translations = {
+        "history": "太空竞赛是历史上一段激动人心的时期。",
+        "sense": "在 Tatoeba 上，宁可造句不通，也比一句都不造强！",
+        "follow": "你应该听从老师的建议。",
+        "however": "不管你怎么做，结果都一样。",
+        "real": "我已经很久没好好度个假了。",
+        "local": "近年来，当地的许多传统逐渐衰落了。",
+        "rate": "照这个进度学下去，他肯定能通过考试。",
+        "although": "他虽然上了年纪，却依然充满活力。",
+    }
     for key, translation in translations.items():
         entries[key]["ex"][1] = translation
         entries[key]["ex"][2] += " · 芽记修订译文"
+    for key, translation in revised_translations.items():
+        entries[key]["ex"][1] = translation
+        entries[key]["ex"][2] += " · 芽记修订中译"
 
     # Drop examples with mistaken senses, unsupported claims or poor translations.
     for key in ("ass", "shove", "butt", "cock", "insanity", "shorten", "suck", "seed", "terminate"):

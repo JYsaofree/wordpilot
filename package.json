@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "verify:complete": "node tests/schedule.mjs && node tools/pages.mjs"
+    "verify:complete": "node tests/schedule.mjs && node tests/playback.mjs && node tools/pages.mjs"
   }
 }

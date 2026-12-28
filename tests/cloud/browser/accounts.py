@@ -85,6 +85,7 @@ def journey():
     out()
     qa.act(p,'account')
     tap('recover')
+    p.locator('form [name=previous]').wait_for()
     fill('username',name)
     fill('previous',first)
     fill('password',three)
