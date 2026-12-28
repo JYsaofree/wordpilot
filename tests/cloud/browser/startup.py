@@ -156,8 +156,27 @@ try:
         assert p.locator("#spelling").input_value() == "sav"
         assert read_state(p) == original
         p.context.close()
-        browser.close()
         print("PASS damaged detail chunk falls back with the original state and draft")
+
+        server.damage = {}
+        p = page()
+        interrupted = []
+        def abort_once(route):
+            interrupted.append(route.request.url)
+            route.abort("connectionreset")
+        p.route("**/data/words.json?v=34yaji1", abort_once, times=1)
+        p.goto(url, wait_until="domcontentloaded")
+        action(p, "daily")
+        p.locator('.flash h1:text-is("achieve")').wait_for()
+        ready(p)
+        assert len(interrupted) == 1
+        p.context.set_offline(True)
+        p.reload(wait_until="domcontentloaded")
+        action(p, "daily")
+        p.locator('.flash h1:text-is("achieve")').wait_for()
+        p.context.close()
+        browser.close()
+        print("PASS interrupted first dictionary request recovers and enables offline resume")
 finally:
     server.release.set()
     server.shutdown()
