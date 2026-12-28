@@ -1,5 +1,18 @@
 // Resolve before first paint. System mode only affects this device.
 ;(() => {
+  if (location.protocol !== 'file:') {
+    const paths = navigator.serviceWorker?.controller
+      ? ['words.json?v=34yaji1', 'uk.tsv?v=34yaji1']
+      : ['starter.json?v=36start2']
+    for (const path of paths) {
+      const link = document.createElement('link')
+      link.rel = 'preload'
+      link.as = 'fetch'
+      link.crossOrigin = 'anonymous'
+      link.href = './data/' + path
+      document.head.append(link)
+    }
+  }
   const root = document.documentElement
   const system = matchMedia('(prefers-color-scheme: dark)')
   let mode

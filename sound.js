@@ -1,12 +1,18 @@
 let soundId = 0
 let activeSound, ranges
 const voiceIndexes = new Map()
+let starterClips
+export function setStarterClips(clips) {
+  starterClips = clips
+}
 
-// Keep a small working set of recently played public MP3 slices. No player,
+// Keep a small working set of verified or played public MP3 slices. No player,
 // browser voice, user text, object URL or failed download is retained.
 const replay = new Map()
 let replaySize = 0
+let pendingSentence
 export function clearReplay() {
+  pendingSentence?.abort()
   replay.clear()
   replaySize = 0
 }
@@ -26,6 +32,7 @@ function remember(id, bytes) {
 
 export function silence() {
   soundId++
+  pendingSentence?.abort()
   if (!activeSound) return
   const { audio, url, abort, update, synthetic } = activeSound
   activeSound.stopFrames?.()
@@ -38,7 +45,7 @@ export function silence() {
 }
 
 // Measure inactivity, not the total transfer time of a pack on a slow link.
-async function boundedAsset(path, signal, wait) {
+async function boundedAsset(path, signal, wait, range, prefetchBytes) {
   const control = new AbortController()
   const stop = () => control.abort()
   if (signal?.aborted) stop()
@@ -46,7 +53,13 @@ async function boundedAsset(path, signal, wait) {
   let timer = setTimeout(stop, wait)
   try {
     const headers = path.endsWith('.bin') ? { 'X-Yaji-Playback': '1' } : {}
-    const response = await fetch(path, { signal: control.signal, headers })
+    if (range) headers.Range = range
+    const priority = prefetchBytes ? 'low' : signal ? 'high' : 'auto'
+    const response = await fetch(path, { signal: control.signal, headers, priority })
+    if (prefetchBytes && (response.status !== 206 || Number(response.headers.get('Content-Length')) !== prefetchBytes)) {
+      control.abort()
+      throw Error('Sentence range unavailable')
+    }
     if (!response.ok) throw Error('Audio unavailable')
     if (!response.body) return await response.arrayBuffer()
     const reader = response.body.getReader()
@@ -97,11 +110,51 @@ export function localVoices(accent) {
     .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
 }
 
-async function audioClip(slot, pack, offset, end, length) {
-  const buffer = await boundedAsset('./data/' + pack, slot.abort.signal, pack.startsWith('garden-') ? 2100 : 4800)
+async function audioClip(signal, pack, offset, end, length, digest, prefetch = false) {
+  const path = './data/' + pack
+  async function verified(clip) {
+    if (clip.byteLength !== end - offset) return false
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', clip))
+    return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') === digest
+  }
+  // Before the offline worker takes over, request just the original MP3
+  // slice. Some static servers ignore Range and return the entire pack.
+  if (digest && !navigator.serviceWorker?.controller) {
+    try {
+      const bytes = await boundedAsset(path, signal, 4800, 'bytes=' + offset + '-' + (end - 1),
+        prefetch ? end - offset : undefined)
+      const clip = bytes.byteLength === length ? bytes.slice(offset, end) : bytes
+      if (await verified(clip)) return clip
+    } catch (error) {
+      if (signal.aborted) throw error
+    }
+  }
+  if (prefetch) return
+  const buffer = await boundedAsset(path, signal, pack.startsWith('garden-') ? 2100 : 4800)
   if (buffer.byteLength < end || (length && buffer.byteLength !== length))
     throw Error('Incomplete audio pack')
-  return buffer.slice(offset, end)
+  const clip = buffer.slice(offset, end)
+  if (digest && !await verified(clip)) throw Error('Invalid recording')
+  return clip
+}
+
+// Once the word is playing, use its listening time for one small, verified
+// sentence. A speculative request must never fall back to a whole pack.
+async function warmSentence(clip) {
+  if (!clip || navigator.connection?.saveData || navigator.serviceWorker?.controller) return
+  const [pack, start, end, size, digest] = clip
+  const id = [pack, start, end, size].join(':')
+  if (replay.has(id) || end - start > 32768) return
+  const request = new AbortController()
+  pendingSentence = request
+  try {
+    const bytes = await audioClip(request.signal, pack, start, end, size, digest, true)
+    if (bytes && !request.signal.aborted) remember(id, bytes)
+  } catch {
+    // Interrupted or unavailable. A deliberate tap uses the normal player.
+  } finally {
+    if (pendingSentence === request) pendingSentence = undefined
+  }
 }
 
 function speechLifecycle(slot, state, source, value = 0) {
@@ -257,16 +310,17 @@ export async function speak(key, text, settings, update, { phrase = false, speed
   const { accent } = settings
   const live = () => slot.id === soundId && activeSound === slot
   update('loading')
-  async function play(pack, start, end, source, size) {
+  async function play(pack, start, end, source, size, digest) {
     if (!live()) return
     const id = [pack, start, end, size].join(':')
-    const bytes = replay.get(id) ?? await audioClip(slot, pack, start, end, size)
+    const bytes = replay.get(id) ?? await audioClip(slot.abort.signal, pack, start, end, size, digest)
     if (!live()) return
     try {
       await playClip(slot, bytes, source, speed)
       if (live()) {
         slot.replayKey = id
         remember(id, bytes)
+        if (digest && !phrase && !quiz) warmSentence(starterClips[accent]['s:' + key])
       }
     } catch (err) {
       if (live()) forget(id)
@@ -285,8 +339,13 @@ export async function speak(key, text, settings, update, { phrase = false, speed
   // Only public dictionary IDs can address a recording. Custom vocabulary
   // never leaves the device, including when no matching local voice exists.
   async function recorded() {
-    const index = await voiceIndex(accent)
     const id = (phrase ? 's:' : 'w:') + key
+    const fast = starterClips?.[accent]?.[id]
+    if (fast) {
+      const [pack, start, end, size, digest] = fast
+      return play(pack, start, end, '自然语音', size, digest)
+    }
+    const index = await voiceIndex(accent)
     const part = index.studio?.clips[id]
     if (part) return play(part[2], part[0], part[1], '自然语音', index.studio.packs[part[2]])
     const clip = index.clips[id]

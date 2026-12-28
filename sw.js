@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v35flow1'
+const cacheName = prefix + 'app-v36start2'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -7,6 +7,8 @@ const shell = [
   'index.html',
   'style.css',
   'app.js',
+  'startup.js',
+  'data/starter.json',
   'tide.js',
   'buddy.js',
   'appearance.js',
@@ -1799,18 +1801,68 @@ async function prepareVoiceUpdates() {
   await Promise.all([migrate(), migrate(), migrate()])
   if (failure) throw failure
 }
-self.addEventListener('install', (event) => {
-  // A previous release may still be in the CDN while its replacement rolls out.
-  const changed = new Set([
-    './', 'index.html', 'app.js', 'engine.js', 'data/words.json', 'data/uk.tsv', 'SOURCES.md',
-    'style.css', 'tide.js', 'sound.js', 'storage.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/auth.mjs',
-    'data/voice-us.json', 'data/voice-gb.json', 'data/lines-us.json', 'data/lines-gb.json',
-  ])
-  const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=35flow1' : path, { cache: 'reload' }),
-  )
-  // Only activate a complete bundle. Existing pages keep their in-memory state.
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(prepareVoiceUpdates).then(() => self.skipWaiting()))
+const shellHashes = /* shell hashes */ null
+function shellURL(path) {
+  if (['data/words.json', 'data/uk.tsv', 'engine.js',
+    'cloud/access.mjs', 'cloud/profile.mjs'].includes(path) || /^data\/(audio|voice-|lines-)/.test(path))
+    return path + '?v=34yaji1'
+  if (['app.js', 'appearance.js', 'startup.js', 'data/starter.json', 'style.css', 'buddy.js', 'tide.js',
+    'sound.js', 'storage.js', 'cloud/panel.mjs', 'cloud/auth.mjs'].includes(path))
+    return path + '?v=36start2'
+  return path
+}
+
+async function installShell() {
+  const cache = await caches.open(cacheName)
+  const previous = (await caches.keys()).filter(key => key.startsWith(prefix + 'app-'))
+  const sources = await Promise.all(previous.map(key => caches.open(key)))
+  // A first install can run entirely from the verified full dictionary,
+  // even when the optional first-visit shortcut failed. Before replacing
+  // an active release, still require the entire new release to validate.
+  const upgrading = !!self.registration.active
+  const queue = shell.filter(path => path !== 'data/starter.json' || (shellHashes && upgrading))
+  async function copy() {
+    while (queue.length) {
+      const path = queue.shift()
+      const url = shellURL(path)
+      async function valid(response) {
+        if (response?.status !== 200) return false
+        if (!shellHashes) return true
+        const bytes = await response.clone().arrayBuffer()
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+        return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') === shellHashes[path]
+      }
+      let response
+      if (shellHashes) {
+        for (const source of sources) {
+          const hit = await source.match(url, { ignoreSearch: true })
+          if (await valid(hit)) {
+            response = hit
+            break
+          }
+        }
+        if (!response) {
+          const hit = await fetch(url, { cache: 'force-cache', priority: 'low' })
+          if (await valid(hit)) response = hit
+        }
+      }
+      if (!response) {
+        response = await fetch(url, { cache: 'reload', priority: 'low' })
+        if (!await valid(response)) throw Error('Incomplete application asset: ' + path)
+      }
+      if (shellHashes && ['data/words.json', 'data/uk.tsv'].includes(path)) {
+        const headers = new Headers(response.headers)
+        headers.set('X-Yaji-Content', shellHashes[path])
+        response = new Response(response.body, { headers })
+      }
+      await cache.put(url, response)
+    }
+  }
+  // Bound background traffic and leave connections available for playback.
+  await Promise.all([copy(), copy(), copy()])
+}
+self.addEventListener('install', event => {
+  event.waitUntil(installShell().then(prepareVoiceUpdates).then(() => self.skipWaiting()))
 })
 async function migrateSpeech() {
   // The v2 preview stored the same packs in a single, unscoped cache.
@@ -1833,7 +1885,7 @@ async function refreshSpeech() {
   const audio = await caches.open(audioCache)
   const oldFiles = await audio.keys()
   const current = await caches.open(cacheName)
-  const index = await (await current.match('data/audio.json')).json()
+  const index = await (await current.match('data/audio.json', { ignoreSearch: true })).json()
   const packs = new Set(Object.values(index).flatMap((entry) => [entry.us[0], entry.gb[0]]))
   const available = new Set(oldFiles.map((request) => request.url.split('/').pop().split('.')[0]))
   // Only extend a complete v2 download. Other users fetch new packs on demand.

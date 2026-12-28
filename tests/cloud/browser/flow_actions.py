@@ -96,7 +96,7 @@ def study(p):
             count = p.locator(".wordPager [aria-live]").inner_text()
             assert count == f"{n+2} / 30", (n, count)
     p.locator(".finish").wait_for()
-    saved = p.evaluate("async()=> (await import('./storage.js?v=35flow1')).load()")
+    saved = p.evaluate("async()=> (await import('./storage.js?v=36start2')).load()")
     assert saved["session"] is None and sum(d["answers"] for d in saved["days"].values()) == 30
     action(p, "go home")
     action(p, "go library")
