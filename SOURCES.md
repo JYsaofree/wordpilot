@@ -21,7 +21,7 @@
 - 词组和部分义项的近反义词来自 WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. 沿用 WordNet 授权及免责声明，详见 licenses/WordNet.txt。5,708 词有英英释义。按中文首行词性选取 WordNet 索引中相应词性的首义（lorry、junior、cock 按常用义指定 WordNet 义项），移除例句并筛去过长、含词头等不适合出题的释义。英文和中文可能呈现不同义项。取词头所在同义集、反义和派生指针、双词词组，每类至多展示三项。结合 ECDICT 的搭配释义与例句语料共现频次筛选，4,478 词有词组字段。近义 4,925 项，反义 912 项，派生关联 2,277 项。联想或词缀助记 298 项，含按词尾与词库词头匹配的拼写提示。https://wordnet.princeton.edu/
 - tools/usage.txt 含 230 条原创搭配与多义词用法提示，tools/pairs.txt 含 80 组辨析，供日常阅读与备考练习。例句和用法均未标作考试真题。
 - 英数标题字体 Nunito，Copyright 2014 The Nunito Project Authors，SIL OFL 1.1。https://github.com/google/fonts/tree/main/ofl/nunito · licenses/Nunito.txt
-- 界面导航图标节选自 lucide-static 0.468.0，ISC，源自 Feather 的部分为 MIT，见 licenses/Lucide.txt。品牌、读书兔、草地与快捷练习插画由本项目脚本绘制。https://lucide.dev/
+- 界面导航图标节选自 lucide-static 0.468.0，ISC，源自 Feather 的部分为 MIT，见 licenses/Lucide.txt。品牌、纸飞机、航迹和快捷练习插图由项目内的矢量图形与样式绘制。https://lucide.dev/
 - 字体后备采用 Noto Sans CJK SC 的改名子集 BudSC，© 2014–2021 Adobe，SIL OFL 1.1。见 licenses/Noto.txt。https://github.com/notofonts/noto-cjk
 
 ## 重新生成
@@ -56,7 +56,7 @@
 
 ## 阅读版
 
-英文词头采用 [DM Serif Text](https://github.com/google/fonts/tree/main/ofl/dmseriftext) 的拉丁字符子集，SIL Open Font License 1.1，见 licenses/DMSerifText.txt。日景、月景为本项目原创插画。
+英文词头采用 [DM Serif Text](https://github.com/google/fonts/tree/main/ofl/dmseriftext) 的拉丁字符子集，SIL Open Font License 1.1，见 licenses/DMSerifText.txt。湖畔的日景与月景为本项目制作的生成式插画。
 
 32brook3listen 重新剪辑首周英音 62 条、美音 5 条词头。音源沿用上版 Kokoro，按条目清理首尾杂音，未引入新声线。英音 assess 使用本词原独读及配套句子的同词发音拼接。原句来自 Tatoeba #802915 (CM) 和 #802914 (GlossaMatik)，按 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) 署名。所有整句录音保持原样。更新了 38 个内容寻址分包，离线清单合计仍为 409 个，按索引计算共 127,570,320 字节。旧文件保留用于兼容，完整离线下载只取当前索引中的文件。
 
