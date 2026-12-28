@@ -4,6 +4,7 @@ from pathlib import Path
 import sys, json, re, os
 from datetime import datetime, timezone
 from time import monotonic
+from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
@@ -74,18 +75,19 @@ print("Data and audio offsets OK", len(words), len(audio) * 2, flush=True)
 base = sys.argv[1]
 browser = sys.argv[2] if len(sys.argv) > 2 else "chrome"
 errors = []
-with sync_playwright() as pw:
+with sync_playwright() as pw, TemporaryDirectory(prefix="yaji-check-") as profile:
+    options = dict(locale="zh-CN", timezone_id="Asia/Shanghai",
+                   viewport={"width": 1366, "height": 900})
     if browser == "chrome" and os.environ.get("YAJI_CHROMIUM"):
-        b = pw.chromium.launch(executable_path=os.environ["YAJI_CHROMIUM"])
-    elif browser == "chrome":
-        b = pw.chromium.connect_over_cdp("http://localhost:29229")
+        ctx = pw.chromium.launch_persistent_context(
+            profile, executable_path=os.environ["YAJI_CHROMIUM"],
+            args=["--disable-gpu", "--disable-dev-shm-usage"], **options)
+        version = "Chromium (isolated profile)"
     else:
-        b = getattr(pw, browser).launch()
-    ctx = b.new_context(
-        locale="zh-CN",
-        timezone_id="Asia/Shanghai",
-        viewport={"width": 1366, "height": 900},
-    )
+        b = (pw.chromium.connect_over_cdp("http://localhost:29229")
+             if browser == "chrome" else getattr(pw, browser).launch())
+        ctx = b.new_context(**options)
+        version = b.version
     page = ctx.new_page()
     page.set_default_timeout(15000)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -183,7 +185,7 @@ with sync_playwright() as pw:
     assert state() is None
     print(
         browser,
-        b.version,
+        version,
         "home ms",
         round(page.evaluate("performance.now()")),
         flush=True,
@@ -415,6 +417,6 @@ with sync_playwright() as pw:
         print("Offline reload and audio OK", flush=True)
     assert not errors, errors
     ctx.close()
-    if browser != "chrome" or os.environ.get("YAJI_CHROMIUM"):
+    if browser != "chrome":
         b.close()
     print("PASS", flush=True)

@@ -316,7 +316,7 @@ def journey():
     check = qa.check
 
     def tap(action):
-        p.locator('[data-act="' + action + '"]:visible').first.tap()
+        qa.act(p, action, touch=True)
 
     def appearance(mode, theme):
         p.wait_for_selector(f'html[data-appearance="{mode}"][data-theme="{theme}"]')

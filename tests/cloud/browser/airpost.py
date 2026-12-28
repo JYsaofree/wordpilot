@@ -103,6 +103,8 @@ def travel(page, touch):
 
 
 def pocket(page, touch):
+    page.locator(".flowDock:not(.isPocket)").wait_for()
+    page.wait_for_timeout(550)
     start_trace(page)
     if page.evaluate("document.documentElement.scrollHeight > innerHeight+2"):
         page.evaluate("scrollTo(0, 240)")
@@ -111,7 +113,7 @@ def pocket(page, touch):
     page.locator(".flowDock.isPocket").wait_for()
     page.wait_for_timeout(560)
     frames = end_trace(page)
-    assert spread(frames, "width") > 150
+    assert spread(frames, "width") > 150, frames
     assert spread(frames, "bottom") < .25, "dock jumped while folding"
     assert len({f["width"] for f in frames}) >= 4
     assert frames[-1]["left"] < 40
