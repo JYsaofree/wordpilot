@@ -16,14 +16,14 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=34yaji1'
-import * as guest from './storage.js?v=34yaji1'
-import * as engine from './engine.js?v=34yaji1'
+} from './engine.js?v=35lake1'
+import * as guest from './storage.js?v=35lake1'
+import * as engine from './engine.js?v=35lake1'
 import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=34yaji1'
-import { YajiBuddy, YajiField } from './buddy.js?v=35wind1'
-import { installTide } from './tide.js?v=35wind1'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=34yaji1'
+import { createPanel } from './cloud/panel.mjs?v=35lake1'
+import { YajiBuddy, YajiField } from './buddy.js?v=35lake1'
+import { installTide } from './tide.js?v=35lake1'
+import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=35lake1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -212,20 +212,20 @@ function landscape(to, from) {
     {opacity:.43,translate:'0 '+y+'px',scale:.972},
     {opacity:1,translate:'0 -1.7px',scale:1.002,offset:.74},
     {opacity:1,translate:'none',scale:1}
-  ],480,delay)
+  ],340,delay)
   const targets={
-    home:'.vistaCopy > *, .workbench .drill,.reader,.rhythm',
+    home:'.sunDate,.vistaCopy h1,.workload,.workbench .kitIcon,.reader .cover,.goalRing',
     library:'.title, .personal, .shelf',
     practice:'.title,.kit,.contrastStart,.shortcut',
     stats:'.title,.overview>div,.retention,.insights>section,.calendar,.firstPage',
     finish:'.finishScene,.scoreStrip > *, .finish .primary'
   }
-  if(targets[to]) [...main.querySelectorAll(targets[to])].slice(0,13).forEach((el,i)=>lift(el,22,Math.min(310,i*42+28)))
+  if(targets[to]) [...main.querySelectorAll(targets[to])].slice(0,13).forEach((el,i)=>lift(el, 14, Math.min(150, i * 28)))
   if(to==='home') {
     const svg=main.querySelector('.vista .glider')
     tide.animate(svg,[{translate:'-150% 55%',rotate:'-22deg',scale:.4,opacity:0},{translate:'-57% -15%',rotate:'12deg',scale:.8,opacity:1,offset:.55},{translate:'-18% 8%',rotate:'10deg',scale:.96,offset:.8},{translate:'0 0',rotate:'0deg',scale:1}],930,45)
     if(!from) {
-      tide.animate(document.querySelector('.flowDock'),[{translate:'0 42px',opacity:0,scale:.72},{translate:'0 -4px',opacity:1,scale:1.024,offset:.73},{translate:'none',scale:1}],510,90)
+      tide.animate(document.querySelector('.flowDock'),[{opacity:0}, {opacity:1}], 260)
     }
   }
   if (from==='study' && Object.hasOwn(nav,to)) {
@@ -355,7 +355,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0c181e' : '#f3f8f6'
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(displayRoot).getPropertyValue('--bg').trim()
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -409,12 +409,12 @@ function flyPaper(){
     const {control,art,id,dx,dy,active,stroke}=drag
     drag=null
     if(control.hasPointerCapture(id))control.releasePointerCapture(id)
-    if(!active)return
+    if (aborted || active) suppress = {control, until:performance.now()+430}
+    if (!active) return
     control.classList.remove('flying')
     stroke?.remove()
     const start=art.style.transform
     art.style.removeProperty('transform')
-    suppress={control,until:performance.now()+430}
     if(aborted||reduceMotion.matches||!art.isConnected)return
     const k=Math.min(1,Math.hypot(dx,dy)/130)
     landing=art.animate([
@@ -426,10 +426,11 @@ function flyPaper(){
   }
   main.addEventListener('pointerdown',e=>{
     const control=e.target.closest?.('.courier')
-    if(!control||e.button!==0||!e.isPrimary||reduceMotion.matches)return
+    if (!control || e.button !== 0 || !e.isPrimary) return
     end(null,true)
     landing?.cancel()
     suppress=null
+    if (reduceMotion.matches) return
     const art=control.querySelector('.airPost')
     for(const a of art.getAnimations())a.cancel()
     const r=art.getBoundingClientRect(), scene=control.closest('.vista').getBoundingClientRect()
@@ -443,6 +444,7 @@ function flyPaper(){
     if(!drag.active){
       if(Math.hypot(dx,dy)<6)return
       drag.active=true
+      control.classList.remove('fingerDown')
       control.classList.add('flying')
       const stroke=document.createElementNS('http://www.w3.org/2000/svg','svg')
       stroke.setAttribute('viewBox','0 0 '+scene.width+' '+scene.height)
@@ -771,7 +773,7 @@ function home() {
       <div class="startRow">${btn('daily', '<span>' + action + '</span>' + icon('arrow-right', 23), 'primary big')}
       ${btn('plan', icon('sliders-horizontal', 17) + '<span>计划</span>', 'editPlan', '调整计划')}</div>
     </div>
-    <div class="currentBook postRoute">
+    <div class="postRoute">
       <button type="button" class="courier" data-act="greet" aria-label="让纸飞机绕湖飞行">
         <svg class="loopLine" aria-hidden="true" viewBox="0 0 400 140" fill="none">
           <path class="stitched" d="M9 111C68 56 135 151 204 80C263 19 171 12 183 61C196 117 289 86 361 24" stroke="currentColor" stroke-linecap="round" stroke-width="3.2" stroke-dasharray="7 12"/>
@@ -3005,7 +3007,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=35wind1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=35lake1', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
@@ -3013,8 +3015,8 @@ async function boot() {
   try {
     const [stored, words, ipa] = await Promise.all([
       guest.load(),
-      fetch('./data/words.json?v=34yaji1').then((r) => r.json()),
-      fetch('./data/uk.tsv?v=34yaji1').then((r) => r.text()),
+      fetch('./data/words.json?v=35lake1').then((r) => r.json()),
+      fetch('./data/uk.tsv?v=35lake1').then((r) => r.text()),
     ])
     dict = words
     headwords = Object.keys(dict)

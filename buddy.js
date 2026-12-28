@@ -50,6 +50,9 @@ export const YajiBuddy = (() => {
     const button=e.target.closest('button')
     if(!button)return
     launch(button)
+    if (reduced.matches && button.matches('.courier')) {
+      button.querySelector('.loopLine').classList.toggle('marked')
+    }
     const notice=button.querySelector('[role=status]')
     if(notice){
       clearTimeout(reset)
@@ -129,4 +132,3 @@ export const YajiField=(()=>{
   const tool=k=>svg('0 0 64 64',set[k]||set.random,'fd-tool')
   return {emblem,seal,coverArt,trail,tool}
 })()
-

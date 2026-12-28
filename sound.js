@@ -42,7 +42,7 @@ async function boundedAsset(path, signal, wait) {
   }
 }
 function loadAudioJson(name) {
-  return boundedAsset('./data/' + name + '.json?v=34yaji1', null, 3500)
+  return boundedAsset('./data/' + name + '.json?v=35lake1', null, 3500)
     .then(bytes => JSON.parse(new TextDecoder().decode(bytes)))
 }
 

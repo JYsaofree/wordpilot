@@ -88,7 +88,11 @@ def home(p):
 
 
 def act(p, k):
-    p.locator('[data-act="' + k + '"]:visible').first.click()
+    button = p.locator('[data-act="' + k + '"]:visible').first
+    if k.startswith("go ") and p.locator(".flowDock.isPocket").count():
+        if button.locator("xpath=ancestor::nav").count():
+            p.locator(".flowPocket").click()
+    button.click()
 
 
 def cloud(p, k):
