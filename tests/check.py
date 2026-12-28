@@ -75,6 +75,7 @@ print("Data and audio offsets OK", len(words), len(audio) * 2, flush=True)
 base = sys.argv[1]
 browser = sys.argv[2] if len(sys.argv) > 2 else "chrome"
 errors = []
+compatibility_notices = []
 with sync_playwright() as pw, TemporaryDirectory(prefix="yaji-check-") as profile:
     options = dict(locale="zh-CN", timezone_id="Asia/Shanghai",
                    viewport={"width": 1366, "height": 900})
@@ -91,7 +92,18 @@ with sync_playwright() as pw, TemporaryDirectory(prefix="yaji-check-") as profil
     page = ctx.new_page()
     page.set_default_timeout(15000)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    def console(message):
+        if message.type != "error":
+            return
+        # WebKit diagnoses Chromium's optional keyboard viewport hint on each load.
+        # Preserve it in the result, while rejecting all other console errors.
+        if (browser == "webkit" and message.text ==
+                'Viewport argument key "interactive-widget" not recognized and ignored.'):
+            compatibility_notices.append(message.text)
+        else:
+            errors.append(message.text)
+
+    page.on("console", console)
     page.on(
         "response",
         lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None,
@@ -416,6 +428,8 @@ with sync_playwright() as pw, TemporaryDirectory(prefix="yaji-check-") as profil
         wait_until("window.played>=1")
         print("Offline reload and audio OK", flush=True)
     assert not errors, errors
+    if compatibility_notices:
+        print("COMPATIBILITY", compatibility_notices[0], len(compatibility_notices), "loads")
     ctx.close()
     if browser != "chrome":
         b.close()
