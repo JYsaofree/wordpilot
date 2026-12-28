@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v34yaji1'
+const cacheName = prefix + 'app-v35wind1'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -29,6 +29,8 @@ const shell = [
   'data/voice-gb.json',
   'data/lines-us.json',
   'data/lines-gb.json',
+  'assets/yaji-dawn.webp',
+  'assets/yaji-dusk.webp',
   'assets/field.webp',
   'assets/moon.webp',
   'assets/DMSerifText.woff2',
@@ -1803,11 +1805,11 @@ self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
   const changed = new Set([
     './', 'index.html', 'app.js', 'engine.js', 'data/words.json', 'data/uk.tsv', 'SOURCES.md',
-    'style.css', 'sound.js', 'cloud/panel.mjs',
+    'style.css', 'tide.js', 'buddy.js', 'sound.js', 'cloud/panel.mjs',
     'data/voice-us.json', 'data/voice-gb.json', 'data/lines-us.json', 'data/lines-gb.json',
   ])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=34yaji1' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=35wind1' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(prepareVoiceUpdates).then(() => self.skipWaiting()))
