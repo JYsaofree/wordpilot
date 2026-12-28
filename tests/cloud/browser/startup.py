@@ -112,6 +112,27 @@ try:
         p.context.close()
         print("PASS hold full files, first-word grade, disconnect, install, offline refresh and resume")
 
+        # A retry only needs the missed entries in the just-completed batch.
+        server.release.clear()
+        p = page()
+        p.goto(url, wait_until="domcontentloaded")
+        action(p, "daily")
+        p.locator('.flash h1:text-is("achieve")').wait_for()
+        items = read_state(p)["session"]["items"]
+        for i, item in enumerate(items):
+            p.locator(".flash h1", has_text=item["k"]).wait_for()
+            action(p, "reveal")
+            action(p, "grade 2" if i else "grade 0")
+        action(p, "retry")
+        p.locator("#spelling").wait_for()
+        retry = read_state(p)["session"]
+        assert retry["mode"] == "retry"
+        assert [item["k"] for item in retry["items"]] == ["achieve"]
+        assert not p.evaluate("!!navigator.serviceWorker.controller")
+        server.release.set()
+        p.context.close()
+        print("PASS retry missed first-batch words while full dictionary is held")
+
         # Missing or damaged shortcuts fall back without drawing a partial queue.
         server.hold = False
         for damaged in (None, b'{"heads": []}'):
