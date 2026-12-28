@@ -2887,13 +2887,17 @@ async function boot() {
     if (web) {
       // Allow the first tap and foreground recording to start first. Share
       // this fetch with interactive requests and retry after a disconnection.
-      const prepare = async () => {
+      const prepare = async (retry = true) => {
         try {
           await completeVocabulary('low')
           if ('serviceWorker' in navigator) await enableOffline()
         } catch {
+          if (retry && navigator.onLine) {
+            setTimeout(() => prepare(false), 1500)
+            return
+          }
           notify('完整词库或离线资源暂未就绪，联网后重试')
-          window.addEventListener('online', prepare, { once: true })
+          window.addEventListener('online', () => prepare(), { once: true })
         }
       }
       if (starter) setTimeout(prepare, 850)
