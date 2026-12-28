@@ -325,7 +325,8 @@ self.addEventListener('fetch', (event) => {
       const hit = await cache.match(request, { ignoreSearch: true })
       if (hit) return hit
       const response = await fetch(request, speech ? { cache: 'reload' } : {})
-      if (speech && response.status === 200) {
+      if (!speech || response.status !== 200) return response
+      async function storeRecording() {
         // Do not poison the offline cache if a rollout returns a partial file
         // or a successful HTML response in place of a recording.
         const garden = /\/garden-(?:us|gb)-([a-f0-9]{16})\.bin$/.exec(new URL(request.url).pathname)
@@ -333,15 +334,26 @@ self.addEventListener('fetch', (event) => {
           const data = await response.clone().arrayBuffer()
           const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
           const prefix = [...digest.slice(0,8)].map(x => x.toString(16).padStart(2,'0')).join('')
-          if (prefix !== garden[1]) return Response.error()
+          if (prefix !== garden[1]) return false
         }
         try {
           await cache.put(request, response.clone())
         } catch {
           // A full device can still play the live response.
         }
+        return true
       }
-      return response
+      // Let playback observe network progress. The player only decodes once
+      // the stream closes, after the same integrity check used for downloads.
+      if (request.headers.get('X-Yaji-Playback') && response.body && typeof TransformStream === 'function') {
+        const stream = response.clone().body.pipeThrough(new TransformStream({
+          async flush() {
+            if (!await storeRecording()) throw Error('Invalid recording')
+          },
+        }))
+        return new Response(stream)
+      }
+      return await storeRecording() ? response : Response.error()
     })(),
   )
 })
