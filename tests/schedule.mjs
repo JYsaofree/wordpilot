@@ -12,7 +12,15 @@ import {
   spellingDiff,
   validate,
   streak,
+  exampleMatch,
 } from '../engine.js'
+
+assert.equal(exampleMatch('The museum closes at 5 P.M. on Sundays.', 'p.m.')[0], 'P.M.')
+assert.equal(exampleMatch('We need a quiet room, i.e. one away from traffic.', 'i.e.')[0], 'i.e.')
+assert.equal(exampleMatch('The pyramid was built around 2500 B.C.', 'b.c.')[0], 'B.C.')
+assert.equal(exampleMatch('The poem was read aloud.', 'read').index, 13)
+assert.equal(exampleMatch('Open the compressed file first.', 'press'), null)
+assert.equal(exampleMatch('The puma lives here.', 'p.m.'), null)
 const time = new Date(2026, 1, 28, 23, 59, 59).getTime()
 const tomorrow = time + 1000
 const timer = initial()

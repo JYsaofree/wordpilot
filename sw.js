@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v33yaji1'
+const cacheName = prefix + 'app-v34yaji1'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -52,8 +52,8 @@ const shell = [
 // Wait for all active loads if any pack fails. The current worker stays active.
 const voiceUpdates = {
   "garden-gb-315dd4ae3fff85ac.bin": [
-    "garden-gb-526fbc6be71351b2.bin",
-    "526fbc6be71351b2361e6f31815ffb14ca12fd3de3f2b583e697ce1f5115b050"
+    "garden-gb-3ffdd6248af1dc7b.bin",
+    "3ffdd6248af1dc7b5d5394c400e66db4ef281c22052d93fa5e4720a68ad6758e"
   ],
   "garden-gb-f03f85621f5594a9.bin": [
     "garden-gb-15039f9043027db7.bin",
@@ -80,8 +80,8 @@ const voiceUpdates = {
     "01bab0a2ea55f3435845c910c8cc9e236c6a663bccd438474949579807b3cfa4"
   ],
   "garden-gb-425b8686540195bb.bin": [
-    "garden-gb-d3e281e7da23227e.bin",
-    "d3e281e7da23227ec40f5d470e487714dba8c8d24c07b3798a89b703d4056230"
+    "garden-gb-2f1c1825357bf276.bin",
+    "2f1c1825357bf27648ac87bfc5ba8fdb073f8b7feff11b3e28532ec1f479d376"
   ],
   "garden-gb-43f4afc1d4765950.bin": [
     "garden-gb-d72e23214e806505.bin",
@@ -172,8 +172,8 @@ const voiceUpdates = {
     "ea8b054d304308b88fa96e528eede6aa13e930561cf72677f7d67fff948faca5"
   ],
   "garden-gb-e85e08d6331ec232.bin": [
-    "garden-gb-067e6d45f17d8f53.bin",
-    "067e6d45f17d8f536384a59bf625893dc7be2fbf3a9cd56f7e40f77ed36eaf96"
+    "garden-gb-2ccfdaf779531d3e.bin",
+    "2ccfdaf779531d3ef47abf0ac2e26b0550adcc5628674ad55d19420a31a4375e"
   ],
   "garden-gb-eaff382bfe0f1e9d.bin": [
     "garden-gb-be10f044e66e7c43.bin",
@@ -188,8 +188,8 @@ const voiceUpdates = {
     "cae2f3f837958d894ea6e84082958fcb3e1bc4fcafb9c73bc549cbc6c8c7565a"
   ],
   "garden-gb-f6ea383cfa7928e3.bin": [
-    "garden-gb-f7b74bb79b5ef90e.bin",
-    "f7b74bb79b5ef90e0102cede39e0eef3b0daba297fe01b095964ff6cef165295"
+    "garden-gb-c3dde2bf12d00e32.bin",
+    "c3dde2bf12d00e32cac9aa0e969e05db06e63240b0d4fe3031d9491532c6674f"
   ],
   "garden-gb-f9659cfb9a8a7e93.bin": [
     "garden-gb-2a3a436b3b2c00bd.bin",
@@ -214,6 +214,662 @@ const voiceUpdates = {
   "garden-gb-07972b8c649fdb1c.bin": [
     "garden-gb-d72e23214e806505.bin",
     "d72e23214e8065055001fbab9e458d9c88c4f2a21368e310f3a5c01fa6ea64ef"
+  ],
+  "garden-us-cee468335cf12b1a.bin": [
+    "garden-us-6bb6742b38b06468.bin",
+    "6bb6742b38b06468a6f60acda746a2c837875ad2f39d1d325e72737e9c0ee234"
+  ],
+  "garden-us-78eeb75092fe60fd.bin": [
+    "garden-us-c2d99c6389b55313.bin",
+    "c2d99c6389b5531381262b66687ed37aa7c8d6a2715ffd5d462871097f8e3129"
+  ],
+  "garden-us-0a3b365ec17f1898.bin": [
+    "garden-us-9e5b27dd34a45216.bin",
+    "9e5b27dd34a45216a6d4dacff47a2c8eac3327c88766a8471acb0da655896a2c"
+  ],
+  "garden-us-005a61ef87f00029.bin": [
+    "garden-us-0a4c7fcb9fc22718.bin",
+    "0a4c7fcb9fc22718bb4b0bac32f14fb6242d18bc44ab529b4683b418c768eb29"
+  ],
+  "garden-us-2ae2d8512d79ed9b.bin": [
+    "garden-us-cfbe670a89e64056.bin",
+    "cfbe670a89e6405681584935d09093b55da65cd77bc16aa60fa1d7efc76baf38"
+  ],
+  "garden-us-7ca2933d6aa53ab3.bin": [
+    "garden-us-ffa3bad49cab19db.bin",
+    "ffa3bad49cab19dbc0768125b2a71afc7cf0d640a6cc390ed03895f212df8aab"
+  ],
+  "garden-us-682c1f3a7d335625.bin": [
+    "garden-us-61395f0aeac2ef48.bin",
+    "61395f0aeac2ef48e4c8f84fa4a6d76b3c7ed543fe25ab197b39626b1a3db7a7"
+  ],
+  "garden-us-3cba9482c2751d97.bin": [
+    "garden-us-3c6cca4daa50fbff.bin",
+    "3c6cca4daa50fbfff264d726cc332dd136394a400f70f69b9479b3b478df856f"
+  ],
+  "garden-us-300a455825feb9c2.bin": [
+    "garden-us-1ed63e8cea0c0fe0.bin",
+    "1ed63e8cea0c0fe0a4d46d735f00db6b09fda224646bdafdf70fe40b9d5eb59d"
+  ],
+  "garden-us-247b29d4315ba3b4.bin": [
+    "garden-us-81beed93afe1c160.bin",
+    "81beed93afe1c1608406d69966ce0fea9273b6e050d4fae12c04ca2d0a3fd29f"
+  ],
+  "garden-us-f7ce5559b8ddaf2d.bin": [
+    "garden-us-f9a0e55d3bf674a2.bin",
+    "f9a0e55d3bf674a25f1c6d0d7b0eede7c2dff670b536b5915e169377e90ac1ec"
+  ],
+  "garden-us-365d467e27639755.bin": [
+    "garden-us-428b920f01dd4dd4.bin",
+    "428b920f01dd4dd433828d954ad619cf2edc5db8d5962f6b5d70e2c71ee79658"
+  ],
+  "garden-us-2e0948fa0e1795cf.bin": [
+    "garden-us-b00faed89ecf81bd.bin",
+    "b00faed89ecf81bd483b71d9f7c209dacad84287f2bc234219a028148f2ae0b4"
+  ],
+  "garden-us-954f5c209ce30d14.bin": [
+    "garden-us-da0e73b9c2cbe55c.bin",
+    "da0e73b9c2cbe55c04732f87b188db6e9d06b328ee4a99400b324d4077b71783"
+  ],
+  "garden-us-04852d577e1ee9f2.bin": [
+    "garden-us-d249d2a24514db50.bin",
+    "d249d2a24514db50e3d558e825e3f2d473728d9f9036cf5c5d4317466ba24d3e"
+  ],
+  "garden-us-631d8dde3b0adb29.bin": [
+    "garden-us-db985cb75cc2d504.bin",
+    "db985cb75cc2d5043bd3241fae5c4af91b5616e305ebdcacf714d579330a5075"
+  ],
+  "garden-us-2a83dd9260189686.bin": [
+    "garden-us-4ebb6fb3dd910e8c.bin",
+    "4ebb6fb3dd910e8c7fba61c650add40a84026712be0fd491ecbcfe56741de111"
+  ],
+  "garden-us-cd0e87b73b93a1db.bin": [
+    "garden-us-c965dc22af0a3141.bin",
+    "c965dc22af0a31412e2f0ea0158fb69568794667583d16418c813bb4d6780690"
+  ],
+  "garden-us-b0e75f0fa6b60f70.bin": [
+    "garden-us-e7edc22d16c03258.bin",
+    "e7edc22d16c032589ae3c2b1bb39ac165119c48a34683fa301d4e6e232a51709"
+  ],
+  "garden-us-eb80b413803f214f.bin": [
+    "garden-us-e5ca4a497a8ff8c7.bin",
+    "e5ca4a497a8ff8c7fe21049301d974f21ca5472dd8bfe8e6a467b939d9ccd889"
+  ],
+  "garden-us-a55c332c2c5d2ffd.bin": [
+    "garden-us-c82dce245076e687.bin",
+    "c82dce245076e687fe813513b82edccd2d6badd8e88a07039d97bac996ca9fad"
+  ],
+  "garden-us-60b7d545dbfb316a.bin": [
+    "garden-us-e22c24f5cdc3a5e6.bin",
+    "e22c24f5cdc3a5e66b40db1c0260a1eab0db02023561f18a3ee222c302e82c61"
+  ],
+  "garden-us-f1cbc76dfb49fb96.bin": [
+    "garden-us-6239ca279085ae26.bin",
+    "6239ca279085ae26536f094b534c354f660cc8592f8a8cd20553b818e14a15ca"
+  ],
+  "garden-us-94a75509711e8e40.bin": [
+    "garden-us-39bbe33271012205.bin",
+    "39bbe33271012205d695b013789871eee380c18bcfa3dd1f633cae7db2c1763d"
+  ],
+  "garden-us-ca972cbe68ecfc9d.bin": [
+    "garden-us-1da9a3608a372e53.bin",
+    "1da9a3608a372e53fb1e885aaa2bddba0b66c25e2a9118d5e73f2db8c6889080"
+  ],
+  "garden-us-04b827499d4cc77c.bin": [
+    "garden-us-7d7717b9b359cd12.bin",
+    "7d7717b9b359cd1277cda37c3dcf28debba632d208f965d3d965c4541e5f5f66"
+  ],
+  "garden-us-cb43bed932a68ac4.bin": [
+    "garden-us-a6f9dbc6cbf17706.bin",
+    "a6f9dbc6cbf17706e79da48fd35c8f70fb0b25f9d72b1838b5be8d389d0e5394"
+  ],
+  "garden-us-d09e18706b86b778.bin": [
+    "garden-us-f8465e7afcc0e6a6.bin",
+    "f8465e7afcc0e6a6fc6d5a8c7b7d42ae3efec982d3710a340f406708d647a073"
+  ],
+  "garden-us-c6cd3b6166838537.bin": [
+    "garden-us-35b1ebf9466d5c20.bin",
+    "35b1ebf9466d5c20dbaadd37e0ab3b37261f5a2dde1b78c89bb4b28808dac71b"
+  ],
+  "garden-us-0272fdb62a1d1c14.bin": [
+    "garden-us-40eab26f98dbfbfd.bin",
+    "40eab26f98dbfbfd2b2c58ed5f44221b8f9c6db9d51f1736241d0a80b669e925"
+  ],
+  "garden-us-6e06b9dac937567f.bin": [
+    "garden-us-ddc93f36260f8ae9.bin",
+    "ddc93f36260f8ae9cc20a4922b216dbce1655ac40cdf57029146c3519b456219"
+  ],
+  "garden-us-056df014fe4e318c.bin": [
+    "garden-us-ada4c5058ba4720a.bin",
+    "ada4c5058ba4720abec2b3b2e235dd57313053ff6c38835dea00b74a423c4947"
+  ],
+  "line-us-f7a7bda0c3b0d3ff.bin": [
+    "line-us-cd193adb2aa21c98.bin",
+    "cd193adb2aa21c9831251002c8717320169a696e2e049fc538cbf586c44b64e6"
+  ],
+  "line-us-df1029ba2d97a752.bin": [
+    "line-us-e795fb4081fcac18.bin",
+    "e795fb4081fcac18d7d4d708d394d0205b744da57bed98cbfa9f1381463537fc"
+  ],
+  "line-us-79aad45952157347.bin": [
+    "line-us-eae7590abba1fd09.bin",
+    "eae7590abba1fd097b476e6431d98304e632086e8802c78b70607bfab4818965"
+  ],
+  "line-us-37daaeaa89c07051.bin": [
+    "line-us-a79b9d0350c27989.bin",
+    "a79b9d0350c27989141bf1afb24f5ce0edf36d8cb40d3e4b8cde3a0d80badb39"
+  ],
+  "line-us-42fb99a749095b02.bin": [
+    "line-us-38dcaade425c9e81.bin",
+    "38dcaade425c9e811a541cc98107c833b84f811d14f1e3bd92bb19f9dcc77fbd"
+  ],
+  "line-us-601de58d86c1d8d2.bin": [
+    "line-us-f2a29b7d8ac5a9ad.bin",
+    "f2a29b7d8ac5a9ad2261722c4fc3bfa9b8dcdede6e15b2f928b31f36696a7819"
+  ],
+  "line-us-5c4b00de9c3e3456.bin": [
+    "line-us-79216128c3059c4d.bin",
+    "79216128c3059c4d74dc7f9aa5c5f0daefc288c01933f92bd0773d4dcf6ac85c"
+  ],
+  "line-us-cba6c8d08f7e180d.bin": [
+    "line-us-df036713c5f99c76.bin",
+    "df036713c5f99c767368fe805e398a03bb6df9ecd16d86b13f478b0e0ce0ca7e"
+  ],
+  "line-us-5f563c739ef7c17c.bin": [
+    "line-us-5f663c0cc7910d7c.bin",
+    "5f663c0cc7910d7c3f930a9aee1cb0dab24e038a506ad6215f0f9920dbbbd632"
+  ],
+  "line-us-dcb5b7e8dab2d4f1.bin": [
+    "line-us-bd8430d3a125d3c9.bin",
+    "bd8430d3a125d3c93f6b57b8f16591b020862ffa206cae3d54e12268d2a29dc9"
+  ],
+  "line-us-89969811f8ebc302.bin": [
+    "line-us-c64a8ac9a890ffa2.bin",
+    "c64a8ac9a890ffa23b1e56f2508d30a28e923e8c83d74773a1d4f078d620360a"
+  ],
+  "line-us-efb08350cc0933fc.bin": [
+    "line-us-95c11e41262e8bf0.bin",
+    "95c11e41262e8bf032f7e75ba5788a2a4267c83b63bebac7b040215029ffa72a"
+  ],
+  "line-us-e1059ea2124cd057.bin": [
+    "line-us-631b32a6bb4db4a0.bin",
+    "631b32a6bb4db4a0cb51f8f49a7a560dcab35c178d0fd14495eccb3fbd9f1400"
+  ],
+  "line-us-b7415149f8ab598a.bin": [
+    "line-us-2a9c0296829350c9.bin",
+    "2a9c0296829350c9eb74ccb202922b6e223c91762365dc8550e3aa12c990d5f2"
+  ],
+  "line-us-d73a0dc4abd1ca42.bin": [
+    "line-us-6c202b3dd86a707e.bin",
+    "6c202b3dd86a707ed50117a5421542c776f56cd6fdfec36d0a4ce4dc24191861"
+  ],
+  "line-us-72d5ef6437406263.bin": [
+    "line-us-3ac10ae975acbfb2.bin",
+    "3ac10ae975acbfb2a6cdeb988029c9d6a429093ff6ce107a4dfc9b82e4e7c5c3"
+  ],
+  "line-us-56fac567a300d9d5.bin": [
+    "line-us-81d92744085be83f.bin",
+    "81d92744085be83f24cc607829d9ae69cb31db26e4eef01dd991070977634d90"
+  ],
+  "line-us-f51833461e9dd63e.bin": [
+    "line-us-6d952cdea016b6b2.bin",
+    "6d952cdea016b6b289d27ab63a852a96c9ab3df59e993c058581c3f3be701a65"
+  ],
+  "line-us-1e2945352b3ae204.bin": [
+    "line-us-f03ab7fb10b54d8b.bin",
+    "f03ab7fb10b54d8b6f98d845ec8375ea67f887cd8a0e5cc62a593f50f8708575"
+  ],
+  "line-us-912ab9b86602fe3a.bin": [
+    "line-us-b0ddea48cbed190c.bin",
+    "b0ddea48cbed190c8b5811e2f6eae9fb1676928823f79a73001e2593ad37a424"
+  ],
+  "line-us-831f6df4966ecee0.bin": [
+    "line-us-2995ab783af797c6.bin",
+    "2995ab783af797c6ee6b7ac5e7b0f704982cddc3c4f4fa4d5aaa71187fb44185"
+  ],
+  "line-us-72a0ec83fc0d990c.bin": [
+    "line-us-2f2e1efdce5843c6.bin",
+    "2f2e1efdce5843c6b2e9fb5b6baee9e016b789efc48da0d708d49ca380545ed7"
+  ],
+  "line-us-0e94de14ab7248d5.bin": [
+    "line-us-a94609b587eb9e61.bin",
+    "a94609b587eb9e61ddff619745ddf0e1d32b133fff2d140ce988787ef5647483"
+  ],
+  "line-us-72b859e38e708e09.bin": [
+    "line-us-5368cc68d45bdddc.bin",
+    "5368cc68d45bdddc150d2f5683cf89a1ff97cfd589fb5ce4c9ac4c9ee45b4670"
+  ],
+  "garden-gb-75934434e352e131.bin": [
+    "garden-gb-116abb06bf0b44a7.bin",
+    "116abb06bf0b44a7ceaa02903a751eb3c87ff8b686bfec41755f03c0fbed2ae4"
+  ],
+  "garden-gb-6fa63283c80959f8.bin": [
+    "garden-gb-ec5d521adde984d0.bin",
+    "ec5d521adde984d08157c941c4ae4b955cf15efb3cd8df12eadd4c115a21ce9f"
+  ],
+  "garden-gb-b3bcc63c06c190d3.bin": [
+    "garden-gb-cddb76b3cdb4594a.bin",
+    "cddb76b3cdb4594a326087a5a633f2370109f1eedd44d975119f7fcaa0a22265"
+  ],
+  "garden-gb-f5c1bec49296cf78.bin": [
+    "garden-gb-f95edc1b64c0a9dc.bin",
+    "f95edc1b64c0a9dc0b50f398a797a5cce5066cf4cc4bf034bae9caa38dc89f85"
+  ],
+  "garden-gb-4ff8e72ae9754e83.bin": [
+    "garden-gb-73ec3a5c8f23073b.bin",
+    "73ec3a5c8f23073bec17e46d1eb9dc11e180b5598b52f0f2425047beadffffb3"
+  ],
+  "garden-gb-6b2126b1d477f859.bin": [
+    "garden-gb-9b9ea0ea4fd0f301.bin",
+    "9b9ea0ea4fd0f301b2afa9f8485223a4b340f8b8f10622955856c35cf2dc594e"
+  ],
+  "garden-gb-a56a0c6b85631d93.bin": [
+    "garden-gb-4a77757f071438d7.bin",
+    "4a77757f071438d7c9ce8e1dad1dbc14d833c196c119eea94fb713be5a523306"
+  ],
+  "garden-gb-f43109f4c7bc5180.bin": [
+    "garden-gb-7dc842572b9fd86d.bin",
+    "7dc842572b9fd86d17cf689e968cec6cc429a123fce5a934858345b5bd928c41"
+  ],
+  "garden-gb-be9bf074bb577f84.bin": [
+    "garden-gb-1edb6c7041dd805b.bin",
+    "1edb6c7041dd805b35b5b6780ee81ae4af20305f2c39d1b3dc5d07f70197503c"
+  ],
+  "garden-gb-2568c26c9cd28054.bin": [
+    "garden-gb-678481ebf3f3d3c3.bin",
+    "678481ebf3f3d3c3cf1865d0c7715362e8e3c405fbac37a070b0d937012f7490"
+  ],
+  "garden-gb-14caf0ab61f5a641.bin": [
+    "garden-gb-69fe6d5e8fb775aa.bin",
+    "69fe6d5e8fb775aab90c4d433bf46bbea808b356837d8653c9d5270e65878a2b"
+  ],
+  "garden-gb-537c13bbcfef472e.bin": [
+    "garden-gb-3d839a8da982551a.bin",
+    "3d839a8da982551addea9e4e7db67e22622035fc5c68e5f928ede12391579400"
+  ],
+  "garden-gb-43b27c1081a20f40.bin": [
+    "garden-gb-1a86472933f5c698.bin",
+    "1a86472933f5c698b213cc4c62fedf4aa2ed8f2675be5879b2fcc38419dbc407"
+  ],
+  "garden-gb-d68b7e9a1db1844c.bin": [
+    "garden-gb-5f4eb1e113b4d80c.bin",
+    "5f4eb1e113b4d80cdfc0d5c9e340e07ce0efe4c3d3fcd1e7a7e11f625332a2e9"
+  ],
+  "garden-gb-dd4f89803a458f34.bin": [
+    "garden-gb-87ff09fa610dc566.bin",
+    "87ff09fa610dc566f372ac58ee7aecc2925548b1777169c09923722f7a12d684"
+  ],
+  "garden-gb-28fdf5768287e53b.bin": [
+    "garden-gb-9bb90916f90077b5.bin",
+    "9bb90916f90077b531c8a731dfa1d0f601016accac6c92489470a4ef95bb6a7b"
+  ],
+  "garden-gb-eb82ac38a4d0842d.bin": [
+    "garden-gb-88ed1b88111e998b.bin",
+    "88ed1b88111e998be1435e5720dc0614b1111605295dc5a8d35720fd27540fbf"
+  ],
+  "garden-gb-30d7dcb68c57ae2c.bin": [
+    "garden-gb-c5807b71ba6cc80c.bin",
+    "c5807b71ba6cc80c3024366f44c710bb668023f74d0441804617e3a9d16b438e"
+  ],
+  "garden-gb-fa7fa7cb5c4d45d2.bin": [
+    "garden-gb-7bb58f1687cbe394.bin",
+    "7bb58f1687cbe3940e6a131ee9898117866fa028cd73808d7e5ac804ac78e746"
+  ],
+  "garden-gb-77af716ffb46b94f.bin": [
+    "garden-gb-bc96c17b13eb386c.bin",
+    "bc96c17b13eb386c3469e57edaf71a8440e40b2f93debc12b7b8ae35b99ec367"
+  ],
+  "garden-gb-40ea8c2f67ce3d5a.bin": [
+    "garden-gb-ac73f2abaaa5821e.bin",
+    "ac73f2abaaa5821e4b106cf8ddcfd71f3e27c18aafc8f274e97f5c7ff05ad4b3"
+  ],
+  "garden-gb-9f1a8b0f7fec6da0.bin": [
+    "garden-gb-9dd23a4995ef1971.bin",
+    "9dd23a4995ef1971a7653857cf1abf1c48050c530ddcb8af2ed32c8edfc30afa"
+  ],
+  "garden-gb-760c1ec06088afef.bin": [
+    "garden-gb-d5a00ab7d15f0b40.bin",
+    "d5a00ab7d15f0b409c302bf7b0e961bad59de1660483c582fd82497a8ea8e81b"
+  ],
+  "garden-gb-526fbc6be71351b2.bin": [
+    "garden-gb-3ffdd6248af1dc7b.bin",
+    "3ffdd6248af1dc7b5d5394c400e66db4ef281c22052d93fa5e4720a68ad6758e"
+  ],
+  "garden-gb-8828c1ac19434dd4.bin": [
+    "garden-gb-e8d85b9e1567fcf0.bin",
+    "e8d85b9e1567fcf00cfd6374b00d7820f41560f0eda62e22ff35de1ac9cd119a"
+  ],
+  "garden-gb-bd9801b253d46e49.bin": [
+    "garden-gb-6a0b02983929f4cc.bin",
+    "6a0b02983929f4cc5bd74606817e146cd1fe5d7b810c71c1322c7e7e311377b3"
+  ],
+  "garden-gb-d3e281e7da23227e.bin": [
+    "garden-gb-2f1c1825357bf276.bin",
+    "2f1c1825357bf27648ac87bfc5ba8fdb073f8b7feff11b3e28532ec1f479d376"
+  ],
+  "garden-gb-067e6d45f17d8f53.bin": [
+    "garden-gb-2ccfdaf779531d3e.bin",
+    "2ccfdaf779531d3ef47abf0ac2e26b0550adcc5628674ad55d19420a31a4375e"
+  ],
+  "garden-gb-f7b74bb79b5ef90e.bin": [
+    "garden-gb-c3dde2bf12d00e32.bin",
+    "c3dde2bf12d00e32cac9aa0e969e05db06e63240b0d4fe3031d9491532c6674f"
+  ],
+  "garden-gb-72c594107ea1860e.bin": [
+    "garden-gb-3f846f9c5423f90b.bin",
+    "3f846f9c5423f90b9eefad3f65c0df01c518e8a0d28c4254bcab10ed33a49d11"
+  ],
+  "garden-gb-075994ed301c4af0.bin": [
+    "garden-gb-6b300368db2228f5.bin",
+    "6b300368db2228f5cbd2b7d8cd419193c5e771c956ec0ab81df15ec9e725a6b6"
+  ],
+  "garden-gb-f0cb1a7c64f7d558.bin": [
+    "garden-gb-9d52800f21a2358f.bin",
+    "9d52800f21a2358f9ae71aec19229a5212d7c04032f2ba5136f544789904dbdc"
+  ],
+  "garden-gb-4d97943351e5172e.bin": [
+    "garden-gb-c9ed3d03a1ba70c4.bin",
+    "c9ed3d03a1ba70c46fde71507c9c43282aaae1414e9c04b47f3960a99e0bec21"
+  ],
+  "garden-gb-9b5e0dd1dcd59c0a.bin": [
+    "garden-gb-2a16ec4893903a2e.bin",
+    "2a16ec4893903a2e81f6f9f319b215026848c8ae392ba1f6fd55a75f2d2cd4ac"
+  ],
+  "garden-gb-f0057a41f02ce1ba.bin": [
+    "garden-gb-d88a6d705dbb66ba.bin",
+    "d88a6d705dbb66ba6c9fea07a950031eb99e32319091d52e4ec91232799ed034"
+  ],
+  "garden-gb-90a6c32af86f35fb.bin": [
+    "garden-gb-48307972460f8a38.bin",
+    "48307972460f8a38659f02ff7fca64e81ec707e758044947dff70348a2c0edda"
+  ],
+  "garden-gb-3ad07d1ab8ba590b.bin": [
+    "garden-gb-8d6484ac49c1c154.bin",
+    "8d6484ac49c1c154bcdcfa8ad66b8335d6a2e666caa4656f413575aae20be24d"
+  ],
+  "garden-gb-0eb55ff2d1d571a6.bin": [
+    "garden-gb-2b19d240564ca3a0.bin",
+    "2b19d240564ca3a0ecbbdcdfd302dedd54427f131ba7ed24c1baf0ebedfa9011"
+  ],
+  "garden-gb-c496871fcfe2218d.bin": [
+    "garden-gb-0331c404bf318c03.bin",
+    "0331c404bf318c03da99016d165ccd91a81752fc061f41106cdc26e1f9ace619"
+  ],
+  "garden-gb-05a361aaaab56f7b.bin": [
+    "garden-gb-f3ce1ddbae170251.bin",
+    "f3ce1ddbae170251710618badd222405b5af394f08aaeec82fc7c3600f1a091e"
+  ],
+  "garden-gb-d66177f1cb4a1c35.bin": [
+    "garden-gb-c97a32a6b9aecce4.bin",
+    "c97a32a6b9aecce40a53c36cf59572b5aca4fa69990f71e913656febc5becaf5"
+  ],
+  "garden-gb-c23326996bbeee65.bin": [
+    "garden-gb-d727d40274aef66c.bin",
+    "d727d40274aef66c1ae173cebc2d9c6f0e63aa92ce979a6bd4ce9bdaaf0264d4"
+  ],
+  "garden-gb-af1496956488b73d.bin": [
+    "garden-gb-9dadadd0ef5483c4.bin",
+    "9dadadd0ef5483c420e17ee867020891a8aa19b6b46be9af617128588f524e65"
+  ],
+  "garden-gb-971ff08a7221be14.bin": [
+    "garden-gb-eba65b5547e08831.bin",
+    "eba65b5547e08831b6d748fc0c65c4617a227b77519116049e18e257534865c9"
+  ],
+  "garden-gb-c4edc409bbab1b3c.bin": [
+    "garden-gb-ae7dcfd74b022127.bin",
+    "ae7dcfd74b022127c10e9d1522a351ab9814ddb901534a86a0e862b38e53fe1a"
+  ],
+  "garden-gb-479ab802c9d0de3c.bin": [
+    "garden-gb-4a9f619f5f5ff666.bin",
+    "4a9f619f5f5ff66653b2a141c09584872cbd5c2b128ddec32f48cc5ecacd9d56"
+  ],
+  "garden-gb-ede562ba419be15a.bin": [
+    "garden-gb-ba86d01c901d9fd5.bin",
+    "ba86d01c901d9fd50fdcf6cf259941bcbbf4f56c6fce3d32599ff612d5ebb790"
+  ],
+  "garden-gb-5cb416e3d3890258.bin": [
+    "garden-gb-4985baf8c4b558a1.bin",
+    "4985baf8c4b558a1f12fd60b1298fa725a98d522b6aa590fcd0be6b1dace3552"
+  ],
+  "garden-gb-824e2d2f21f1d216.bin": [
+    "garden-gb-7754fe7b639d118b.bin",
+    "7754fe7b639d118bfc5e522057218ecaa08fb8b6c58feb8d1044e9c20e7abc02"
+  ],
+  "garden-gb-36ddb8c8b6d5a524.bin": [
+    "garden-gb-a98164e57dc511e0.bin",
+    "a98164e57dc511e0e8f5be7ab3c022d60dea67bf0dc1fb2815d45a93f65957c1"
+  ],
+  "garden-gb-cc2e479a3ca2b47f.bin": [
+    "garden-gb-146f4440e6b8762f.bin",
+    "146f4440e6b8762f1c9a7286c8a2aa0fcde4db0dcfc04e30c1a51b66c8d2022f"
+  ],
+  "garden-gb-8572bd8613fb6c46.bin": [
+    "garden-gb-44528c6ecf2812ec.bin",
+    "44528c6ecf2812ec744e09a2de34c7a5d68bbf6c0174deca27d582e5761fd4ed"
+  ],
+  "garden-gb-7bb72645afb537ac.bin": [
+    "garden-gb-24c3264e3e64a6e9.bin",
+    "24c3264e3e64a6e9d94c09e85355415ccf2b775a5769c974acc3836d4ad48814"
+  ],
+  "garden-gb-8d735e5de65804a5.bin": [
+    "garden-gb-00e57aac7b1980b9.bin",
+    "00e57aac7b1980b90f92482200ced6ede8bb7b3132bb78ce2aec9bed09e2fa55"
+  ],
+  "garden-gb-3f02801d4038dd3d.bin": [
+    "garden-gb-06399b3f3b67578c.bin",
+    "06399b3f3b67578cc7e4993db184fdeceba32c894b60a067de68ef1311ab3b9e"
+  ],
+  "garden-gb-f722dd92a319a4a8.bin": [
+    "garden-gb-0281a470e3073fea.bin",
+    "0281a470e3073fead5687d70c99892be6b66f3fabba5b3965579b6d3b03e3cee"
+  ],
+  "garden-gb-bc72a0db8d9e7a32.bin": [
+    "garden-gb-20c1c258909ca065.bin",
+    "20c1c258909ca065796336b92798f4c797a9c6e6edec9f17a64325e701714765"
+  ],
+  "garden-gb-347b1b24f3832b7d.bin": [
+    "garden-gb-1107df72f0256f67.bin",
+    "1107df72f0256f67de83b3e7f14bef40b8bcc97a72f6b3ebad2500881e56b34b"
+  ],
+  "garden-gb-42606a63939e0dda.bin": [
+    "garden-gb-d70a6b4dedd036ff.bin",
+    "d70a6b4dedd036ff97c15d776b270deeaab170a2766f95a003ad3d6f85725940"
+  ],
+  "garden-gb-40ae6e35b528dc92.bin": [
+    "garden-gb-6ffd6918ec172217.bin",
+    "6ffd6918ec1722176d988feb4cf8abcb8dd51fb1d381e16ec3bee3fed78ca065"
+  ],
+  "garden-gb-b3e3331f784c7806.bin": [
+    "garden-gb-fd1fa7be092544ab.bin",
+    "fd1fa7be092544abcf3b5c2689b0ba4aa252146bc71e45bce2b00ff955faa3cc"
+  ],
+  "garden-gb-3c32841ab669d8bb.bin": [
+    "garden-gb-b2a91a1521aaecad.bin",
+    "b2a91a1521aaecad90d221422b97275ff0baf70d4860339157312784312bec44"
+  ],
+  "garden-gb-69d88a6a69c48ac4.bin": [
+    "garden-gb-096341ab63be1cec.bin",
+    "096341ab63be1ceccd7f7cb9d5aaa956be9c1e3008c83821fa6454c54b6f9531"
+  ],
+  "garden-gb-41a4755291f9dd35.bin": [
+    "garden-gb-c1d95d199817f2a7.bin",
+    "c1d95d199817f2a7af3ecd506a878bdc62c7b5102eb87e550f8dc4c44fdbdfd6"
+  ],
+  "garden-gb-7fada17b183011b1.bin": [
+    "garden-gb-e2c3cb4d74497da6.bin",
+    "e2c3cb4d74497da6e12cd4e68660a99ff1c5282c635413eade3a9f876450f008"
+  ],
+  "garden-gb-2fc8f09bedd32c02.bin": [
+    "garden-gb-4cc3b421d8ff2492.bin",
+    "4cc3b421d8ff2492e23447b42fb53c1f578fa3b5260d23f6c104b769309e8864"
+  ],
+  "garden-gb-2040e5dd58cd6107.bin": [
+    "garden-gb-3b11ce45d800c866.bin",
+    "3b11ce45d800c866f30ced2f44bf1accc7c29697bf196035e0f4fedd668516b2"
+  ],
+  "garden-gb-5990367a19771725.bin": [
+    "garden-gb-4082170eabb9f55d.bin",
+    "4082170eabb9f55da8b9a02b4c3b0f3a2afb21104359fe7ce148a9293f71c976"
+  ],
+  "garden-gb-405c437b6c59f4b9.bin": [
+    "garden-gb-ce7d402ac900df49.bin",
+    "ce7d402ac900df496aea277c2794657c359c36970ba5ea83fc391d9d90119984"
+  ],
+  "garden-gb-dd13ac77f7282a8b.bin": [
+    "garden-gb-7e3d08ae5177ea9d.bin",
+    "7e3d08ae5177ea9d944da49fd7f0f03b7a21d492f6e83840c73c7a572914fc2a"
+  ],
+  "garden-gb-199a0854e74b907b.bin": [
+    "garden-gb-b6fb5979af93e3ed.bin",
+    "b6fb5979af93e3edba4af1a940f3c1134c9b61b15b16a9ffdae841b62edf6b12"
+  ],
+  "garden-gb-9ba705af5e15d9f3.bin": [
+    "garden-gb-4c8b3d99c898a1a6.bin",
+    "4c8b3d99c898a1a6cb05deceb1d9887d84df5d701d1ac2147241705d4b1707eb"
+  ],
+  "garden-gb-4e59670061813bb4.bin": [
+    "garden-gb-f971ce49cf744e8a.bin",
+    "f971ce49cf744e8a1e9606ad8b071ca9cc8a85c739ee261c9fbef5d435d9eb39"
+  ],
+  "garden-gb-c24b4cbf1e29d4bb.bin": [
+    "garden-gb-3efa818cc784e25d.bin",
+    "3efa818cc784e25d8d69b7bab5a5b59db942b8cb2858657d4a49fd91f10e6dcf"
+  ],
+  "garden-gb-142f507318ef303e.bin": [
+    "garden-gb-81f1dd71836a8f3f.bin",
+    "81f1dd71836a8f3fd52fefc2f24bb1fea077fee50e6390077728bb504c5593f9"
+  ],
+  "garden-gb-2a35f9e081358380.bin": [
+    "garden-gb-618138a0ada89d85.bin",
+    "618138a0ada89d855a4c1025b653631f9598c33af16688fa9ca40a96359b3042"
+  ],
+  "garden-gb-2eb214842d9b06e3.bin": [
+    "garden-gb-c33228b748c4d1f2.bin",
+    "c33228b748c4d1f258d1c3371180b82920c1dde39218d84eec89356d7925a255"
+  ],
+  "garden-gb-0f9c7280ad0da409.bin": [
+    "garden-gb-9c0392d01e06fd4c.bin",
+    "9c0392d01e06fd4c0735bcaea4dc342308afb92416a15a4685ee972741407568"
+  ],
+  "garden-gb-2290fa238763c1bb.bin": [
+    "garden-gb-3b421dfa5f13e6e2.bin",
+    "3b421dfa5f13e6e2a03dcb8c92c04ebaf8bcc52d6fd969b568e0f84bad9c73c1"
+  ],
+  "garden-gb-89d6770072bebbc7.bin": [
+    "garden-gb-da060ea21d595de3.bin",
+    "da060ea21d595de373e5becfb79ea9004c88bf473f1d5cd8305e959c52cd8001"
+  ],
+  "garden-gb-b9cfa9f50a5d8ef2.bin": [
+    "garden-gb-a258f3cbf8cd3ca3.bin",
+    "a258f3cbf8cd3ca3e07393be57503ef859c420a99b0df0d7d1eb4059a514ce9c"
+  ],
+  "garden-gb-36a44621133a9a43.bin": [
+    "garden-gb-964bceef6163b6b6.bin",
+    "964bceef6163b6b6275182ff94b22339d1b0cd5a2483830b810c01fbd4d07540"
+  ],
+  "garden-gb-2770d1a4a7487e96.bin": [
+    "garden-gb-46f7fe669c8ec851.bin",
+    "46f7fe669c8ec8517e9f23c61abae6c5568992ae8a696e3c0aaf877daad0a79a"
+  ],
+  "garden-gb-34d64f5b5f12dd0e.bin": [
+    "garden-gb-604df92a8374c5d7.bin",
+    "604df92a8374c5d74615c91adbc5d6f6b8221f977062c892f3e4c6fbd9c3574c"
+  ],
+  "line-gb-014c25810850c785.bin": [
+    "line-gb-274bc11a20734599.bin",
+    "274bc11a20734599badcbc6fe455e24b624705220d925adb594c880552c31464"
+  ],
+  "line-gb-57353431f8f682a5.bin": [
+    "line-gb-28432ebf05b3bc5d.bin",
+    "28432ebf05b3bc5d8877a2cdbc7c4b6b88196f4469ae5efe8bf4ce677434e78a"
+  ],
+  "line-gb-a92c899c65141914.bin": [
+    "line-gb-733dac1d74071007.bin",
+    "733dac1d74071007e9162d7f848dee27d5e6deab62f765abb42365f477e28b25"
+  ],
+  "line-gb-5598827075635bb4.bin": [
+    "line-gb-1db1210d7383dcfe.bin",
+    "1db1210d7383dcfeb0a2354abfb79381dd7a0bddbb16fec7f793fc38a3d6066f"
+  ],
+  "line-gb-76b8e4db2dbee114.bin": [
+    "line-gb-06072c8feb926114.bin",
+    "06072c8feb926114f9102a0c4df31c2b5a8c259964ceeed0e1805c00a7849857"
+  ],
+  "line-gb-d425476736b96977.bin": [
+    "line-gb-ed642710c8adc89e.bin",
+    "ed642710c8adc89eeca873396cc6708c91786d929811a6cf12d1c505af9332db"
+  ],
+  "line-gb-5571acf864bc78b9.bin": [
+    "line-gb-66126907032d8e39.bin",
+    "66126907032d8e3942f67f733f4cf913ba13afb36fc208293618dddbe975151e"
+  ],
+  "line-gb-6245b6c3b3a80ee3.bin": [
+    "line-gb-e29ddcef79b8928f.bin",
+    "e29ddcef79b8928faee211a8bc016e4d96adc4c9f39ad79d886226ce8ed96421"
+  ],
+  "line-gb-b971c8f9096876cb.bin": [
+    "line-gb-67c171300d312c38.bin",
+    "67c171300d312c38982d4b2936fc6d6a930fc4471c5c06128d251c8d3aa1dbdc"
+  ],
+  "line-gb-2a334c392e8eb310.bin": [
+    "line-gb-135e1071a08a74f7.bin",
+    "135e1071a08a74f72419aaac1d367365a2fa6008b7c59a91424cc6db7e27fade"
+  ],
+  "line-gb-721faf240bf43f8b.bin": [
+    "line-gb-93edb6dcf15bb0fd.bin",
+    "93edb6dcf15bb0fde29e93c0c44df0fc33e0f2410b14f31f30250faa270311b4"
+  ],
+  "line-gb-67c6595aa8a26ab9.bin": [
+    "line-gb-debe806bd3ada024.bin",
+    "debe806bd3ada0241ec3453be05ef116edba7b253027b72cd63cf12d6f05002e"
+  ],
+  "line-gb-e8f61894a10863f9.bin": [
+    "line-gb-7d63d509f0b4089a.bin",
+    "7d63d509f0b4089a6a9299d22cb257fde04cc34642422a99a3999ddf06c0bd15"
+  ],
+  "line-gb-e9f66844bd80e8fe.bin": [
+    "line-gb-8de6e6d807b0f8ee.bin",
+    "8de6e6d807b0f8ee746d029e7f8f81a390c8a3495736fbdd0c4a3491b0d86315"
+  ],
+  "line-gb-b2ee13ee7bd74a9c.bin": [
+    "line-gb-cdfda13f39396d3f.bin",
+    "cdfda13f39396d3f8baae6a0a9082d8d0a54418a8435053180f566d999d93c25"
+  ],
+  "line-gb-23251b6ad5133114.bin": [
+    "line-gb-192faf01e4544d89.bin",
+    "192faf01e4544d89e5fd7ca57c2217ab2102b53a48b3a355c3313087959b0cbe"
+  ],
+  "line-gb-1ea07bd96b7a215e.bin": [
+    "line-gb-2cf2d8485bc667ba.bin",
+    "2cf2d8485bc667ba430fc6b4f0f8021c5a9ff2162522497e0260d81162dfc7b4"
+  ],
+  "line-gb-63c2269619ecd352.bin": [
+    "line-gb-959625360de0d293.bin",
+    "959625360de0d293f9bb9fde6dbf1165a10e3fb07b3e987db103d63a684557f7"
+  ],
+  "line-gb-383f6733c65b4321.bin": [
+    "line-gb-78a408a2159a2fb7.bin",
+    "78a408a2159a2fb78bdfb59cfe56b4a466afb451e5d0234be6baa88fe6e8f382"
+  ],
+  "line-gb-1cfac9cff51d26ec.bin": [
+    "line-gb-5a1eb2ede97ccb2c.bin",
+    "5a1eb2ede97ccb2c7f3d267abc4567c0ac0fdf25757c499ae9f24e47a98165e8"
+  ],
+  "line-gb-462033aa1f4d3aca.bin": [
+    "line-gb-dbd7f82915809d40.bin",
+    "dbd7f82915809d4067cda8fbb1319244d0027e905304b260ac48ded7260ea487"
+  ],
+  "line-gb-4f9885ee75c8c9ae.bin": [
+    "line-gb-addd470914f587fa.bin",
+    "addd470914f587fadd096438ad7e0238f3c85a7504d7d8e95a5ab3ed26e6dba7"
+  ],
+  "line-gb-0c6f91678c8402ff.bin": [
+    "line-gb-92ba990d29c2af40.bin",
+    "92ba990d29c2af400dd46847665bb970c6c41a389e4264215e2aadf222e43eff"
+  ],
+  "line-gb-eb7f4264dba75268.bin": [
+    "line-gb-44fc2a63d0b1aa6a.bin",
+    "44fc2a63d0b1aa6ad9fc52af65b5d6793c72a0643f860f5b6e1213313a4690a0"
   ]
 }
 async function prepareVoiceUpdates() {
@@ -251,9 +907,13 @@ async function prepareVoiceUpdates() {
 }
 self.addEventListener('install', (event) => {
   // A previous release may still be in the CDN while its replacement rolls out.
-  const changed = new Set(['./', 'index.html', 'style.css', 'appearance.js', 'app.js', 'engine.js', 'sound.js', 'storage.js', 'data/voice-us.json', 'data/voice-gb.json', 'tide.js', 'buddy.js', 'cloud/panel.mjs', 'cloud/profile.mjs', 'cloud/access.mjs'])
+  const changed = new Set([
+    './', 'index.html', 'app.js', 'engine.js', 'data/words.json', 'data/uk.tsv', 'SOURCES.md',
+    'style.css', 'sound.js', 'cloud/panel.mjs',
+    'data/voice-us.json', 'data/voice-gb.json', 'data/lines-us.json', 'data/lines-gb.json',
+  ])
   const requests = shell.map((path) =>
-    new Request(changed.has(path) ? path + '?v=33yaji1' : path, { cache: 'reload' }),
+    new Request(changed.has(path) ? path + '?v=34yaji1' : path, { cache: 'reload' }),
   )
   // Only activate a complete bundle. Existing pages keep their in-memory state.
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)).then(prepareVoiceUpdates).then(() => self.skipWaiting()))
@@ -294,7 +954,7 @@ async function refreshSpeech() {
   }
   for (const accent of ['us', 'gb']) {
     const voice = await (await current.match('data/voice-' + accent + '.json', { ignoreSearch: true })).json()
-    const lines = await (await current.match('data/lines-' + accent + '.json')).json()
+    const lines = await (await current.match('data/lines-' + accent + '.json', { ignoreSearch: true })).json()
     for (const name of [voice.pack, ...Object.keys(voice.studio?.packs || {}), ...Object.keys(lines.packs)]) packs.add(name.slice(0, -4))
   }
   for (const name of Object.keys(voiceUpdates)) packs.add(name.slice(0,-4))
@@ -329,12 +989,12 @@ self.addEventListener('fetch', (event) => {
       async function storeRecording() {
         // Do not poison the offline cache if a rollout returns a partial file
         // or a successful HTML response in place of a recording.
-        const garden = /\/garden-(?:us|gb)-([a-f0-9]{16})\.bin$/.exec(new URL(request.url).pathname)
-        if (garden) {
+        const recording = /\/(?:garden|voice|line)-(?:us|gb)-([a-f0-9]{16})\.bin$/.exec(new URL(request.url).pathname)
+        if (recording) {
           const data = await response.clone().arrayBuffer()
           const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
           const prefix = [...digest.slice(0,8)].map(x => x.toString(16).padStart(2,'0')).join('')
-          if (prefix !== garden[1]) return false
+          if (prefix !== recording[1]) return false
         }
         try {
           await cache.put(request, response.clone())

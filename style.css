@@ -4719,7 +4719,7 @@ body .panel:not(.flash) h2,main .section h2,main h2.section{letter-spacing:-.012
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none) {
   :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::before, :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::after {
     content:""; position:absolute;pointer-events:none;opacity:0;
-    transition:opacity .3s ease-out;border-radius:inherit;
+    transition:opacity .21s ease-out;border-radius:inherit;
   }
   :is(.drill,.shortcut,.personal,.shelf,.choice,.planChoices label,.panel:not(.flash),.voiceTry,.leafRow,.todayGrid.hero,.wordSide .wordFace,.recallHints button,.pron button,.primary:not(.grade),.cardModes button,.wordPager,.listenLine,.totals button,.search,.fd-cardFace)::before{
     inset:0;z-index:-1;

@@ -141,6 +141,7 @@ const sameRecording = [
   ['draw', 'drawer'],
   ['equip', 'equipe'],
   ['precede', 'proceed'],
+  ['vitamin', 'vitamine'],
 ]
 function variants(ipa) {
   return (ipa || '').replace(/[ˈˌ/.\s]/g, '').split(',').filter(Boolean)
@@ -223,6 +224,12 @@ const aliases = { reservior: 'reservoir', uptodate: 'up-to-date' }
 export function canonical(key) {
   return Object.hasOwn(aliases, key) ? aliases[key] : key
 }
+
+export function exampleMatch(text, target) {
+  const literal = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.match(new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, 'iu'))
+}
+
 function migrateKeys(s, dict) {
   for (const [old, key] of Object.entries(aliases)) {
     if (!Object.hasOwn(dict, key)) continue
