@@ -50,7 +50,8 @@ code = code.replace("fetch(", "readAsset(")
 # recordings in pack insertion order. Omit retired packs and their unused bytes.
 def standalone_assets():
     voices = {}
-    selected = set()
+    audio = json.loads(read("data/audio.json"))
+    selected = {clip[0] + ".bin" for word in audio.values() for clip in word.values()}
     for accent in ("us", "gb"):
         name = f"voice-{accent}.json"
         voice = json.loads(read("data/" + name))
@@ -67,7 +68,7 @@ def standalone_assets():
         studio["clips"] = {k: v for k, v in studio["clips"].items() if v[2] in selected}
         voices[name] = json.dumps(voice, ensure_ascii=False, separators=(",", ":")).encode()
     for f in sorted((root / "data").iterdir()):
-        if not f.is_file() or (f.name.startswith(("garden-", "line-", "voice-")) and f.name not in selected):
+        if not f.is_file() or (f.suffix == ".bin" and f.name not in selected):
             continue
         data = base64.b64encode(voices[f.name]).decode("ascii") if f.name in voices else encoded(f)
         yield f'<script type="application/octet-stream" id="asset-./data/{f.name}">{data}</script>'
