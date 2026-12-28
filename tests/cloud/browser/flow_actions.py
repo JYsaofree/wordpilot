@@ -164,6 +164,23 @@ def return_to_calendar(p):
     assert p.locator("main h1:focus").count() == 1
 
 
+def spelling_cursor(p):
+    action(p, "go practice")
+    action(p, "start spell")
+    action(p, "unknown")
+    action(p, "advance")
+    field = p.locator("#spelling")
+    field.fill("uninished")
+    field.evaluate("input => input.setSelectionRange(2, 2)")
+    action(p, "browse -1")
+    action(p, "wordDirectory")
+    action(p, "jumpWord 1")
+    p.locator("dialog").wait_for(state="hidden")
+    p.locator("#spelling:focus").wait_for()
+    p.keyboard.type("f")
+    assert field.input_value() == "unfinished", field.input_value()
+
+
 def main():
     with sync_playwright() as pw:
         for name in sys.argv[2:] or ("chromium","webkit","firefox"):
@@ -185,6 +202,13 @@ def main():
                 test(page)
                 assert not errors, errors
                 print("PASS",name,test.__name__,flush=True)
+            fresh = browser.new_page(viewport=dict(width=390, height=844), locale="zh-CN")
+            fresh.on("pageerror", lambda e: errors.append(str(e)))
+            fresh.goto(sys.argv[1])
+            fresh.locator(".todayGrid").wait_for()
+            spelling_cursor(fresh)
+            assert not errors, errors
+            print("PASS", name, "spelling_cursor", flush=True)
             browser.close()
 
 

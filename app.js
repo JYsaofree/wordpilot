@@ -1087,9 +1087,8 @@ function browseWord(step) {
       const translate = response.querySelector('.translate')
       if (saved.translation && translate) setTranslation(translate, true)
     }
-    readyQuestion(true)
+    readyQuestion(true, saved?.editor)
     if (saved) {
-      if (saved.editor != null) $('#spelling')?.setSelectionRange(saved.editor,saved.editor)
       response.scrollTop = saved.scroll
       main.querySelector('.paper').scrollTop = saved.paperScroll
       window.scrollTo(0, saved.pageY)
@@ -1299,7 +1298,7 @@ function study() {
       ${lastBrowsable(a) ? '<span><kbd>← / →</kbd>换词</span>' : ''}<span><kbd>Esc</kbd>${browsing?'返回':'暂停'}</span>
     </div></div>`
 }
-function readyQuestion(returning = false) {
+function readyQuestion(returning = false, cursor) {
   const { index } = s.session
   if (!index && !returning && !answer && Object.hasOwn(dict,current().k) &&
       !navigator.connection?.saveData && navigator.onLine) voiceIndex(s.accent).catch(() => {})
@@ -1317,7 +1316,8 @@ function readyQuestion(returning = false) {
     const focusInput = () => {
       if (!input.isConnected || modal.open) return
       input.focus()
-      input.setSelectionRange(input.value.length, input.value.length)
+      const position = cursor ?? input.value.length
+      input.setSelectionRange(position, position)
     }
     // Firefox closes the outgoing dialog after its fallback exit animation.
     if (modal.open) modal.addEventListener('close', focusInput, { once:true })
