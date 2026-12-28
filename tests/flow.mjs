@@ -2,16 +2,47 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createYajiAuth } from '../cloud/auth.mjs'
-import { speak, silence, clearReplay } from '../sound.js'
+import { createHash } from 'node:crypto'
+import { runInNewContext } from 'node:vm'
+import { speak, silence, clearReplay, setStarterClips } from '../sound.js'
 
 const file = path => readFile(new URL('../' + path, import.meta.url))
 const html = await file('index.html').then(b => b.toString())
 const app = await file('app.js').then(b => b.toString())
 const worker = await file('sw.js').then(b => b.toString())
 const version = worker.match(/'app-v([\w-]+)'/)[1]
+const startup = (await file('startup.js')).toString()
+const ref = startup.match(/verifiedAsset\('([^']*starter.json[^']*)'/)[1]
+assert.ok(html.includes('src="./appearance.js?v=' + version + '"'))
+const appearance = (await file('appearance.js')).toString()
+function preloads(controller) {
+  const links = []
+  runInNewContext(appearance, {
+    location: { protocol: 'https:' },
+    navigator: { serviceWorker: { controller } },
+    matchMedia: () => ({ matches: false }),
+    document: {
+      createElement: () => ({}),
+      head: { append: link => links.push(link) },
+      documentElement: { dataset: {} },
+      querySelector: () => ({}),
+    },
+  })
+  return links.map(link => {
+    assert.equal(link.rel, 'preload')
+    assert.equal(link.as, 'fetch')
+    assert.equal(link.crossOrigin, 'anonymous')
+    return link.href
+  })
+}
+assert.deepEqual(preloads(null), [ref])
+assert.deepEqual(preloads({}), ['./data/words.json?v=34yaji1', './data/uk.tsv?v=34yaji1'])
+assert.ok(!html.includes('data/starter.json'))
+assert.ok(worker.includes("'data/starter.json'"))
 for (const key of ['words.json', 'uk.tsv']) {
-  const ref = app.match(new RegExp("fetch\\('([^']*"+key+"[^']*)'"))[1]
-  assert.ok(html.includes('as="fetch" href="'+ref+'" crossorigin'))
+  assert.ok(!html.includes(key))
+  assert.ok(startup.includes('./data/' + key + '?v=34yaji1'))
+  assert.ok(worker.includes("'data/" + key + "'"))
 }
 assert.ok(!html.includes('.bin'))
 for (const asset of ['app.js', 'style.css'])
@@ -80,4 +111,72 @@ await play()
 assert.equal(packs,5)
 assert.deepEqual(starts,Array(9).fill('自然语音'))
 silence()
-console.log('Flow shell, identity and replay checks passed')
+
+const voice = JSON.parse(await file('data/voice-us.json'))
+const studioClip = voice.studio.clips['w:achieve']
+const [start, end] = studioClip || voice.clips['w:achieve']
+const pack = studioClip ? studioClip[2] : voice.pack
+const full = await file('data/' + pack)
+const clip = full.subarray(start, end)
+const hash = createHash('sha256').update(clip).digest('hex')
+const range = 'bytes=' + start + '-' + (end - 1)
+setStarterClips({ us: { 'w:achieve': [pack, start, end, full.length, hash] } })
+for (const status of ['partial', 'unsupported', 'damaged']) {
+  clearReplay()
+  const requests = []
+  const count = starts.length
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, './data/' + pack)
+    requests.push(options.headers.Range)
+    if (!options.headers.Range || status === 'unsupported') return new Response(full)
+    return new Response(status === 'partial' ? clip : new Uint8Array(clip.length), { status: 206 })
+  }
+  await play('us', false)
+  assert.equal(starts.length, count + 1)
+  assert.equal(starts.at(-1), '自然语音')
+  assert.deepEqual(requests, status === 'damaged' ? [range, undefined] : [range])
+  silence()
+}
+const [from, to] = voice.clips['s:achieve']
+assert.equal(voice.pack, pack)
+const sentence = full.subarray(from, to)
+const sentenceHash = createHash('sha256').update(sentence).digest('hex')
+const sentenceRange = 'bytes=' + from + '-' + (to - 1)
+setStarterClips({us: {
+  'w:achieve': [pack, start, end, full.length, hash],
+  's:achieve': [pack, from, to, full.length, sentenceHash],
+}})
+for (const scenario of ['success', 'ignored', 'broken', 'interrupted', 'saveData']) {
+  clearReplay()
+  Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: scenario === 'saveData' } })
+  const calls = []
+  let speculative
+  globalThis.fetch = async (path, options) => {
+    calls.push([options.headers.Range, options.priority])
+    const data = options.headers.Range === range ? clip : sentence
+    if (options.priority === 'low') {
+      speculative = options.signal
+      if (scenario === 'ignored') return new Response(full)
+      if (scenario === 'interrupted')
+        return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)))
+    }
+    const corrupt = scenario === 'broken' && options.priority === 'low'
+    return new Response(corrupt ? new Uint8Array(data.length) : data,
+      { status: 206, headers: { 'Content-Length': String(data.length) } })
+  }
+  const count = plays
+  await play('us', false)
+  if (scenario === 'interrupted') silence()
+  await new Promise(resolve => setTimeout(resolve, 50))
+  const expected = [[range, 'high']]
+  if (scenario !== 'saveData') expected.push([sentenceRange, 'low'])
+  assert.deepEqual(calls, expected)
+  if (scenario === 'interrupted' || scenario === 'ignored') assert.ok(speculative.aborted)
+  assert.equal(plays, count + 1)
+  await play('us', true)
+  if (scenario !== 'success') expected.push([sentenceRange, 'high'])
+  assert.deepEqual(calls, expected)
+  assert.equal(plays, count + 2)
+  silence()
+}
+console.log('Flow shell, identity, replay and sentence range checks passed')

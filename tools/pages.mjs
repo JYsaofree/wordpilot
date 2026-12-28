@@ -1,3 +1,4 @@
+import { buildStartup } from './startup.mjs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { cpSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -9,7 +10,7 @@ rmSync('dist', { recursive: true, force: true })
 cpSync('pages', 'dist', { recursive: true })
 for (const file of [
   'index.html', 'manifest.webmanifest', 'style.css', 'appearance.js', 'tide.js', 'buddy.js', 'app.js', 'engine.js',
-  'sound.js', 'storage.js', 'sw.js', 'cloud', 'assets', 'data', 'licenses', 'SOURCES.md',
+  'startup.js', 'sound.js', 'storage.js', 'sw.js', 'cloud', 'assets', 'data', 'licenses', 'SOURCES.md',
 ]) {
   cpSync(file, join(site, file), { recursive: true })
 }
@@ -18,9 +19,6 @@ for (const file of [
 const read = (path) => readFileSync(join(site, path), 'utf8')
 const shell = read('sw.js').match(/const shell = \[([^\]]+)\]/)
 assert(shell, 'Missing offline asset list')
-for (const [, path] of shell[1].matchAll(/'([^']+)'/g)) {
-  assert(statSync(join(site, path)).size > 0, path)
-}
 for (const path of ['panel.mjs', 'profile.mjs', 'auth.mjs', 'access.mjs', 'sync.mjs', 'rpc.mjs', 'project.mjs', 'vendor/supabase.js']) {
   assert(shell[1].includes(`'cloud/${path}'`), 'Missing offline module: ' + path)
 }
@@ -147,3 +145,7 @@ for (const accent of ['us', 'gb']) {
   console.log(accent, phrases.size, 'unique sentences,', Object.keys(voice.clips).length, 'neural clips')
 }
 assert.deepEqual(voiceKeys.us, voiceKeys.gb, 'Natural voice coverage must match across both accents')
+buildStartup(site, words, uk, Array.from(shell[1].matchAll(/'([^']+)'/g), match => match[1]))
+for (const [, path] of shell[1].matchAll(/'([^']+)'/g)) {
+  assert(statSync(join(site, path)).size > 0, path)
+}

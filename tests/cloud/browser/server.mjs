@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { setupAccess } from '../access-fixture.mjs'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -10,7 +11,7 @@ const root = pathToFileURL(process.argv[2] + '/')
 const preview = process.env.YAJI_PREVIEW_ORIGIN
 const origin = preview || 'http://127.0.0.1:8571'
 const port = preview ? Number(process.env.YAJI_PREVIEW_PORT || 8174) : 8571
-if (preview && !/^https:\/\/preview-[\w-]+\.preview\.devinapps\.com$/.test(preview))
+if (preview && !/^https:\/\/[a-z\d-]+\.preview\.devinapps\.com$/.test(preview))
   throw Error('Invalid Devin preview origin')
 const db = new PGlite()
 const file = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -38,6 +39,27 @@ const sql = {
   yaji_backups: 'select public.yaji_backups() as r',
   yaji_read_backup: 'select public.yaji_read_backup($1::bigint) as r',
 }
+function fixtureAsset(part) {
+  let buf = readFileSync(new URL(part, root))
+  if (part === 'cloud/project.mjs')
+    return "export const projectUrl=location.origin; export const publishableKey='mock_for_local_test'"
+  if (part === 'index.html') {
+    buf = buf.toString().replace(/connect-src 'self' https:[^;]+/g, "connect-src 'self'")
+    if (preview) buf = buf.replace(
+      '<body>',
+      '<body><div class="previewNotice">隔离测试 · 请勿输入真实密码 · 服务重启后测试数据重置</div>',
+    )
+  }
+  if (part === 'sw.js') {
+    // The isolated site has two different assets. Validate those exact bytes.
+    for (const file of ['index.html', 'cloud/project.mjs']) {
+      const hash = value => createHash('sha256').update(value).digest('hex')
+      buf = buf.toString().replaceAll(hash(readFileSync(new URL(file, root))), hash(fixtureAsset(file)))
+    }
+  }
+  return buf
+}
+
 const server = createServer(async (req, res) => {
   if (!preview && req.headers.host !== '127.0.0.1:8571') {
     res.writeHead(403)
@@ -54,18 +76,26 @@ const server = createServer(async (req, res) => {
       const part = path.slice(16) || 'index.html'
       if (!/^[a-zA-Z0-9._/-]+$/.test(part) || part.includes('..') || part.startsWith('.') || part.startsWith('/'))
         return send({}, 400)
-      let buf = readFileSync(new URL(part, root))
-      if (part === 'cloud/project.mjs')
-        buf =
-          "export const projectUrl=location.origin; export const publishableKey='mock_for_local_test'"
-      if (part === 'index.html') {
-        buf = buf.toString().replace(/connect-src 'self' https:[^;]+/g, "connect-src 'self'")
-        if (preview) buf = buf.replace(
-          '<body>',
-          '<body><div class="previewNotice">隔离测试 · 请勿输入真实密码 · 服务重启后测试数据重置</div>',
-        )
-      }
+      const buf = fixtureAsset(part)
       const ext = extname(part)
+      if (preview && ext === '.bin') {
+        const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '')
+        if (range) {
+          const start = Number(range[1])
+          const end = Math.min(Number(range[2]), buf.length - 1)
+          if (start > end) {
+            res.writeHead(416, { 'content-range': 'bytes */' + buf.length }).end()
+            return
+          }
+          res.writeHead(206, {
+            'content-type': 'application/octet-stream',
+            'content-range': `bytes ${start}-${end}/${buf.length}`,
+            'content-length': end - start + 1,
+          })
+          res.end(buf.subarray(start, end + 1))
+          return
+        }
+      }
       res.writeHead(200, {
         'content-type':
           {
