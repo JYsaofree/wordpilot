@@ -19,11 +19,11 @@ import {
 } from './engine.js?v=34yaji1'
 import * as guest from './storage.js?v=34yaji1'
 import * as engine from './engine.js?v=34yaji1'
-import { offlineIdentity } from './cloud/auth.mjs'
-import { createPanel } from './cloud/panel.mjs?v=34yaji1'
+import { offlineIdentity } from './cloud/auth.mjs?v=35spring1'
+import { createPanel } from './cloud/panel.mjs?v=35spring1'
 import { YajiBuddy, YajiField } from './buddy.js?v=34yaji1'
-import { installTide } from './tide.js?v=34yaji1'
-import { speak, silence, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=34yaji1'
+import { installTide } from './tide.js?v=35spring1'
+import { speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=35spring1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -151,7 +151,23 @@ function focusReadingStart(container) {
 }
 const displayRoot = document.documentElement
 const systemNight = matchMedia('(prefers-color-scheme: dark)')
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+// Motion is local to this screen. It is never written into study snapshots.
+const deviceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const reduceMotion = new EventTarget()
+let windMode = 'system'
+try {
+  const saved=localStorage.getItem('yaji:wind')
+  if (['quiet','full'].includes(saved)) windMode=saved
+} catch {}
+function windState() {
+  const before = reduceMotion.matches
+  reduceMotion.matches = windMode === 'quiet' || (windMode === 'system' && deviceMotion.matches)
+  displayRoot.dataset.life = reduceMotion.matches ? 'quiet' : 'full'
+  displayRoot.dataset.motionChoice = windMode
+  if (before !== undefined && before !== reduceMotion.matches) reduceMotion.dispatchEvent(new Event('change'))
+}
+windState()
+deviceMotion.addEventListener('change',windState)
 function displayMode() {
   return displayRoot.dataset.appearance === 'system' ? 'system' : s.theme
 }
@@ -1281,7 +1297,9 @@ function study() {
 }
 function readyQuestion(returning = false) {
   const { index } = s.session
-  if (!returning && !answer && index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!index && !returning && !answer && Object.hasOwn(dict,current().k) &&
+      !navigator.connection?.saveData && navigator.onLine) voiceIndex(s.accent).catch(() => {})
+  if (!returning && !answer && index && !reduceMotion.matches) {
     $('.session > .bar i').animate(
       [
         { transform: 'scaleX(' + (index - 1) / index + ')' },
@@ -1623,6 +1641,7 @@ function settings() {
     '学习设置',
     `<form id="settings">
     <label>外观<select name="appearance">${option('system', '跟随系统', displayMode())}${option('light', '浅色', displayMode())}${option('dark', '深色', displayMode())}</select></label>
+    <label>界面动效<select name="wind">${option('system', '跟随系统', windMode)}${option('full', '完整动效', windMode)}${option('quiet', '减少动效', windMode)}</select></label>
     <fieldset><legend>学习计划</legend>
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
@@ -2051,6 +2070,7 @@ async function clearAudio() {
   const data = await speechPacks()
   if (!data) return notify('暂无离线语音')
   silence()
+  clearReplay()
   // This cache belongs only to this site's voice downloads. Retired files
   // are kept across upgrades until the learner chooses to clear audio.
   for (const request of await data.cache.keys()) {
@@ -2514,6 +2534,12 @@ document.addEventListener('submit', (e) => {
       ['accent', 'voice', 'order'].some(key => s[key] !== data.get(key)) ||
       s.autoplay !== data.has('autoplay')
     if (changesAccount && !allowFirstEdit()) return
+    const mode = data.get('wind')
+    if (['system','full','quiet'].includes(mode) && mode !== windMode) {
+      windMode = mode
+      try {localStorage.setItem('yaji:wind',mode)} catch {}
+      windState()
+    }
     selectDisplay(data.get('appearance'))
     s.goal = Number(data.get('goal'))
     s.batch = Number(data.get('batch'))
@@ -2657,7 +2683,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=34yaji1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=35spring1', { updateViaCache: 'none' })
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }

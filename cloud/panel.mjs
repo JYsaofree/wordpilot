@@ -1,5 +1,5 @@
 import { accountForms } from './access.mjs?v=34yaji1'
-import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs'
+import { createYajiAuth, hasLogin, offlineIdentity } from './auth.mjs?v=35spring1'
 import { openDisk, createProfile } from './profile.mjs?v=34yaji1'
 
 const count = (s) =>
@@ -543,7 +543,7 @@ export function createPanel({
       try {
         dictionary = dict
         auth = await getAuth()
-        identity = navigator.onLine ? await auth.identity() : offlineIdentity()
+        identity = navigator.onLine ? await auth.identity({ preferCachedName: true }) : offlineIdentity()
         if (!identity) return guestState
         disk = await openDisk(identity.id)
         api = auth.open(identity.id)

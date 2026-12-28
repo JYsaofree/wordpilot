@@ -15,8 +15,11 @@
     <link rel="apple-touch-icon" href="./assets/pwa192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="color-scheme" content="light dark" />
+    <link rel="modulepreload" href="./app.js?v=35spring1" />
+    <link rel="preload" as="fetch" href="./data/words.json?v=34yaji1" crossorigin />
+    <link rel="preload" as="fetch" href="./data/uk.tsv?v=34yaji1" crossorigin />
     <script src="./appearance.js?v=34yaji1"></script>
-    <link rel="stylesheet" href="./style.css?v=34yaji1" />
+    <link rel="stylesheet" href="./style.css?v=35spring1" />
     <link rel="preload" href="./assets/Nunito.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
@@ -26,6 +29,6 @@
     </main>
     <dialog aria-labelledby="title"></dialog>
     <div role="status" id="toast"></div>
-    <script type="module" src="./app.js?v=34yaji1"></script>
+    <script type="module" src="./app.js?v=35spring1"></script>
   </body>
 </html>
