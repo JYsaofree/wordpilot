@@ -135,6 +135,26 @@ def study(p):
     assert p.locator("#spelling").input_value() == "unfinished"
 
 
+def return_to_calendar(p):
+    p.keyboard.press("Escape")
+    p.locator("body[data-page=practice] main:not([inert])").wait_for()
+    action(p, "go stats")
+    action(p, "month -1")
+    label = p.locator('[data-act="month 0"]')
+    month = label.inner_text()
+    label.scroll_into_view_if_needed()
+    position = p.evaluate("scrollY")
+    assert position > 0
+    action(p, "settings")
+    action(p, "runTour")
+    p.locator(".watchTrail").wait_for()
+    p.locator("body[data-page=home] main:not([inert])").wait_for()
+    p.keyboard.press("Escape")
+    p.locator("body[data-page=stats] main:not([inert])").wait_for()
+    assert label.inner_text() == month
+    assert p.evaluate("scrollY") == position
+
+
 def main():
     with sync_playwright() as pw:
         for name in sys.argv[2:] or ("chromium","webkit","firefox"):
@@ -147,7 +167,7 @@ def main():
             page.on("pageerror",lambda e: errors.append(str(e)))
             page.goto(sys.argv[1])
             page.locator(".todayGrid").wait_for()
-            for test in (rabbit,motion,study):
+            for test in (rabbit,motion,study,return_to_calendar):
                 print(name,test.__name__,flush=True)
                 test(page)
                 assert not errors, errors
