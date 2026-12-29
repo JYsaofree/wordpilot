@@ -25,9 +25,9 @@ const full = ['uk.tsv', 'words.json']
 const filename = url => url.split('?')[0].split('/').at(-1)
 const noop = () => {}
 
-function fixture({ login = false, hold, state = engine.initial() } = {}) {
+function fixture({ login = false, hold, state = engine.initial(), deferWrite = false } = {}) {
   const requested = [], aborted = [], preload = [], bootSizes = [], saves = []
-  let release
+  let release, finishWrite
   const gate = new Promise(resolve => { release = resolve })
   async function fetch(url, options = {}) {
     const name = filename(url)
@@ -68,7 +68,7 @@ function fixture({ login = false, hold, state = engine.initial() } = {}) {
   const toast = { classList: { add: noop, remove: noop } }
   const controls = {
     dialog, '#query': box, '#results': output, '#backup': backup, '#toast': toast, '#title': { focus: noop },
-    'meta[name="theme-color"]': {}, main: { querySelector: () => null }
+    'meta[name="theme-color"]': {}, main: { querySelector: () => null }, header: {}
   }
   const listeners = {}
   const document = {
@@ -103,7 +103,12 @@ function fixture({ login = false, hold, state = engine.initial() } = {}) {
     silence: noop, localVoices: () => [], guest: { load: async () => structuredClone(state) },
     createPanel: () => ({
       async boot(dict, guest) { bootSizes.push(Object.keys(dict).length); return guest },
-      schedule: noop, save: s => saves.push(structuredClone(s))
+      schedule: noop,
+      save(s, onError, onSaved) {
+        saves.push(structuredClone(s))
+        if (deferWrite) finishWrite = ok => ok ? onSaved() : onError('写入失败')
+        else onSaved?.()
+      }
     })
   })
   const run = (source, filename) => runInContext(source, context, { filename })
@@ -129,7 +134,7 @@ function fixture({ login = false, hold, state = engine.initial() } = {}) {
   return {
     requested, aborted, preload, bootSizes, saves, release, dialog, loaded: context.loaded,
     act: context.act, page: () => run('page'), state: () => structuredClone(run('s')),
-    box, output, controls, listeners,
+    box, output, controls, listeners, finishWrite: ok => finishWrite(ok),
     queryTask: () => context.queryTask,
     type(text) { box.value = text; listeners.input({ target: box }) },
     selectBackup() {
@@ -200,6 +205,40 @@ for (const cancel of [true, false]) {
     }
   })
 }
+
+for (const commit of [true, false]) {
+  test('Guest replacement waits for storage, then handles ' + (commit ? 'commit' : 'abort'), async () => {
+    const f = fixture({ deferWrite: true })
+    await f.loaded
+    const before = f.state()
+    await f.selectBackup()
+    f.act('confirm')
+    assert.deepEqual(f.state(), before)
+    assert.equal(f.dialog.open, true)
+    assert.doesNotMatch(f.dialog.dataset.msg || '', /已恢复/)
+    f.act('confirm')
+    assert.equal(f.saves.length, 1)
+    f.finishWrite(commit)
+    assert.equal(f.dialog.open, false)
+    if (commit) {
+      assert.equal(f.state().goal, 41)
+      assert.match(f.dialog.dataset.msg, /已恢复/)
+    } else {
+      assert.deepEqual(f.state(), before)
+      assert.match(f.controls.main.innerHTML, /写入失败/)
+    }
+  })
+}
+
+test('A cancelled restore cannot be confirmed in a later settings dialog', async () => {
+  const f = fixture()
+  await f.loaded
+  await f.selectBackup()
+  f.act('close')
+  f.act('settings')
+  f.act('confirm')
+  assert.equal(f.saves.length, 0)
+})
 
 for (const login of [true, false]) {
   test((login ? 'Login marker' : 'Guest') + ' without a controller preloads only the needed data', async () => {

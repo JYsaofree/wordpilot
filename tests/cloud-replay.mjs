@@ -104,6 +104,54 @@ for (const choice of ['same', 'mine', 'theirs']) {
   })
 }
 
+for (const choice of ['mine', 'theirs']) {
+  test('lost receipt, further study and a restarted note conflict: ' + choice, async () => {
+    const [a, b] = fixture()
+    let phone = await a.open()
+    await edit(phone, s => {
+      engine.record(s, 'apple', 2, start)
+      s.notes.apple = 'first'
+    })
+    a.api.dropReply = true
+    await assert.rejects(phone.sync(), /lost reply/)
+    const desk = await b.open()
+    await edit(desk, s => { s.notes.apple = 'desktop' })
+    await desk.sync()
+    await edit(phone, s => {
+      engine.record(s, 'pear', 0, start + 1000)
+      s.notes.apple = 'phone'
+    })
+    phone.close()
+    phone = await a.open()
+    assert.equal(await phone.sync(), 'conflict')
+    assert.equal(phone.conflict.key, 'apple')
+    phone.close()
+    phone = await a.open()
+    await phone.sync({ choice })
+    await desk.sync()
+    assert.equal(desk.current.notes.apple, choice === 'mine' ? 'phone' : 'desktop')
+    assert.equal(desk.current.days[day].answers, 2)
+    assert.equal(desk.current.days[day].new, 2)
+    assert.equal(desk.current.cards.pear.misses, 1)
+    for (const key of ['notes', 'days', 'cards'])
+      assert.deepEqual(phone.current[key], desk.current[key])
+  })
+}
+
+test('concurrent first encounters before either device pulls count once', async () => {
+  const [a, b] = fixture()
+  const phone = await a.open()
+  const desk = await b.open()
+  for (const device of [phone, desk])
+    await edit(device, s => engine.record(s, 'apple', 2, start))
+  await phone.sync()
+  await desk.sync()
+  await phone.sync()
+  assert.equal(phone.current.days[day].answers, 2)
+  assert.equal(phone.current.days[day].new, 1)
+  assert.deepEqual(phone.current.days, desk.current.days)
+})
+
 test('a lost reply adjusts only the day of the duplicate local first encounter', async () => {
   const [a,b] = fixture()
   const phone = await a.open()

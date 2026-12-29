@@ -6,7 +6,7 @@
     try { account = !!localStorage.getItem('yaji-bgnltihr-auth-v1') } catch {}
     const paths = account || navigator.serviceWorker?.controller
       ? ['words.json?v=34yaji1', 'uk.tsv?v=34yaji1']
-      : ['starter.json?v=37recall1']
+      : ['starter.json?v=37recall2']
     for (const path of paths) {
       const link = document.createElement('link')
       link.rel = 'preload'

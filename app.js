@@ -16,15 +16,15 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=37recall1'
-import * as guest from './storage.js?v=37recall1'
-import * as engine from './engine.js?v=37recall1'
-import { fullVocabulary, starterVocabulary } from './startup.js?v=37recall1'
-import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37recall1'
-import { createPanel } from './cloud/panel.mjs?v=37recall1'
-import { YajiBuddy, YajiField } from './buddy.js?v=37recall1'
-import { installTide } from './tide.js?v=37recall1'
-import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37recall1'
+} from './engine.js?v=37recall2'
+import * as guest from './storage.js?v=37recall2'
+import * as engine from './engine.js?v=37recall2'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=37recall2'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37recall2'
+import { createPanel } from './cloud/panel.mjs?v=37recall2'
+import { YajiBuddy, YajiField } from './buddy.js?v=37recall2'
+import { installTide } from './tide.js?v=37recall2'
+import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37recall2'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -136,12 +136,17 @@ function allowFirstEdit() {
     '要从空白账号开始吗？这台设备上还有游客进度。\n\n确定后将保存新记录，不能再整份复制游客进度。游客原件仍在本机。\n选择取消可保留复制机会，回到首页点「查看」。',
   )
 }
-function persist(onSaved) {
+function persist(onSaved, state = s) {
   clearTimeout(draftTimer)
   draftTimer = undefined
   if (failed) return
-  cloud.save(s, (msg) => {
+  cloud.save(state, (msg) => {
     failed = true
+    if (replacing) {
+      replacing = false
+      modal.inert = false
+      $('#toast').classList.remove('show')
+    }
     tide.closeDialog(modal)
     main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
     $('header').innerHTML = ''
@@ -2045,6 +2050,29 @@ function exportData() {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 }
 let backup
+let replacing = false
+modal.addEventListener('cancel', event => {
+  if (replacing) event.preventDefault()
+})
+
+function confirmRestore() {
+  if (!backup || !modal.open || modal.inert || cloud.signedIn || failed) return
+  const replacement = backup
+  backup = null
+  replacement.revision = s.revision
+  // Keep the current lesson until IndexedDB commits the replacement.
+  replacing = true
+  modal.inert = true
+  notify('正在恢复学习进度…')
+  persist(() => {
+    replacing = false
+    modal.inert = false
+    s = replacement
+    go('home')
+    notify('已恢复学习进度')
+  }, replacement)
+}
+
 async function restore(file) {
   if (!file || cloud.signedIn) return
   // The network and file read may both outlive this settings dialog.
@@ -2720,13 +2748,7 @@ function act(action, button, event, ready = false) {
       $('#backup').click()
       break
     case 'confirm':
-      if (cloud.signedIn) return
-      backup.revision = s.revision
-      s = backup
-      backup = null
-      persist()
-      go('home')
-      notify('已恢复学习进度')
+      confirmRestore()
       break
     case 'offline':
       download()
@@ -2945,6 +2967,7 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
 }
 window.addEventListener('blur', silence)
 modal.addEventListener('close', () => {
+  backup = null
   silence()
   if (refreshAfterClose && canApply()) {
     refreshAfterClose = false
@@ -2993,7 +3016,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=37recall1', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=37recall2', { updateViaCache: 'none' })
   if (registration.installing) {
     const installing = registration.installing
     installing.addEventListener('statechange', () => {
