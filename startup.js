@@ -1,17 +1,57 @@
 // The unbuilt checkout and the single-file edition read the complete dictionary.
 const release = /* release hashes */ null
 
-async function verifiedAsset(path, hash, priority, format) {
-  const response = await fetch(path, { priority })
-  if (!response.ok) throw Error('Missing vocabulary data')
-  // The active worker already verified these bytes on install. Do not
-  // make another byte copy before parsing an offline response.
-  if (!hash || response.headers.get('X-Yaji-Content') === hash || !globalThis.crypto?.subtle)
-    return response[format]()
-  const bytes = await response.arrayBuffer()
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  if (Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') !== hash)
-    throw Error('Incomplete vocabulary data')
+// Time out only a lack of data. A large file on a slow link may take
+// substantially longer than this limit as long as it keeps making progress.
+async function readBytes(response, progress) {
+  if (!response.body?.getReader) return response.arrayBuffer()
+  const reader = response.body.getReader()
+  const chunks = []
+  let length = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (value.byteLength) {
+      progress()
+      length += value.byteLength
+      chunks.push(value)
+    }
+  }
+  if (chunks.length === 1) return chunks[0]
+  const bytes = new Uint8Array(length)
+  let offset = 0
+  for (const part of chunks) {
+    bytes.set(part, offset)
+    offset += part.byteLength
+  }
+  return bytes
+}
+
+async function verifiedAsset(path, hash, priority, format, batch) {
+  const control = batch || new AbortController()
+  let timer
+  function progress() {
+    clearTimeout(timer)
+    timer = setTimeout(() => control.abort(), batch ? 6000 : 18000)
+  }
+  let bytes
+  try {
+    progress()
+    const response = await fetch(path, { priority, signal: control.signal })
+    if (!response.ok) throw Error('Missing vocabulary data')
+    // Avoid an extra byte copy for worker-verified and standalone responses.
+    if (globalThis.location?.protocol === 'file:' || (hash && response.headers.get('X-Yaji-Content') === hash))
+      return await response[format]()
+    progress()
+    bytes = await readBytes(response, progress)
+  } finally {
+    clearTimeout(timer)
+  }
+  if (hash && globalThis.crypto?.subtle) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if (Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') !== hash)
+      throw Error('Incomplete vocabulary data')
+  }
   const text = new TextDecoder().decode(bytes)
   return format === 'json' ? JSON.parse(text) : text
 }
@@ -29,8 +69,19 @@ export async function fullVocabulary(priority) {
 
 export async function starterVocabulary(state, canonical) {
   if (!release || !globalThis.crypto?.subtle) return null
+  const batch = new AbortController()
+  try {
+    return await loadStarter(state, canonical, batch)
+  } catch (error) {
+    // Stop sibling chunks before the caller falls back to the full dictionary.
+    batch.abort()
+    throw error
+  }
+}
+
+async function loadStarter(state, canonical, batch) {
   const { heads, clips, chunkSize, chunks, sample } =
-    await verifiedAsset('./data/starter.json?v=36start2', release.starter, 'high', 'json')
+    await verifiedAsset('./data/starter.json?v=37recall5', release.starter, 'high', 'json', batch)
   const index = Object.create(null)
   const words = Object.create(null)
   const ipa = Object.create(null)
@@ -63,8 +114,8 @@ export async function starterVocabulary(state, canonical) {
   }
   if (needed.size > 10) return null
   await Promise.all(Array.from(needed, async id => {
-    const path = './data/cards-' + id + '.json?v=36start2'
-    include(await verifiedAsset(path, chunks[id], 'high', 'json'))
+    const path = './data/cards-' + id + '.json?v=37recall5'
+    include(await verifiedAsset(path, chunks[id], 'high', 'json', batch))
   }))
   return { index, words, ipa, peers, clips }
 }

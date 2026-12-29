@@ -5164,3 +5164,76 @@ header .top .flowDock nav::before {--nav-ray:color-mix(in srgb,var(--jet-top) 80
   body[data-page=home] .quick .drills .drill {min-height:61px;padding-block:4px;gap:2px}
   body[data-page=home] .quick .drill>svg.fd-tool {width:30px;height:30px}
 }
+
+/* The landscape carries the primary action. Keep the practice shortcuts
+   on a single surface, including the two-row phone and tablet layouts. */
+body[data-page=home] .todayGrid.hero {
+  border-radius: 20px;
+  box-shadow: 0 5px 18px var(--fd-shadow);
+}
+body .todayGrid .agenda h1 { letter-spacing: -.015em }
+body .todayGrid .taskDetail { letter-spacing: normal }
+body .hero .primary.big {
+  border-radius: 13px;
+  box-shadow: 0 3px 8px #113f3926;
+}
+body[data-page=home] .quick .drills {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--line);
+}
+body[data-page=home] main .quick .drills .drill {
+  background: var(--card);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body[data-page=home] .quick .drills .drill:focus-visible { outline-offset: -4px }
+body[data-page=home] main .quick .drill > div::after { content: none }
+body[data-page=home] main .quick .drill .fd-tool { scale: .9 }
+
+/* Keep the selected voice legible between plays and across a flip. */
+body .lesson .section .wordPager {
+  background: var(--soft);
+  box-shadow: none;
+  border-color: transparent;
+}
+body .lesson .section .wordPager button:enabled { color: var(--accent) }
+body .lesson .wordSide .pron button {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+body .lesson .wordSide .pron button.preferred {
+  color: var(--card);
+  background: var(--accent);
+  border-color: transparent;
+}
+@media (forced-colors: active) {
+  body .lesson .pron button.preferred { outline: 2px solid Highlight }
+}
+body .lesson .wordSide .response .example > span:lang(en) {
+  font-size: clamp(21px, 2vw, 27px);
+  line-height: 1.46;
+  text-wrap: pretty;
+}
+body .lesson .wordSide .response .example .plain { text-underline-offset: 5px }
+@media (max-width: 700px) {
+  body .lesson .wordSide .wordFace h1,
+  body .lesson .wordSide .oldHeadword { text-align: center }
+  body .lesson .wordSide .pron { margin-block: 10px 2px; justify-content: center }
+  body .lesson .wordSide .wordStatus { align-self: center }
+  body .lesson .wordSide .wordFace .fd-path { opacity: .58 }
+}
+@media (min-width: 900px) {
+  body .lesson .wordSide .paper { grid-template-columns: 40% 60% }
+  body .lesson .wordSide .response {
+    padding: clamp(22px, 5vh, 54px) clamp(24px, 4vw, 56px);
+  }
+  body .lesson .wordSide .response .meaning { font-size: 23px }
+  body .lesson .wordSide .wordFace h1 { margin-top: clamp(20px, 10vh, 118px) }
+  body .lesson .section .wordPager button { min-width: 54px }
+}

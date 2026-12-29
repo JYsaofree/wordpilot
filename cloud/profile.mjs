@@ -1,4 +1,4 @@
-import { createBridge, exchange, newReplica, resolveConflict } from './sync.mjs'
+import { createBridge, exchange, newReplica, resolveConflict } from './sync.mjs?v=37recall5'
 const copy = structuredClone
 
 // Isolate cached data and pending requests by account. Never use the guest database.
@@ -48,15 +48,36 @@ export async function openDisk(id) {
     })
   const journal = name + '.pending'
   const disk = {
-    async load() {
+    async load(validate) {
       const state = await txn()
-      let pending
+      let saved
       try {
-        pending = JSON.parse(localStorage.getItem(journal))
+        saved = JSON.parse(localStorage.getItem(journal))
       } catch {}
-      if (pending && state.meta?.rep?.owner === id && pending.revision > state.view?.revision) {
-        state.view = pending
-        await txn({ view: pending })
+      const applied = saved?.applied
+      const pending = applied ? saved.view : saved
+      const rep = state.meta?.rep
+      if (
+        rep?.owner === id && rep.protocol === 1 &&
+        Number.isSafeInteger(pending?.revision) && pending.revision > state.view?.revision &&
+        (!applied || (applied.device === rep.device && applied.cursor === rep.cursor &&
+          rep.ready && !rep.pending.length && !rep.conflict))
+      ) {
+        // Never replace a usable view with an unreadable journal. Keep both
+        // copies if this version cannot validate the pending edit.
+        const update = { view: pending }
+        try {
+          if (validate) update.view = validate(pending)
+        } catch {
+          return state
+        }
+        if (applied && state.meta.submitted) {
+          // The view already includes this durable pull. Retrying against
+          // submitted would treat the remote answers as new local answers.
+          update.meta = finishPull(state.meta, applied.at)
+        }
+        await txn(update)
+        Object.assign(state, update)
       }
       try {
         localStorage.removeItem(journal)
@@ -64,10 +85,14 @@ export async function openDisk(id) {
       return state
     },
     put: txn,
-    journal(view) {
-      // When Web Storage is full, leave the running IndexedDB transaction intact.
+    journal(view, final) {
+      // A page can close after rendering a pull but before the final commit.
+      // The full replica is already on disk, so journal only its identity.
+      const saved = final ? {
+        view, applied: { device: final.rep.device, cursor: final.rep.cursor, at: final.at },
+      } : view
       try {
-        localStorage.setItem(journal, JSON.stringify(view))
+        localStorage.setItem(journal, JSON.stringify(saved))
       } catch {}
     },
     close() {
@@ -78,9 +103,13 @@ export async function openDisk(id) {
   return disk
 }
 
+function finishPull(meta, at = Date.now()) {
+  return { ...meta, rep: { ...meta.rep, notice: null }, submitted: null, at }
+}
+
 export async function createProfile({ api, disk, engine, dict }) {
   const b = createBridge(engine, dict)
-  let { view, meta } = await disk.load()
+  let { view, meta } = await disk.load((s) => engine.validate(s, dict))
   if (!meta) {
     if (view) throw Error('账户缓存缺少版本记录')
     // No writable local profile until the very first pull has completed.
@@ -92,9 +121,11 @@ export async function createProfile({ api, disk, engine, dict }) {
   if (meta.rep.owner !== api.owner || meta.rep.protocol !== 1 || !view)
     throw Error('账户缓存不匹配')
   view = engine.validate(copy(view), dict)
+  let clean = !meta.submitted && sameStudy(view, b.current(meta.rep))
   let inflight = null,
     broken = false,
     closed = false,
+    committing = null,
     latest = null
   const assertActive = () => {
     if (broken || closed) throw Error('账户存储不可用')
@@ -111,13 +142,16 @@ export async function createProfile({ api, disk, engine, dict }) {
   async function save(s) {
     assertActive()
     s.revision = (view.revision || 0) + 1
+    clean = false
     view = copy(s)
-    const pending = (latest = view)
-    await put({ view })
+    // A save made from the newly applied view must commit its sync base
+    // too, even if the preceding transaction aborts.
+    const pending = (latest = committing ? { view, meta: committing } : { view })
+    await put(pending)
     if (pending === latest) latest = null
   }
-  async function persistRep(rep) {
-    const next = { ...meta, rep }
+  async function persistRep(rep, submitted = meta.submitted) {
+    const next = { ...meta, rep, submitted }
     await put({ meta: next })
     meta = next
   }
@@ -154,14 +188,26 @@ export async function createProfile({ api, disk, engine, dict }) {
       meta = next
     }
     for (let round = 0; round < 5; round++) {
-      if (!meta.submitted) {
-        const submitted = copy(view)
-        const next = { ...meta, submitted, rep: b.stage(meta.rep, submitted) }
-        await put({ meta: next })
-        meta = next
+      if (clean && !meta.submitted && meta.rep.ready && !meta.rep.pending.length && !meta.rep.notice) {
+        // A read-only poll needs no outbox. Save the original view with any
+        // cursor advance so edits made during the pull can still be rebased.
+        const before = view, cursor = meta.rep.cursor
+        await exchange(meta.rep, api, async (rep) => {
+          if (rep.cursor !== cursor) await persistRep(rep, before)
+        })
+        assertActive()
+        if (!meta.submitted) {
+          if (view !== before) continue
+          const next = { ...meta, at: Date.now() }
+          await put({ meta: next })
+          meta = next
+          return 'synced'
+        }
+      } else {
+        if (!meta.submitted) await persistRep(b.stage(meta.rep, view), copy(view))
+        // Commit the queue before upload and checkpoint its receipts with the cursor.
+        await exchange(meta.rep, api, persistRep)
       }
-      // Never advance the acknowledged cursor in a separate transaction from the outbox.
-      await exchange(meta.rep, api, persistRep)
       assertActive()
       if (meta.rep.conflict) return 'conflict'
       // The learner may have kept typing after an interrupted upload. Count only the new delta.
@@ -181,12 +227,15 @@ export async function createProfile({ api, disk, engine, dict }) {
       merged.revision = view.revision + 1
       const changed = !sameStudy(view, merged)
       const notice = meta.rep.notice
-      const final = { ...meta, rep: { ...meta.rep, notice: null }, submitted: null, at: Date.now() }
+      const final = finishPull(meta)
+      committing = final
       view = merged
+      clean = true
       const commit = put({ meta: final, view })
       if (changed) apply(copy(view))
       await commit
       meta = final
+      committing = null
       return notice || (changed ? 'updated' : 'synced')
     }
     return 'deferred'
@@ -202,10 +251,9 @@ export async function createProfile({ api, disk, engine, dict }) {
       return meta.at
     },
     get pending() {
-      return !!meta.submitted || !sameStudy(view, b.current(meta.rep))
+      return !!meta.submitted || (!clean && !sameStudy(view, b.current(meta.rep)))
     },
-    // An empty background pull also has a submitted snapshot. Keep the first
-    // write warning active during that pull, without relaxing canImport.
+    // Keep the first-write warning active even while a background pull blocks import.
     get emptyForCopy() {
       return meta.rep.cursor === 0 && !meta.rep.pending.length && sameStudy(view, b.current(meta.rep))
     },
@@ -223,7 +271,7 @@ export async function createProfile({ api, disk, engine, dict }) {
     },
     save,
     flush() {
-      if (latest) disk.journal(latest)
+      if (latest) disk.journal(latest.view, latest.meta)
     },
     sync(opts = {}) {
       if (inflight) return Promise.reject(Error('同步正在进行'))

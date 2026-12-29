@@ -18,6 +18,16 @@ function canonical(x) {
 }
 const equal = (x, y) => JSON.stringify(canonical(x)) === JSON.stringify(canonical(y))
 
+// Older cards lack introduction metadata. Keep their existing sync behavior.
+const countedNew = (card) => card && (card.newCounted ?? !card.skipped)
+
+function sameSelection({ kind, mine, theirs }) {
+  // Introduction credit belongs to the combined statistics, not the study plan.
+  if (kind === 'card' && mine && theirs)
+    return equal({ ...mine, newCounted: theirs.newCounted }, theirs)
+  return equal(mine, theirs)
+}
+
 // The v1 RPC reserves "prototype", a real CET word. Use a namespaced
 // wire key. Custom book membership for this built-in word is boolean.
 const prototypeKey = 'word:prototype'
@@ -85,8 +95,17 @@ export function createBridge({ initial, validate }, dictionary) {
       return rev
     }
     const ops = []
+    // A deferred pull can already contain a card the learner just saw for
+    // the first time locally. Equal cards never reach conflict handling.
+    // Count both answers but only the remote introduction, even across days.
+    const sharedFirsts = new Map()
     for (const [id, { kind, key, value }] of after) {
       if (before.has(id) && equal(before.get(id).value, value)) continue
+      if (since && kind === 'card' && !before.has(id) && countedNew(value)) {
+        const other = remote.get(id)?.value
+        if (countedNew(other))
+          sharedFirsts.set(value.first, (sharedFirsts.get(value.first) || 0) + 1)
+      }
       if (kind === 'day' && mode === 'edit') {
         const prior = before.get(id)?.value || {}
         const delta = Object.fromEntries(
@@ -94,6 +113,8 @@ export function createBridge({ initial, validate }, dictionary) {
         )
         if (Object.values(delta).some((n) => n < 0) || delta.correct > delta.answers)
           throw Error('统计回退需先预览恢复')
+        // flatten emits cards before daily counters.
+        delta.new = Math.max(0, delta.new - (sharedFirsts.get(key) || 0))
         if (Object.values(delta).some((n) => n > 0))
           ops.push({ kind, key, op: 'add', value: delta })
       } else if (!equal(remote.get(id)?.value, value))
@@ -108,7 +129,8 @@ export function createBridge({ initial, validate }, dictionary) {
     // Leave headroom for JSONB whitespace and large practice sessions.
     const groups = []
     let group = [],
-      size = 0
+      size = 0,
+      wireBytes = 0
     for (const op of ops) {
       const n = bytes(op)
       if (group.length && (group.length >= 100 || size + n > 300000)) {
@@ -118,6 +140,7 @@ export function createBridge({ initial, validate }, dictionary) {
       }
       group.push(op)
       size += n
+      wireBytes += n + 1
     }
     if (group.length) groups.push(group)
     // The server does not carry the static dictionary. Include the old or current
@@ -138,7 +161,13 @@ export function createBridge({ initial, validate }, dictionary) {
         }
       }
     }
-    const tx = groups.length && (mode === 'import' || Object.keys(refs).length)
+    // Keep a lesson and its daily counters visible together. Only mark NEW
+    // outboxes, as an old one may already have a valid per-batch receipt.
+    // Bound ordinary transactions below the v2 limit (600 batches/16 MiB
+    // including JSONB whitespace). Retain streaming for oversized histories.
+    const atomicEdit = mode === 'edit' && groups.length > 1 &&
+      groups.length <= 600 && wireBytes + 2 * groups.length + 1 <= 8 * 1024 * 1024
+    const tx = groups.length && (mode === 'import' || Object.keys(refs).length || atomicEdit)
       ? { firstImport: mode === 'import', refs } : null
     return { ...rep, tx, pending: groups, ready: !groups.length }
   }
@@ -194,23 +223,13 @@ export async function exchange(start, api, persist) {
         mine.kind === 'card' &&
         mine.base === 0 &&
         !r.rows[slot(mine.kind, mine.key)] &&
-        mine.value &&
-        !mine.value.skipped &&
-        a.value &&
-        !a.value.skipped
+        countedNew(mine.value) &&
+        countedNew(a.value)
       ) {
         const day = r.pending
           .flat()
           .find((x) => x.kind === 'day' && x.op === 'add' && x.key === mine.value.first)
         if (day?.value.new > 0) day.value.new--
-      }
-      // The two devices already agree. A stale revision alone needs no user choice.
-      if (equal(mine.value, a.value)) {
-        batch.splice(batch.indexOf(mine), 1)
-        if (!batch.length) r.pending.splice(r.pending.indexOf(batch), 1)
-        if (!r.pending.length) r.tx = null
-        await persist(copy(r))
-        continue
       }
       r.conflict = {
         kind: a.kind,
@@ -218,6 +237,12 @@ export async function exchange(start, api, persist) {
         mine: copy(mine.value),
         theirs: copy(a.value),
         rev: a.rev,
+      }
+      // Apply the same credit merge even when no user decision is needed.
+      if (sameSelection(r.conflict)) {
+        applySelection(r, 'theirs')
+        await persist(copy(r))
+        continue
       }
       await persist(copy(r))
       return r
@@ -263,16 +288,27 @@ export async function exchange(start, api, persist) {
 // Require an explicit decision. Rebase only the selected record, never a whole profile.
 export function resolveConflict(rep, choice) {
   if (!rep.conflict || !['mine', 'theirs'].includes(choice)) throw Error('请选择保留哪一项')
-  const r = copy(rep),
-    c = r.conflict
+  const r = copy(rep)
+  applySelection(r, choice)
+  return r
+}
+
+function applySelection(r, choice) {
+  const c = r.conflict
   const p = r.pending.find((g) => g.some((x) => x.kind === c.kind && x.key === c.key)),
     idx = p?.findIndex((x) => x.kind === c.kind && x.key === c.key) ?? -1
   if (idx < 0) throw Error('Missing conflicted operation')
-  if (choice === 'mine') p[idx].base = c.rev
+  const selected = c[choice]
+  // Conflict choices select the study plan. The statistics retain both
+  // devices' answers, so a third offline device must see any prior credit.
+  if (c.kind === 'card' && selected && !countedNew(selected) &&
+      (countedNew(c.mine) || countedNew(c.theirs))) {
+    p[idx].value = { ...selected, newCounted: true }
+    p[idx].base = c.rev
+  } else if (choice === 'mine') p[idx].base = c.rev
   else p.splice(idx, 1)
   if (!p.length) r.pending.splice(r.pending.indexOf(p), 1)
   if (!r.pending.length) r.tx = null
   r.conflict = null
   r.ready = false
-  return r
 }

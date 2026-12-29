@@ -16,15 +16,15 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=34yaji1'
-import * as guest from './storage.js?v=36start2'
-import * as engine from './engine.js?v=34yaji1'
-import { fullVocabulary, starterVocabulary } from './startup.js?v=36start2'
-import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=36start2'
-import { createPanel } from './cloud/panel.mjs?v=36start2'
-import { YajiBuddy, YajiField } from './buddy.js?v=36start2'
-import { installTide } from './tide.js?v=36start2'
-import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=36start2'
+} from './engine.js?v=37recall5'
+import * as guest from './storage.js?v=37recall5'
+import * as engine from './engine.js?v=37recall5'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=37recall5'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37recall5'
+import { createPanel } from './cloud/panel.mjs?v=37recall5'
+import { YajiBuddy, YajiField } from './buddy.js?v=37recall5'
+import { installTide } from './tide.js?v=37recall5'
+import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37recall5'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -136,12 +136,17 @@ function allowFirstEdit() {
     '要从空白账号开始吗？这台设备上还有游客进度。\n\n确定后将保存新记录，不能再整份复制游客进度。游客原件仍在本机。\n选择取消可保留复制机会，回到首页点「查看」。',
   )
 }
-function persist(onSaved) {
+function persist(onSaved, state = s) {
   clearTimeout(draftTimer)
   draftTimer = undefined
   if (failed) return
-  cloud.save(s, (msg) => {
+  cloud.save(state, (msg) => {
     failed = true
+    if (replacing) {
+      replacing = false
+      modal.inert = false
+      $('#toast').classList.remove('show')
+    }
     tide.closeDialog(modal)
     main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
     $('header').innerHTML = ''
@@ -324,8 +329,18 @@ function weakWords() {
   }).sort((a, b) => (s.cards[b].gradedAt || 0) - (s.cards[a].gradedAt || 0))
 }
 
+// Summary views need a count or the nearest deadline, never a sorted queue.
+// Keep the learning engine's dueList() for actual review order.
+function countDue(now = Date.now()) {
+  let count = 0
+  for (const card of Object.values(s.cards))
+    if (!card.skipped && card.due <= now) count++
+  return count
+}
 function upcoming() {
-  const next = Object.values(s.cards).filter((c) => !c.skipped).sort((a, b) => a.due - b.due)[0]
+  let next
+  for (const card of Object.values(s.cards))
+    if (!card.skipped && (!next || card.due < next.due)) next = card
   if (!next) return ''
   const label = next.due <= Date.now() ? '现在可以复习' : '下次复习 · ' + when(next.due)
   return btn('go stats', icon('clock-3', 16) + label + icon('chevron-right', 16), 'link')
@@ -414,7 +429,7 @@ function readingBuddy(message) {
 function home() {
   const now = new Date()
   const today = s.days[day()] || {}
-  const due = dueList(s).length
+  const due = countDue()
   const learned = studied(s.book).length
   const total = keys(s.book).length
   const remaining = Math.min(plan(), total - learned)
@@ -546,14 +561,43 @@ function list(b, query = '', max = 40, focusInput = true) {
     { weak: '错词与模糊词', strong: '已掌握', growing: '巩固中', seed: '待强化', dueToday: '今日到期首答', all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
   show(
     t,
-    `<div class="searchbar">${icon('search')}<input id="query" type="search" ${b === 'all' && !query && focusInput ? 'autofocus' : ''} autocomplete="off" spellcheck="false" placeholder="${b === 'all' ? '英文、中文、搭配或笔记' : '在此列表中搜索'}" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
+    `<div class="searchbar">${icon('search')}<input id="query" type="search" enterkeyhint="search" autocapitalize="off" ${b === 'all' && !query && focusInput ? 'autofocus' : ''} autocomplete="off" spellcheck="false" placeholder="${b === 'all' ? '英文、中文、搭配或笔记' : '在此列表中搜索'}" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
     'long wordList',
   )
   // Keep the query and the close button together when reading long lists.
   modal.querySelector('.modalTitle').append(modal.querySelector('.searchbar'))
-  $('#query').value = query
-  if (b === 'all' && !query && focusInput) $('#query').focus()
-  results()
+  const input = $('#query')
+  input.value = query
+  if (b === 'all' && !query && focusInput) input.focus()
+  // Focus within the tap so mobile keyboards can open even on a cold visit.
+  // Never display the partial first-visit dictionary as complete search results.
+  if (starter) prepareSearch(input)
+  else results()
+}
+async function prepareSearch(input) {
+  const target = $('#results')
+  const current = () => modal.open && !modal.inert && !failed &&
+    input.isConnected && $('#query') === input && $('#results') === target
+  target.innerHTML = '<p class="empty" role="status">正在打开词库，可以先输入关键词。</p>'
+  try {
+    await completeVocabulary('high')
+  } catch {
+    if (current()) target.innerHTML = '<p class="empty" role="status">词库暂未载入，已保留输入。</p>' +
+      btn('retryQuery', '重试', 'sub wide')
+    return
+  }
+  if (!current()) return
+  if (input.dataset.composing) input.dataset.waiting = '1'
+  else results()
+}
+function queryChanged(input) {
+  const query = input.value.trim().toLowerCase()
+  if (filter === query && limit === 40 && !input.dataset.waiting) return
+  delete input.dataset.waiting
+  filter = query
+  modal.scrollTop = 0
+  limit = 40
+  if (!starter) results()
 }
 function inflected(forms, field) {
   // Each source entry is already visited. Match a complete inflection field
@@ -614,7 +658,7 @@ function dueToday() {
   const date = day()
   return Object.keys(s.cards).filter((k) => s.cards[k].dueTest?.date === date)
 }
-function results() {
+function results(more) {
   const source =
     ['strong', 'growing', 'seed'].includes(selected) ? Object.keys(s.cards).filter((k) => cardGroup(k) === selected)
     : selected === 'dueToday' ? dueToday()
@@ -634,10 +678,11 @@ function results() {
     $('#results').innerHTML = emptyList()
     return
   }
-  $('#results').innerHTML =
-    `<small>共 ${matches.length} 词</small>` +
-    matches
-      .slice(0, limit)
+  const target = $('#results')
+  const append = more && more.parentNode === target &&
+    target.querySelectorAll('.result').length === limit - 40
+  const rows = matches
+      .slice(append ? limit - 40 : 0, limit)
       .map(
         (
           k,
@@ -646,6 +691,15 @@ function results() {
       )
       .join('') +
     (matches.length > limit ? btn('more', '加载更多', 'sub wide') : '')
+  if (append) {
+    const focus = document.activeElement === more
+    const last = more.previousElementSibling
+    more.insertAdjacentHTML('beforebegin', rows)
+    more.remove()
+    if (focus) last.nextElementSibling?.querySelector('button')?.focus({preventScroll:true})
+  } else {
+    target.innerHTML = `<small role="status">共 ${matches.length} 词</small>` + rows
+  }
 }
 function star(k) {
   return ib(
@@ -822,7 +876,7 @@ function detail(k) {
 }
 function cardCaption(mode) {
   if (mode === 'review') {
-    const due = dueList(s).length
+    const due = countDue()
     return due ? fmt(due) + ' 词到期' : '暂无到期词'
   }
   if (mode === 'stars') return s.stars.length ? '已收藏 ' + fmt(s.stars.length) + ' 词' : '点亮星标后可练习'
@@ -860,24 +914,35 @@ function practice() {
       .join('')}</div>`
 }
 
-function answerChoices(key, type, book) {
+// Compare individual senses, not substrings. "聪明的，精明的" overlaps
+// "聪明的，漂亮的", while "火车" and "车" remain distinct.
+function senses(zh) {
+  return zh.replace(/^[a-z]+\.\s*/gim, '')
+    .replace(/[（(][^）)\n]*[）)]/g, '')
+    .split(/[,，、;；\n]/).map(text => text.trim()).filter(Boolean)
+}
+function canDistract(key, k, type) {
   const target = word(key)
+  const candidate = word(k)
+  if (target.syn?.includes(k) || candidate.syn?.includes(key)) return false
+  if (type === 'listen') return listeningDistractor(key, k, dict, uk)
+  if (target.en && candidate.en?.[1] === target.en[1]) return false
+  if (type === 'definition' &&
+      (candidate.en?.[0] !== target.en[0] || target.en[1].toLowerCase().includes(k))) return false
+  const meanings = new Set(senses(type === 'choose' ? short(key) : target.zh))
+  return !senses(type === 'meaning' ? short(k) : candidate.zh).some(text => meanings.has(text))
+}
+function needsNewChoices({ k, type, choices }) {
+  return ['listen', 'choose', 'meaning', 'definition'].includes(type) &&
+    choices.some(other => other !== k && !canDistract(k, other, type))
+}
+function answerChoices(key, type, book) {
   const options = [key]
   const meanings = new Set([short(key)])
   function collect(candidates) {
     for (const k of shuffle(candidates)) {
       if (options.length === 4) break
-      if (meanings.has(short(k))) continue
-      const candidate = word(k)
-      if (target.syn?.includes(k) || candidate.syn?.includes(key)) continue
-      if (
-        type === 'definition' &&
-        (candidate.en?.[0] !== target.en[0] ||
-          candidate.en[1] === target.en[1] ||
-          target.en[1].toLowerCase().includes(k))
-      )
-        continue
-      if (type === 'listen' && !listeningDistractor(key, k, dict, uk)) continue
+      if (meanings.has(short(k)) || !canDistract(key, k, type)) continue
       options.push(k)
       meanings.add(short(k))
     }
@@ -887,16 +952,38 @@ function answerChoices(key, type, book) {
   return shuffle(options)
 }
 
+// A different inflection can give away the word, e.g. "baked ... ____".
+// Field 1 is metadata about the base form, not a spelling.
+function clozeLeak(k, target, text) {
+  const forms = (word(k).forms || '').split('/')
+    .filter(part => part && !part.startsWith('1:'))
+    .map(part => part.slice(2).toLowerCase())
+  const lower = text.toLowerCase()
+  return [k, target, ...forms].some(v => v && lower.includes(v) && exampleMatch(text, v))
+}
+
 function retrieval(k, prior) {
   const ex = word(k).ex
   if (ex && prior !== 'blank') {
     const { before, after, target } = sentence(k)
     const rest = before + ' ' + after
-    if (![k, target].some((v) => exampleMatch(rest, v))) return { k, type: 'blank' }
+    if (!clozeLeak(k, target, rest)) return { k, type: 'blank' }
   }
   return { k, type: 'spell' }
 }
 
+// The default order is a prefix of the unread entries. Do not allocate
+// several thousand items on each tap when the learner needs just one group.
+function learningBatch(book, size) {
+  if (!size) return []
+  if (s.order !== 'book') return newWords(s, book, starter?.index || dict).slice(0, size)
+  const batch = []
+  for (const k of book) {
+    if (!Object.hasOwn(s.cards, k)) batch.push(k)
+    if (batch.length >= size) break
+  }
+  return batch
+}
 function start(mode, replace = false) {
   if (s.session && !replace) {
     show(
@@ -910,7 +997,7 @@ function start(mode, replace = false) {
     size = s.batch
   if (mode === 'learn') {
     size = Math.min(plan(), size)
-    pool = newWords(s, book, starter?.index || dict)
+    pool = learningBatch(book, size)
   }
   if (mode === 'review') pool = dueList(s)
   if (mode === 'retry') pool = weakWords()
@@ -969,7 +1056,13 @@ function start(mode, replace = false) {
     definition: 'definition',
   }
   const items = pool.slice(0, size).map((k, i) => {
-    if (mode === 'retry' || mode === 'review') return retrieval(k)
+    // Alternate the sentence with unaided spelling on established cards.
+    // Only choose when creating a new session, so drafts never switch form.
+    if (mode === 'review') {
+      const streak = s.cards[k].streak
+      return streak >= 2 && streak % 2 === 0 ? { k, type: 'spell' } : retrieval(k)
+    }
+    if (mode === 'retry') return retrieval(k)
     const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
     const item = { k, type }
     if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
@@ -990,13 +1083,14 @@ function resume() {
   const { items, index, feedback, book } = s.session
   let repaired = false
   for (const item of items.slice(feedback ? index + 1 : index)) {
-    if (item.type === 'blank' && retrieval(item.k).type === 'spell') {
+    // Do not switch the expected form while the learner has a draft.
+    if (item.type === 'blank' && !(item === items[index] && s.session.draft) &&
+        retrieval(item.k).type === 'spell') {
       item.type = 'spell'
       repaired = true
     }
-    if (item.type !== 'listen') continue
-    if (item.choices.some((k) => k !== item.k && !listeningDistractor(item.k, k, dict, uk))) {
-      item.choices = answerChoices(item.k, 'listen', keys(book || s.book))
+    if (needsNewChoices(item)) {
+      item.choices = answerChoices(item.k, item.type, keys(book || s.book))
       repaired = true
     }
   }
@@ -1052,6 +1146,7 @@ function browseWord(step) {
   if (historyIndex === null) {
     const response = main.querySelector('.response')
     savedReading = {
+      accent: cardAccent(),
       scroll:response.scrollTop, paperScroll:main.querySelector('.paper').scrollTop, pageY:scrollY,
       details:[...response.querySelectorAll('details')].map(n=>n.open),
       context:!answer && response.querySelector('.example'),
@@ -1086,6 +1181,7 @@ function browseWord(step) {
       }
     }
     if (saved) {
+      setCardAccent(main, current().k, saved.accent)
       response.querySelectorAll('details').forEach((el,i)=>el.open=!!saved.details[i])
       const translate = response.querySelector('.translate')
       if (saved.translation && translate) setTranslation(translate, true)
@@ -1154,6 +1250,16 @@ function distinguish(target, others) {
   }
   return { text: parts.join(' · '), initial: initial || parts.length >= target.length }
 }
+function clozeContext(k, { before, after, target }, ambiguous) {
+  // Very short prompts like "I like ____" need a meaning even when no
+  // other dictionary example happens to use that exact wording.
+  const words = (before + ' ' + after).match(/[a-z]+(?:['’-][a-z]+)*|\d+/gi)
+  if (!ambiguous && words?.length > 3) return ''
+  const translation = word(k).ex[1]
+  // Chinese adjacent to a Latin word should still delimit its spelling.
+  if (!translation || clozeLeak(k, target, translation.replace(/[^\x00-\x7f]/g, ' '))) return ''
+  return `<div class="questionContext">${esc(translation)}</div>`
+}
 function front(item) {
   const { k, type, choices } = item,
     w = word(k)
@@ -1178,7 +1284,7 @@ function front(item) {
   const note = others.length ? distinguish(cloze?.target || k, others) : null
   const prompt = cloze
     ? `<h2 lang="en">${esc(cloze.before)}<span class="plain">______</span>${esc(cloze.after)}</h2>
-       ${note ? `<div class="questionContext">${esc(w.ex[1])}</div>` : ''}
+       ${clozeContext(k, cloze, !!note)}
        <small>还原原句 · ${note?.text || cloze.target.length + ' 个字符'}${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
     : `<h2>${esc(meaning)}</h2>${note ? `<small>${note.text}</small>` : ''}`
   return `<div class="question" id="questionPrompt">${prompt}</div>
@@ -1192,12 +1298,12 @@ function gradeButtons(k) {
     .map((v, i) => {
       const old = s.cards[k]
       const now = Date.now()
-      const next = nextCard(old, i, now)
-      const early = old && next.due === old.due && old.due > now
+      const next = nextCard(old, i, now, current(), s.session.mode)
+      const held = old && next.due === old.due
       const delay = Math.ceil((next.due - now) / 60000)
       return btn(
         'grade ' + i,
-        `<span><kbd>${i + 1}</kbd>${v}</span><small>${next.skipped ? '保持熟词' : early ? '保持原计划' : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
+        `<span><kbd>${i + 1}</kbd>${v}</span><small>${next.skipped ? '保持熟词' : held ? (old.due > now ? '保持原计划' : '仍需复习') : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
         'grade grade' + i,
       )
     })
@@ -1210,7 +1316,8 @@ function feedbackText(item) {
   if (answer?.grade === undefined) return ''
   if (answer.grade === 2) {
     const next = s.cards[item.k].due
-    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.hint ? '提示后答对' : '回答正确'}${next ? ' · ' + when(next) + ' 再见' : ''}</div>`
+    const plan = !next ? '' : next <= Date.now() ? ' · 仍需复习' : ' · ' + when(next) + ' 再见'
+    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.hint ? '提示后答对' : '回答正确'}${plan}</div>`
   }
   if (!['spell', 'blank'].includes(item.type)) {
     return `<div role="status" class="feedback bad">再记一次${answer.given ? ' · 你选了 ' + esc(answer.given) : ''}</div>`
@@ -1251,7 +1358,7 @@ function companion(item) {
   </div>`
 }
 
-function study() {
+function study(keepFace = false) {
   const a = s.session,
     item = viewedItem(),
     k = item.k
@@ -1279,11 +1386,11 @@ function study() {
     </span></div>${bar(a.index, a.items.length)}
     <section class="panel flash ${shown ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
       <div class="paper" tabindex="0" aria-label="单词卡">
-        <div class="wordFace">${visible ? YajiField.trail : ''}
+        <div class="wordFace">${visible && !keepFace ? YajiField.trail : ''}
           <div class="row"><span class="tag">${icon('sprout', 16)} ${tag}</span>
           ${!shown && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : browsing ? '' : progress}
           ${visible ? star(k) : ''}</div>
-          ${visible ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
+          ${visible && !keepFace ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
           ${!browsing && answer && recall ? btn('conceal', '收起答案', 'link conceal') : ''}
         </div>
         <div class="response">${preview && !previewDefinition ? `<div class="previewPrompt">${icon('book-open',23)}<p>先想想它的意思</p>${btn('peekMeaning','查看释义','sub')}<small>学习进度保留在第 ${a.index+1} 词</small></div>` : browsing ? info(k) : answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
@@ -1346,19 +1453,23 @@ function reveal(grade, given = '') {
   window.scrollTo(0, 0)
 }
 function refreshCard(revealed) {
+  const accent = cardAccent()
   if (current().type === 'card') {
     const content = document.createElement('template')
-    content.innerHTML = study()
+    content.innerHTML = study(true)
     const next = content.content
     // Keep the card, heading, pronunciation and illustration mounted while
     // changing sides. Their layout and focus targets already match this word.
     $('.flash').className = next.querySelector('.flash').className
+    $('.wordFace .wordStatus').textContent = ''
+    $('.wordFace .pron').dataset.playback = 'idle'
     for (const selector of ['.wordFace .row', '.response', '.actions', '.keyHelp'])
       main.querySelector(selector).replaceWith(next.querySelector(selector))
     $('.wordFace .conceal')?.remove()
     const conceal = next.querySelector('.conceal')
     if (conceal) $('.wordFace').append(conceal)
   } else main.innerHTML = study()
+  setCardAccent(main, current().k, accent)
   focusReadingStart($('.flash'))
   tide.turn(revealed)
 }
@@ -1392,7 +1503,7 @@ function advance(grade) {
 }
 function nextStep(mode, retryCount) {
   if (retryCount) return ['retry', '回练这 ' + retryCount + ' 词']
-  const due = dueList(s).length
+  const due = countDue()
   if (due) return ['start review', '继续复习 ' + Math.min(s.batch, due) + ' 词']
   if (mode === 'learn' || mode === 'review' || mode === 'retry') {
     const remain = Math.min(fresh().length, plan(), s.batch)
@@ -1594,8 +1705,8 @@ function stats() {
     <section class="panel retention">
       ${tested.length ? `<div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
       <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '本次均使用了提示'}${independent.length && tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
-        : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${dueList(s).length ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
-      <details><summary>如何统计？</summary><small>每个到期词只看今天第一次作答。</small>
+        : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${countDue() ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
+      <details><summary>如何统计？</summary><small>每个词到期后，只看今天第一次拼写或填空，回练除外。错词和模糊词要在到期后独立答对才移出。复习时用提示答对也算通过，按「模糊」安排下次复习。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
     </section>
     <div class="two insights">
@@ -1939,22 +2050,55 @@ function exportData() {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 }
 let backup
+let replacing = false
+modal.addEventListener('cancel', event => {
+  if (replacing) event.preventDefault()
+})
+
+function confirmRestore() {
+  if (!backup || !modal.open || modal.inert || cloud.signedIn || failed) return
+  const replacement = backup
+  backup = null
+  replacement.revision = s.revision
+  // Keep the current lesson until IndexedDB commits the replacement.
+  replacing = true
+  modal.inert = true
+  notify('正在恢复学习进度…')
+  persist(() => {
+    replacing = false
+    modal.inert = false
+    s = replacement
+    go('home')
+    notify('已恢复学习进度')
+  }, replacement)
+}
+
 async function restore(file) {
   if (!file || cloud.signedIn) return
+  // The network and file read may both outlive this settings dialog.
+  const input = $('#backup')
+  const id = ++actionId
+  const currentImport = () => id === actionId && !cloud.signedIn && !failed &&
+    modal.open && !modal.inert && input?.isConnected && $('#backup') === input
+  if (!currentImport()) return
+  input.value = '' // Allow retrying the same file after a network failure.
   try {
     await completeVocabulary('high')
   } catch {
-    notify('词库尚未载入，请联网后再试')
+    if (currentImport()) notify('词库尚未载入，请联网后再试')
     return
   }
+  if (!currentImport()) return
   try {
-    backup = validate(JSON.parse(await file.text()), dict)
+    const source = await file.text()
+    if (!currentImport()) return
+    backup = validate(JSON.parse(source), dict)
     show(
       '确认恢复',
       `<p>备份内有 ${Object.keys(backup.cards).length} 个已学词、${Object.keys(backup.notes).length} 条笔记。恢复将替换当前浏览器内的全部学习记录、词夹与设置。</p>${btn('confirm', '确认替换', 'danger wide')}${btn('close', '取消', 'sub wide')}`,
     )
   } catch {
-    notify('备份格式或数据无效，未覆盖当前进度')
+    if (currentImport()) notify('备份格式或数据无效，未覆盖当前进度')
   }
 }
 // The indexes are fixed for the lifetime of this page. Cache contents can change.
@@ -2127,7 +2271,27 @@ function refreshDeviceVoices() {
 }
 window.speechSynthesis?.addEventListener?.('voiceschanged', refreshDeviceVoices)
 
-function play(k, accent = s.accent, example = null, preview = false) {
+// Keep a temporary accent on the visible card, outside account and session data.
+function cardAccent() {
+  return main.querySelector('.pron')?.dataset.accent
+}
+function setCardAccent(host, key, accent) {
+  if (!accent) return
+  const row = host.querySelector('.pron')
+  if (!row) return
+  row.dataset.accent = accent
+  for (const button of row.querySelectorAll('button'))
+    button.classList.toggle('preferred', button.dataset.act === 'sound ' + accent + ' ' + key)
+  for (const el of host.querySelectorAll('.example')) {
+    if (el.querySelector('.listenLine')?.dataset.act !== 'line ' + key) continue
+    el.dataset.accent = accent
+    el.dataset.playback = 'idle'
+    el.querySelector('progress').value = 0
+    el.querySelector('.listenLine span').textContent = '听整句'
+    el.querySelector('.lineStatus').textContent = accents[accent] + '音 · 听整句'
+  }
+}
+function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, example = null, preview = false) {
   const phrase = !!example
   const host = modal.open ? modal : main
   const quiz = !modal.open && page === 'study' && historyIndex === null && !answer && current().type === 'listen'
@@ -2193,11 +2357,14 @@ async function clearAudio() {
 // Never draw a partial search, sample a smaller pool or replace a saved
 // question. Only a verified batch can run ahead of the complete dictionary.
 function needsDictionary(cmd, mode) {
-  if (['mail', 'search', 'searchAll', 'list', 'add', 'related', 'weakPractice'].includes(cmd))
+  if (['mail', 'searchAll', 'list', 'add', 'related', 'weakPractice'].includes(cmd))
     return true
   if (cmd === 'retry') return reviewItems().some(item => !Object.hasOwn(dict, item.k))
-  if (cmd === 'resume' || (cmd === 'daily' && s.session))
-    return s.session.items.some(item => item.type === 'listen' || !Object.hasOwn(dict, item.k))
+  if (cmd === 'resume' || (cmd === 'daily' && s.session)) {
+    const { items, index, feedback } = s.session
+    return items.some((item, i) => item.type === 'listen' || !Object.hasOwn(dict, item.k) ||
+      (i >= (feedback ? index + 1 : index) && needsNewChoices(item)))
+  }
   if (cmd === 'daily') {
     const due = dueList(s)
     if (due.length) return s.book === 'custom' || due.slice(0, s.batch).some(k => !Object.hasOwn(dict, k))
@@ -2205,8 +2372,7 @@ function needsDictionary(cmd, mode) {
     mode = 'learn'
   } else if ((cmd === 'start' && s.session) || (cmd !== 'start' && cmd !== 'replace')) return false
   if (mode !== 'learn' || s.book === 'custom' || s.order === 'random') return true
-  return newWords(s, keys(s.book), starter.index)
-    .slice(0, Math.min(plan(), s.batch)).some(k => !Object.hasOwn(dict, k))
+  return learningBatch(keys(s.book), Math.min(plan(), s.batch)).some(k => !Object.hasOwn(dict, k))
 }
 
 let actionId = 0
@@ -2311,9 +2477,9 @@ function act(action, button, event, ready = false) {
       break
     case 'daily':
       if (s.session) resume()
-      else if (dueList(s).length) start('review')
+      else if (countDue()) start('review')
       else if (!keys(s.book).length) add()
-      else if (plan() && fresh().length) start('learn')
+      else if (plan() && keys(s.book).some(k => !Object.hasOwn(s.cards, k))) start('learn')
       else go('practice')
       break
     case 'retry':
@@ -2335,6 +2501,7 @@ function act(action, button, event, ready = false) {
         item.hint = true
         persist()
         response.insertAdjacentHTML('beforeend', exampleText(item.k, true))
+        setCardAccent(main, item.k, cardAccent())
       }
       button.setAttribute('aria-expanded', String(!example))
       button.innerHTML = icon('book-open', 16) + (example ? '看看语境' : '收起语境')
@@ -2382,6 +2549,7 @@ function act(action, button, event, ready = false) {
       if (s.session && historyIndex > s.session.index) {
         previewDefinition = true
         main.querySelector('.response').innerHTML = info(viewedItem().k)
+        setCardAccent(main, viewedItem().k, cardAccent())
         focusReadingStart($('.flash'))
         tide.turn(true)
       }
@@ -2439,6 +2607,14 @@ function act(action, button, event, ready = false) {
     case 'search':
       list('all')
       break
+    case 'retryQuery': {
+      const input = $('#query')
+      if (!input) break
+      input.focus()
+      if (starter) prepareSearch(input)
+      else results()
+      break
+    }
     case 'list':
       list(k)
       break
@@ -2480,7 +2656,7 @@ function act(action, button, event, ready = false) {
       break
     case 'more':
       limit += 40
-      results()
+      results(button)
       break
     case 'add':
       add()
@@ -2518,13 +2694,14 @@ function act(action, button, event, ready = false) {
       slowLine = !slowLine
       const example = button.closest('.example')
       document.querySelectorAll('.rate').forEach((el) => { el.textContent = slowLine ? '0.8×' : '1.0×' })
-      if (example.dataset.playback === 'loading' ||
-          (['playing', 'paused', 'buffering'].includes(example.dataset.playback) && !changeSpeechRate(k, slowLine ? 0.8 : 1)))
+      if (['loading', 'playing', 'paused', 'buffering'].includes(example.dataset.playback) &&
+          !changeSpeechRate(k, slowLine ? 0.8 : 1))
         play(k, example.dataset.accent || s.accent, example)
       break
     }
     case 'line': {
       const example = button.closest('.example')
+      if (example.dataset.playback === 'loading') break
       if (['playing', 'paused', 'buffering'].includes(example.dataset.playback)) togglePause()
       else play(k, example.dataset.accent || s.accent, example)
       break
@@ -2553,20 +2730,11 @@ function act(action, button, event, ready = false) {
       })
       break
     case 'sound': {
-      // Try a pronunciation for this card only. Never overwrite an account preference.
       const accent = parts[0]
       const key = parts.slice(1).join(' ')
       const host = modal.open ? modal : main
       silence()
-      button.closest('.pron')?.querySelectorAll('button').forEach(el => el.classList.toggle('preferred', el === button))
-      host.querySelectorAll('.example').forEach(el => {
-        if (el.querySelector('.listenLine')?.dataset.act !== 'line ' + key) return
-        el.dataset.accent = accent
-        el.dataset.playback = 'idle'
-        el.querySelector('progress').value = 0
-        el.querySelector('.listenLine span').textContent = '听整句'
-        el.querySelector('.lineStatus').textContent = accents[accent] + '音 · 听整句'
-      })
+      setCardAccent(host, key, accent)
       play(key, accent)
       break
     }
@@ -2580,13 +2748,7 @@ function act(action, button, event, ready = false) {
       $('#backup').click()
       break
     case 'confirm':
-      if (cloud.signedIn) return
-      backup.revision = s.revision
-      s = backup
-      backup = null
-      persist()
-      go('home')
-      notify('已恢复学习进度')
+      confirmRestore()
       break
     case 'offline':
       download()
@@ -2646,12 +2808,17 @@ document.addEventListener('input', (e) => {
     clearTimeout(draftTimer)
     draftTimer = setTimeout(persist, 400)
   }
-  if (e.target.id === 'query') {
-    filter = e.target.value.trim().toLowerCase()
-    modal.scrollTop = 0
-    limit = 40
-    results()
-  }
+  if (e.target.id === 'query' && !e.isComposing && !e.target.dataset.composing)
+    queryChanged(e.target)
+})
+document.addEventListener('compositionstart', (e) => {
+  if (e.target.id === 'query') e.target.dataset.composing = '1'
+})
+document.addEventListener('compositionend', (e) => {
+  const input = e.target
+  if (input.id !== 'query' || !modal.open || input !== $('#query')) return
+  delete input.dataset.composing
+  queryChanged(input)
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'backup') restore(e.target.files[0])
@@ -2734,7 +2901,19 @@ document.addEventListener('submit', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || modal.open || !s) return
+  if (e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !s) return
+  if (modal.open) {
+    if (e.target.id === 'query' && !modal.inert && !starter &&
+        !e.target.dataset.composing && !e.shiftKey && e.keyCode !== 229 &&
+        (e.key === 'Enter' || e.key === 'ArrowDown') && filter) {
+      const first = $('#results .result button')
+      if (!first) return
+      e.preventDefault()
+      if (e.key === 'Enter') first.click()
+      else first.focus()
+    }
+    return
+  }
   if (e.key === 'Escape' && page === 'study' && !main.inert && s.session)
     return historyIndex !== null ? browseWord(s.session.index-historyIndex) : go(resumePage)
   if (e.target.matches('input,select,textarea,summary,a')) return
@@ -2788,6 +2967,7 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
 }
 window.addEventListener('blur', silence)
 modal.addEventListener('close', () => {
+  backup = null
   silence()
   if (refreshAfterClose && canApply()) {
     refreshAfterClose = false
@@ -2836,7 +3016,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=36start2', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=37recall5', { updateViaCache: 'none' })
   if (registration.installing) {
     const installing = registration.installing
     installing.addEventListener('statechange', () => {
@@ -2911,7 +3091,7 @@ async function boot() {
         !modal.open &&
         page === 'home' &&
         (lastDate !== day() ||
-          dueList(s).length !== Number($('.hero')?.dataset.due))
+          countDue() !== Number($('.hero')?.dataset.due))
       ) {
         main.innerHTML = home()
         lastDate = day()
