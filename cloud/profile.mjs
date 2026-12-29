@@ -1,4 +1,4 @@
-import { createBridge, exchange, newReplica, resolveConflict } from './sync.mjs'
+import { createBridge, exchange, newReplica, resolveConflict } from './sync.mjs?v=37recall1'
 const copy = structuredClone
 
 // Isolate cached data and pending requests by account. Never use the guest database.
