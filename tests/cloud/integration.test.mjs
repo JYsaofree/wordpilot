@@ -189,11 +189,12 @@ test('Yaji / Supabase-compatible offline integration', async (t) => {
     },
   )
   await t.test(
-    '212 records across 3 pushes and 2 pull pages survive interrupted acknowledgement',
+    'legacy outbox: 212 records across 3 pushes and 2 pull pages survive interrupted acknowledgement',
     async () => {
       const local = b.current(laptop)
       for (let i = 0; i < 212; i++) local.notes['word' + i] = '随手记' + i
-      let saved = b.stage(laptop, local)
+      // Simulate a queue persisted by an old client, before atomic edits.
+      let saved = { ...b.stage(laptop, local), tx: null }
       assert.deepEqual(
         saved.pending.map((p) => p.length),
         [100, 100, 12],
@@ -368,6 +369,43 @@ test('Yaji / Supabase-compatible offline integration', async (t) => {
     await db.query('insert into auth.users values($1)', [id])
     return as(id)
   }
+  await t.test('new offline edits roll back on a late conflict and survive a lost receipt', async () => {
+    const account = await separateAccount()
+    const pull = rep => exchange(rep, account, noop)
+    const mobile = await pull(newReplica(account.owner))
+    let desktop = await pull(newReplica(account.owner))
+    const old = b.current(desktop)
+    old.notes.word211 = 'desktop'
+    desktop = await pull(b.stage(desktop, old))
+    const local = b.current(mobile)
+    for (let i = 0; i < 212; i++) {
+      local.notes['word' + i] = 'phone'
+      engine.record(local, 'word' + i, 2, time)
+    }
+    const queued = b.stage(mobile, local)
+    assert.equal(queued.tx.firstImport, false)
+    assert.equal(queued.pending.length, 5)
+    const stopped = await pull(queued)
+    assert.equal(stopped.conflict.key, 'word211')
+    assert.deepEqual(b.current(await pull(desktop)), old)
+    const retry = resolveConflict(stopped, 'theirs')
+    const drop = {
+      owner: account.owner,
+      async rpc(name, params) {
+        const reply = await account.rpc(name, params)
+        assert.equal(name, 'yaji_commit_v2')
+        assert.equal(reply.ok, true)
+        throw Error('missing response')
+      },
+    }
+    await assert.rejects(exchange(retry, drop, noop), /missing response/)
+    const seen = b.current(await pull(desktop))
+    assert.equal(Object.keys(seen.cards).length, 212)
+    assert.equal(seen.days[date].answers, 212)
+    assert.equal(seen.notes.word211, 'desktop')
+    assert.deepEqual(b.current(await pull(retry)), seen)
+    assert.deepEqual(b.current(await pull(desktop)), seen)
+  })
   await t.test('guest consent rechecks the empty account after a stale preview', async () => {
     const account = await separateAccount()
     const desk = await profile(account, memdisk())
