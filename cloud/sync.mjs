@@ -108,7 +108,8 @@ export function createBridge({ initial, validate }, dictionary) {
     // Leave headroom for JSONB whitespace and large practice sessions.
     const groups = []
     let group = [],
-      size = 0
+      size = 0,
+      wireBytes = 0
     for (const op of ops) {
       const n = bytes(op)
       if (group.length && (group.length >= 100 || size + n > 300000)) {
@@ -118,6 +119,7 @@ export function createBridge({ initial, validate }, dictionary) {
       }
       group.push(op)
       size += n
+      wireBytes += n + 1
     }
     if (group.length) groups.push(group)
     // The server does not carry the static dictionary. Include the old or current
@@ -138,7 +140,13 @@ export function createBridge({ initial, validate }, dictionary) {
         }
       }
     }
-    const tx = groups.length && (mode === 'import' || Object.keys(refs).length)
+    // Keep a lesson and its daily counters visible together. Only mark NEW
+    // outboxes, as an old one may already have a valid per-batch receipt.
+    // Bound ordinary transactions below the v2 limit (600 batches/16 MiB
+    // including JSONB whitespace). Retain streaming for oversized histories.
+    const atomicEdit = mode === 'edit' && groups.length > 1 &&
+      groups.length <= 600 && wireBytes + 2 * groups.length + 1 <= 8 * 1024 * 1024
+    const tx = groups.length && (mode === 'import' || Object.keys(refs).length || atomicEdit)
       ? { firstImport: mode === 'import', refs } : null
     return { ...rep, tx, pending: groups, ready: !groups.length }
   }
