@@ -16,15 +16,15 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=37recall5'
-import * as guest from './storage.js?v=37recall5'
-import * as engine from './engine.js?v=37recall5'
-import { fullVocabulary, starterVocabulary } from './startup.js?v=37recall5'
-import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37recall5'
-import { createPanel } from './cloud/panel.mjs?v=37recall5'
-import { YajiBuddy, YajiField } from './buddy.js?v=37recall5'
-import { installTide } from './tide.js?v=37recall5'
-import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37recall5'
+} from './engine.js?v=37memory3'
+import * as guest from './storage.js?v=37memory3'
+import * as engine from './engine.js?v=37memory3'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=37memory3'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37memory3'
+import { createPanel } from './cloud/panel.mjs?v=37memory3'
+import { YajiBuddy, YajiField } from './buddy.js?v=37memory3'
+import { installTide } from './tide.js?v=37memory3'
+import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37memory3'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -453,7 +453,7 @@ function home() {
   } else if (due) {
     title = `先复习 <span class="taskCount"><em>${due}</em> 个旧词</span>`
     action = '开始复习'
-    hint = '到期复习 · 本组 ' + Math.min(due, s.batch) + ' 词'
+    hint = due > s.batch ? '分 ' + Math.ceil(due / s.batch) + ' 组复习 · 本组 ' + s.batch + ' 词' : '到期复习 · 本组 ' + due + ' 词'
     message = '先看看还记得多少'
   } else if (!total) {
     title = '写下第一个词'
@@ -558,7 +558,7 @@ function list(b, query = '', max = 40, focusInput = true) {
   limit = max
   filter = query.trim().toLowerCase()
   const t =
-    { weak: '错词与模糊词', strong: '已掌握', growing: '巩固中', seed: '待强化', dueToday: '今日到期首答', all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
+    { weak: '错词与模糊词', strong: '隔周答对', marked: '手动标熟', gapMiss: '隔周答错或用过提示', growing: '巩固中', seed: '待强化', dueToday: '今日到期首答', all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
   show(
     t,
     `<div class="searchbar">${icon('search')}<input id="query" type="search" enterkeyhint="search" autocapitalize="off" ${b === 'all' && !query && focusInput ? 'autofocus' : ''} autocomplete="off" spellcheck="false" placeholder="${b === 'all' ? '英文、中文、搭配或笔记' : '在此列表中搜索'}" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
@@ -652,16 +652,49 @@ function emptyList() {
 
 function cardGroup(k) {
   const card = s.cards[k]
-  return mastered(card) ? 'strong' : card.interval > 0 ? 'growing' : 'seed'
+  if (card.skipped) return 'marked'
+  if (card.error || card.lastGrade === 1 || !card.interval) return 'seed'
+  return mastered(card) ? 'strong' : 'growing'
 }
 function dueToday() {
   const date = day()
   return Object.keys(s.cards).filter((k) => s.cards[k].dueTest?.date === date)
 }
+// One latest eligible observation per word. No inferred history from the
+// interval on an old card, no repeated attempts inflating the denominator.
+function weekSamples(now = Date.now()) {
+  const from = day(-27, now), through = day(0, now)
+  return Object.keys(s.cards).filter(k => {
+    const observation = s.cards[k].weekCheck
+    return observation && observation.date >= from && observation.date <= through
+  })
+}
+function weekMisses(samples = weekSamples()) {
+  return samples.filter(k => s.cards[k].weekCheck.result !== 'pass')
+}
+// Search results can give away both the headword and a learner's own note.
+// Keep ordinary browsing ungraded. Mark help only on an explicit lookup.
+function pendingAnswer(k) {
+  const a = s.session
+  return a?.items.find((it, n) => n >= a.index + (a.feedback ? 1 : 0) &&
+    it.k === k && ['spell', 'blank', 'back'].includes(it.type))
+}
+function resultRow(k) {
+  const hidden = !!pendingAnswer(k)
+  const label = hidden
+    ? '<div>本组待答词<small>查看或听音会计为提示</small></div>'
+    : `<div>${esc(word(k).w)}<small>${esc(selected === 'notes' ? s.notes[k].slice(0, 70) : short(k))}</small></div>`
+  // Don't offer removal or a favorite toggle for an unidentified entry.
+  const remove = !hidden && selected === 'custom'
+    ? ib('remove ' + k, 'trash-2', Object.hasOwn(dict, k) ? '移出单词本' : '删除自建词') : ''
+  return `<div class="row result">${btn('detail ' + k, label)}
+    ${ib('play ' + k, 'volume-2', hidden ? '听音提示' : '播放发音')}${hidden ? '' : star(k)}${remove}</div>`
+}
 function results(more) {
   const source =
-    ['strong', 'growing', 'seed'].includes(selected) ? Object.keys(s.cards).filter((k) => cardGroup(k) === selected)
+    ['strong', 'growing', 'seed', 'marked'].includes(selected) ? Object.keys(s.cards).filter((k) => cardGroup(k) === selected)
     : selected === 'dueToday' ? dueToday()
+    : selected === 'gapMiss' ? weekMisses()
     : selected === 'weak' ? weakWords()
     :
     selected === 'all'
@@ -683,12 +716,7 @@ function results(more) {
     target.querySelectorAll('.result').length === limit - 40
   const rows = matches
       .slice(append ? limit - 40 : 0, limit)
-      .map(
-        (
-          k,
-        ) => `<div class="row result">${btn('detail ' + k, `<div>${esc(word(k).w)}<small>${esc(selected === 'notes' ? s.notes[k].slice(0, 70) : short(k))}</small></div>`)}
-    ${ib('play ' + k, 'volume-2', '播放发音')}${star(k)}${selected === 'custom' ? ib('remove ' + k, 'trash-2', Object.hasOwn(dict, k) ? '移出单词本' : '删除自建词') : ''}</div>`,
-      )
+      .map(resultRow)
       .join('') +
     (matches.length > limit ? btn('more', '加载更多', 'sub wide') : '')
   if (append) {
@@ -855,7 +883,18 @@ let listScroll = 0, listQuery = ''
 let detailFromList = false
 let detailKey = null
 let detailTrail = []
+// An explicit lookup of the active or queued answer during an unfinished
+// test counts as help. Don't expose the initial letter or interrupt the draft.
+function noteHelp(k) {
+  const item = pendingAnswer(k)
+  if (!item) return
+  const flag = item.type === 'back' ? 'opened' : 'assisted'
+  if (item[flag]) return
+  item[flag] = true
+  persist()
+}
 function detail(k) {
+  noteHelp(k)
   detailKey = k
   const c = s.cards[k]
   show(
@@ -932,17 +971,34 @@ function canDistract(key, k, type) {
   const meanings = new Set(senses(type === 'choose' ? short(key) : target.zh))
   return !senses(type === 'meaning' ? short(k) : candidate.zh).some(text => meanings.has(text))
 }
-function needsNewChoices({ k, type, choices }) {
-  return ['listen', 'choose', 'meaning', 'definition'].includes(type) &&
-    choices.some(other => other !== k && !canDistract(k, other, type))
+// In a mixed stage test, an earlier choice must not show a spelling answer.
+// Apply this to the whole batch, including fallback choices from other books.
+// A longer option can print an entire answer (achieve / achievement).
+// For short keys like "in", keep exact matching instead of tagging "inside".
+function spellsOut(option, target) {
+  return option === target || (target.length >= 5 && option.startsWith(target))
 }
-function answerChoices(key, type, book) {
+function stageSpellings(items) {
+  const targets = items.filter(it => it.type === 'spell' || it.type === 'blank').map(it => it.k)
+  return { has: option => targets.some(target => spellsOut(option, target)) }
+}
+function visibleStageHint(item, choices) {
+  if (!choices || item.assisted || !['spell','blank'].includes(item.type) ||
+      !choices.some(k => spellsOut(k, item.k))) return false
+  item.assisted = true
+  return true
+}
+function needsNewChoices({ k, type, choices }, reserved) {
+  return ['listen', 'choose', 'meaning', 'definition'].includes(type) &&
+    choices.some(other => other !== k && (reserved?.has(other) || !canDistract(k, other, type)))
+}
+function answerChoices(key, type, book, reserved) {
   const options = [key]
   const meanings = new Set([short(key)])
   function collect(candidates) {
     for (const k of shuffle(candidates)) {
       if (options.length === 4) break
-      if (meanings.has(short(k)) || !canDistract(key, k, type)) continue
+      if (reserved?.has(k) || meanings.has(short(k)) || !canDistract(key, k, type)) continue
       options.push(k)
       meanings.add(short(k))
     }
@@ -1066,14 +1122,31 @@ function start(mode, replace = false) {
     const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
     const item = { k, type }
     if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
-    if (['listen', 'choose', 'meaning', 'definition'].includes(type))
-      item.choices = answerChoices(k, type, book)
     return item
   })
+  const reserved = mode === 'stage' ? stageSpellings(items) : null
+  for (const item of items) {
+    if (['listen', 'choose', 'meaning', 'definition'].includes(item.type))
+      item.choices = answerChoices(item.k, item.type, book, reserved)
+  }
   begin(mode, items)
 }
 function begin(mode, items) {
   if (!allowFirstEdit()) return
+  const a = s.session
+  if (a) {
+    const now = Date.now()
+    for (let i = a.index + (a.feedback?.grade === undefined ? 0 : 1); i < a.items.length; ++i) {
+      const prev = a.items[i]
+      const exposed = prev.hint || prev.assisted || prev.opened ||
+        (i === a.index && (a.draft || a.feedback || ['card','listen','choose','meaning','definition','contrast'].includes(prev.type)))
+      if (!exposed) continue
+      const c = s.cards[prev.k]
+      if (c && !c.skipped) c.drillAt = Math.max(c.drillAt || 0, now)
+      const replacement = items.find(it => it.k === prev.k && ['spell','blank'].includes(it.type))
+      if (replacement && !c) replacement.assisted = true
+    }
+  }
   s.session = { mode, items, index: 0, results: [], book: s.book }
   persist()
   resume()
@@ -1081,16 +1154,23 @@ function begin(mode, items) {
 function resume() {
   // Older backups can contain ambiguous choices. Preserve all graded items.
   const { items, index, feedback, book } = s.session
+  const start = feedback ? index + 1 : index
+  const pending = items.slice(start)
+  const reserved = s.session.mode === 'stage' ? stageSpellings(pending) : null
+  // A legacy distractor was already visible if that question was answered.
+  // Repair unseen options below without giving their replacements a penalty.
+  const shown = reserved && items.slice(0, start).flatMap(it => it.type === 'choose' ? it.choices : [])
   let repaired = false
-  for (const item of items.slice(feedback ? index + 1 : index)) {
+  for (const item of pending) {
+    if (visibleStageHint(item, shown)) repaired = true
     // Do not switch the expected form while the learner has a draft.
     if (item.type === 'blank' && !(item === items[index] && s.session.draft) &&
         retrieval(item.k).type === 'spell') {
       item.type = 'spell'
       repaired = true
     }
-    if (needsNewChoices(item)) {
-      item.choices = answerChoices(item.k, item.type, keys(book || s.book))
+    if (needsNewChoices(item, reserved)) {
+      item.choices = answerChoices(item.k, item.type, keys(book || s.book), reserved)
       repaired = true
     }
   }
@@ -1163,6 +1243,11 @@ function browseWord(step) {
   }
   historyIndex = index === a.index ? null : index
   main.innerHTML = study()
+  // A future flashcard shows the English word even before revealing its meaning.
+  if (index > a.index && !a.items[index].opened) {
+    a.items[index].opened = true
+    persist()
+  }
   if (historyIndex === null) {
     const panel = pendingCorrections.get(answer)
     if (panel) {
@@ -1198,8 +1283,43 @@ function browseWord(step) {
   }
   tide.land(left, Math.sign(step))
 }
-function spellingPrompt(k) {
-  return word(k).zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______')
+function spellingPrompt(k, zh = word(k).zh) {
+  // Keep cross-references such as "亦作 cigarette" on the answer side.
+  // A word boundary alone misses answers embedded in the other spelling.
+  if (Object.hasOwn(dict, k)) zh = zh
+    .replace(/（(?:亦作|等于)\s*[a-z]+）/g, '（另一种拼法）')
+    .replace(/（(古语|旧拼法)，(?:今常用|现多写)\s*[a-z]+）/g, '（$1）')
+  return zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______')
+}
+// Both spellings can fit even when their dictionary definitions or example
+// sentences differ. List actual answer forms, including inflected blanks.
+const spellingVariants = new Map()
+for (const [a, b] of [
+  ['center', 'centre'], ['theater', 'theatre'], ['fiber', 'fibre'],
+  ['liter', 'litre'], ['meter', 'metre'], ['millimeter', 'millimetre'],
+  ['kilometer', 'kilometre'], ['kilometers', 'kilometres'],
+  ['gray', 'grey'], ['defense', 'defence'], ['offense', 'offence'],
+  ['license', 'licence'], ['tire', 'tyre'], ['jail', 'gaol'],
+  ['skeptical', 'sceptical'], ['cozy', 'cosy'], ['inquire', 'enquire'],
+  ['realize', 'realise'], ['analyze', 'analyse'], ['apologize', 'apologise'],
+  ['paralyze', 'paralyse'], ['paralyzed', 'paralysed'],
+  ['dispatch', 'despatch'], ['dispatched', 'despatched'],
+  ['disk', 'disc'], ['practice', 'practise'], ['reflection', 'reflexion'],
+  ['judgment', 'judgement'], ['catalog', 'catalogue'], ['dialog', 'dialogue'],
+  ['labor', 'labour'], ['neighbor', 'neighbour'], ['neighborhood', 'neighbourhood'],
+  ['favor', 'favour'], ['favorable', 'favourable'], ['flavor', 'flavour'],
+  ['honor', 'honour'], ['honorable', 'honourable'], ['humor', 'humour'],
+  ['odor', 'odour'], ['rumor', 'rumour'], ['tumor', 'tumour'],
+  ['vigor', 'vigour'], ['harbor', 'harbour'], ['endeavor', 'endeavour'],
+  ['aluminum', 'aluminium'], ['maneuver', 'manoeuvre'], ['jewelry', 'jewellery'],
+  ['sulfur', 'sulphur'], ['aesthetic', 'esthetic'], ['specialty', 'speciality'],
+  ['wagon', 'waggon'], ['marvelous', 'marvellous'], ['distil', 'distill'],
+  ['ax', 'axe'], ['appal', 'appall'],
+  ['cigaret', 'cigarette'], ['vitamine', 'vitamin'], ['goodby', 'goodbye'],
+  ['gramme', 'gram'], ['attent', 'attentive'], ['world-wide', 'worldwide'],
+]) {
+  spellingVariants.set(a, b)
+  spellingVariants.set(b, a)
 }
 // Check just the question being shown. Plain prefix/suffix comparisons avoid
 // constructing thousands of regular expressions on startup or at review time.
@@ -1248,7 +1368,12 @@ function distinguish(target, others) {
     initial ||= pos === 0
     peers = left
   }
-  return { text: parts.join(' · '), initial: initial || parts.length >= target.length }
+  const hideInitial = initial || parts.length >= target.length
+  for (const [mark, label] of [['-', '连字符'], ['.', '英文句点']]) {
+    const count = target.split(mark).length - 1
+    if (count) parts.push('含 ' + count + ' 个' + label + ' ' + mark)
+  }
+  return { text: parts.join(' · '), initial: hideInitial }
 }
 function clozeContext(k, { before, after, target }, ambiguous) {
   // Very short prompts like "I like ____" need a meaning even when no
@@ -1264,7 +1389,7 @@ function front(item) {
   const { k, type, choices } = item,
     w = word(k)
   const heading = `<h1 lang="en">${esc(w.w)}</h1>${pronunciation(k)}`
-  if (type === 'back') return `<div class="question"><h2>${esc(w.zh)}</h2></div>`
+  if (type === 'back') return `<div class="question"><h2>${esc(spellingPrompt(k))}</h2></div>`
   if (choices) {
     const content =
       type === 'definition'
@@ -1274,23 +1399,27 @@ function front(item) {
           : type === 'listen'
             ? btn('play', icon('volume-2', 42), 'speaker', '播放发音') + '<div role="status" class="wordStatus"></div>'
             : type === 'choose'
-              ? `<h2>${esc(short(k))}</h2>`
+              ? `<h2>${esc(spellingPrompt(k, short(k)))}</h2>`
               : heading
-    return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? short(v) : word(v).w)}`, 'choice')).join('')}</div>`
+    return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? spellingPrompt(v, short(v)) : word(v).w)}`, 'choice')).join('')}</div>`
   }
   const cloze = type === 'blank' ? sentence(k) : null
   const meaning = cloze ? null : spellingPrompt(k)
   const others = alternativeAnswers(k, cloze, meaning)
-  const note = others.length ? distinguish(cloze?.target || k, others) : null
+  const target = cloze?.target || k
+  const variant = Object.hasOwn(dict, k) && spellingVariants.get(target)
+  const note = others.length || variant || /[-.]/.test(target)
+    ? distinguish(target, variant ? [...others, variant] : others)
+    : null
   const prompt = cloze
     ? `<h2 lang="en">${esc(cloze.before)}<span class="plain">______</span>${esc(cloze.after)}</h2>
-       ${clozeContext(k, cloze, !!note)}
+       ${clozeContext(k, cloze, others.length > 0)}
        <small>还原原句 · ${note?.text || cloze.target.length + ' 个字符'}${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
     : `<h2>${esc(meaning)}</h2>${note ? `<small>${note.text}</small>` : ''}`
   return `<div class="question" id="questionPrompt">${prompt}</div>
     <form id="test" class="inline"><input id="spelling" aria-describedby="questionPrompt" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
     <button class="primary">提交</button></form>
-    <div class="clues">${note?.initial ? '' : btn('clue', item.hint ? '首字母 · ' + esc(expectedAnswer(item)[0]) : '提示首字母', 'link')}
+    <div class="clues">${target.length === 1 || note?.initial ? '' : btn('clue', item.hint ? '首字母 · ' + esc(target[0]) : '提示首字母', 'link')}
     ${btn('unknown', '想不起来，查看答案', 'link')}</div>`
 }
 function gradeButtons(k) {
@@ -1317,7 +1446,7 @@ function feedbackText(item) {
   if (answer.grade === 2) {
     const next = s.cards[item.k].due
     const plan = !next ? '' : next <= Date.now() ? ' · 仍需复习' : ' · ' + when(next) + ' 再见'
-    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.hint ? '提示后答对' : '回答正确'}${plan}</div>`
+    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.carried ? '草稿续答正确' : item.hint ? '提示后答对' : '回答正确'}${plan}</div>`
   }
   if (!['spell', 'blank'].includes(item.type)) {
     return `<div role="status" class="feedback bad">再记一次${answer.given ? ' · 你选了 ' + esc(answer.given) : ''}</div>`
@@ -1413,6 +1542,15 @@ function study(keepFace = false) {
 }
 function readyQuestion(returning = false, cursor) {
   const { index } = s.session
+  // A correct option can itself be a longer related word. Unlike a
+  // distractor, we cannot drop it. Count it only once, when it is visible.
+  if (s.session.mode === 'stage' && current().type === 'choose' && !answer) {
+    let changed = false
+    for (const item of s.session.items.slice(index + 1)) {
+      if (visibleStageHint(item, current().choices)) changed = true
+    }
+    if (changed) persist()
+  }
   if (!index && !returning && !answer && !starter && Object.hasOwn(dict,current().k) &&
       !navigator.connection?.saveData && navigator.onLine) voiceIndex(s.accent).catch(() => {})
   if (!returning && !answer && index && !reduceMotion.matches) {
@@ -1444,6 +1582,10 @@ function reveal(grade, given = '') {
   const k = current().k
   silence()
   answer = { grade, given, wasReview: Object.hasOwn(s.cards, k) }
+  if (grade === undefined && current().type === 'back') current().opened = true
+  // Do not mutate old backups just because they were opened. A draft
+  // with no edit time needs conservative handling only on submission.
+  if (s.session.draft && current().draftAt === undefined) current().draftAt = 0
   delete s.session.draft
   s.session.feedback = answer
   if (grade !== undefined) record(s, k, grade)
@@ -1502,7 +1644,7 @@ function advance(grade) {
   }
 }
 function nextStep(mode, retryCount) {
-  if (retryCount) return ['retry', '回练这 ' + retryCount + ' 词']
+  if (retryCount && mode !== 'retry') return ['retry', '回练这 ' + retryCount + ' 词']
   const due = countDue()
   if (due) return ['start review', '继续复习 ' + Math.min(s.batch, due) + ' 词']
   if (mode === 'learn' || mode === 'review' || mode === 'retry') {
@@ -1523,11 +1665,15 @@ function finish() {
   const skips = results.filter((x) => x === 'skip').length
   const unclear = items.length - good - skips - wrong
   const retry = reviewItems()
+  const optionalRetry = mode === 'retry' && retry.length > 0
+  const message = optionalRetry ? '看一遍例句，等到期再试这 ' + retry.length + ' 个词'
+    : retry.length ? '还有 ' + retry.length + ' 个词需要再试' : '连续学习 ' + streak(s.days) + ' 天'
   const [action, label] = nextStep(mode, retry.length)
   const learned = s.days[day()]?.new || 0
   const goalMet = learned >= s.goal
   const first = mode === 'learn'
   const selfRated = (item) => ['card', 'back'].includes(item.type)
+  const typed = (item) => ['spell', 'blank'].includes(item.type)
   const summary = (title, matches) => {
     const indices = items.map((_, i) => i).filter((i) => results[i] !== 'skip' && matches(items[i]))
     if (!indices.length) return ''
@@ -1536,9 +1682,11 @@ function finish() {
   }
   const headlines = [
     summary(first ? '初次认识' : '自评认识', (i) => selfRated(i) && !i.hint),
-    summary(mode === 'retry' ? '当场回练' : '独立答对', (i) => !selfRated(i) && !i.hint && !i.dueTest),
+    summary(mode === 'retry' ? '当场回练' : '独立答对', (i) => typed(i) && !i.hint && !i.dueTest && !i.carried),
+    summary('选择答对', (i) => !selfRated(i) && !typed(i) && !i.hint && !i.dueTest),
     summary('到期独立答对', (i) => i.dueTest && !i.hint),
-    summary('提示后认识或答对', (i) => i.hint),
+    summary('提示后认识或答对', (i) => i.hint && !i.carried),
+    summary('草稿续答', (i) => i.carried),
   ].join('')
   const strip = [
     ['known', items.every(selfRated) ? '认识' : '通过', good],
@@ -1556,8 +1704,9 @@ function finish() {
         <div class="headlines">${headlines || '本组全部标为熟词'}</div>
       </div>
     </div>
-    <p>${retry.length ? '还有 ' + retry.length + ' 个词需要再试' : '连续学习 ' + streak(s.days) + ' 天'}${mode === 'retry' ? ' · 提前答对保留原复习时间' : ''}</p>
+    <p>${message}${mode === 'retry' ? ' · 提前答对保留原复习时间' : ''}</p>
     <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
+    ${optionalRetry ? btn('retry', '现在再练这 ' + retry.length + ' 个词', 'link') : ''}
     ${results.length <= 30 ? `<div class="resultTrail" aria-hidden="true">${results.map((grade) => `<i class="result-${grade}"></i>`).join('')}</div>` : ''}
     <div class="scoreStrip">${strip.filter(([, , value]) => value > 0).map(([style, name, value]) => `<div class="${style}"><b>${value}</b><small>${name}</small></div>`).join('')}</div>
     <div class="row"><b>${goalMet ? '今日新词目标已达成' : '今日新学'}</b><span>${learned} / ${s.goal} 词</span></div>
@@ -1684,8 +1833,12 @@ function stats() {
     </section>`
   }
   const today = s.days[day()] || {}
-  const levels = [0, 0, 0]
-  for (const c of cards) levels[mastered(c) ? 0 : c.interval > 0 ? 1 : 2]++
+  const groups = { strong: 0, growing: 0, seed: 0, marked: 0 }
+  for (const k of Object.keys(s.cards)) groups[cardGroup(k)]++
+  const levels = [groups.strong, groups.growing, groups.seed]
+  const weekly = weekSamples()
+  const missed = weekMisses(weekly)
+  const assisted = weekly.filter(k => s.cards[k].weekCheck.result === 'hint').length
   const tested = dueToday()
   const independent = tested.filter((k) => !s.cards[k].dueTest.hint)
   const passed = independent.filter((k) => s.cards[k].dueTest.correct)
@@ -1694,27 +1847,34 @@ function stats() {
     ['repeat', '已复习', today.review || 0],
     [
       'clipboard-check',
-      '今日通过率',
+      '练习通过率',
       today.answers ? percent(today.correct, today.answers) + '%' : '—',
     ],
     ['flame', '连续打卡', streak(s.days) + ' 天'],
   ]
-  const total = cards.length
+  const active = cards.length - groups.marked
+  const total = active || 1
   return `${heading}
     <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
     <section class="panel retention">
       ${tested.length ? `<div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
-      <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '本次均使用了提示'}${independent.length && tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
+      <p>无提示答对 ${passed.length} / ${tested.length} 词${tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
         : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${countDue() ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
-      <details><summary>如何统计？</summary><small>每个词到期后，只看今天第一次拼写或填空，回练除外。错词和模糊词要在到期后独立答对才移出。复习时用提示答对也算通过，按「模糊」安排下次复习。</small>
+      ${weekly.length ? `<div class="row"><b>近 28 天 · 隔周首答</b>${missed.length ? btn('list gapMiss', '回顾 ' + missed.length + ' 词' + icon('chevron-right', 16), 'link') : ''}</div>
+        <p>无提示答对 ${weekly.length - missed.length} / ${weekly.length} 词${assisted ? ' · 用过提示 ' + assisted + ' 词' : ''}</p>`
+        : '<small>有间隔满 7 天的复习记录后，这里会显示隔周首答。</small>'}
+      <details><summary>如何统计？</summary><small>今天只看每个到期词的第一次拼写或填空。用过提示也计入总数。练习中查过本词、刚看过答案再答，按提示处理。跨过到期时间或保留满 30 分钟的旧草稿不计首答。回练、自评和选择题不替代这次复习。</small>
+      <small>隔周首答要求原计划间隔至少 7 天，且距上次记录的作答满 168 小时。近 28 天每词只取最近一次符合条件的首答。普通浏览和站外学习没有计入。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
     </section>
     <div class="two insights">
-    <section class="panel memory"><div class="row"><h2>记忆掌握程度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
+    <section class="panel memory"><div class="row"><h2>记忆进度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
     <div class="balance">
-    <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${cards.length ? 100 : 0}%"><div><b>${fmt(cards.length)}</b><small>已学词汇</small></div></div>
-    <div class="legend">${['已掌握', '巩固中', '待强化'].map((label, i) => `<button data-act="list ${['strong','growing','seed'][i]}"><i></i>${label}<b>${fmt(levels[i])}</b></button>`).join('')}</div>
-    </div><details><summary>掌握程度怎么算？</summary><small>跳过的熟词和复习间隔达到 21 天的词计为已掌握。需要当天再练的词计入待强化。</small></details></section>
+    <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${active ? 100 : 0}%"><div><b>${fmt(active)}</b><small>在学词汇</small></div></div>
+    <div class="legend">${['隔周答对', '巩固中', '待强化'].map((label, i) => `<button data-act="list ${['strong','growing','seed'][i]}"><i></i>${label}<b>${fmt(levels[i])}</b></button>`).join('')}</div>
+    </div>
+    ${groups.marked ? btn('list marked', '手动标熟 ' + groups.marked + ' 词 · 未计入上图' + icon('chevron-right', 16), 'link') : ''}
+    <details><summary>如何分组？</summary><small>上次排期时隔周无提示答对，且下次间隔至少 21 天，归入「隔周答对」。错词、模糊词和短时回练词归入「待强化」，其他词仍在巩固。</small></details></section>
     <section class="panel calendar">${monthGrid()}</section>
     <section class="panel trends">${trendGraph()}</section>
     <section class="panel futureReviews">${forecast(cards)}</section>
@@ -1730,6 +1890,20 @@ function stats() {
       })
       .join('')}</section></div>
     <small>同一个词在不同词书里共享学习进度。</small>`
+}
+// A time budget is not available. Compare actual introductions + due reviews
+// on active days, excluding skipped cards, extra drills and days with no work.
+function recentPace(days, now) {
+  const workload = []
+  for (let i = 1; i <= 14; i++) {
+    const d = days[day(-i, now)]
+    const n = (d?.new || 0) + (d?.review || 0)
+    if (n) workload.push(n)
+  }
+  if (workload.length < 5) return
+  workload.sort((a,b) => a-b)
+  const left = Math.floor((workload.length - 1) / 2)
+  return Math.floor((workload[left] + workload[Math.floor(workload.length / 2)]) / 2)
 }
 function quickPlan() {
   const group = (name, values, selected) => `<div class="planChoices">${values.map(n =>
@@ -1747,6 +1921,15 @@ function quickPlan() {
     ${btn('settings', '更多学习设置' + icon('chevron-right', 15), 'link wide')}
   </form>`, 'planDialog')
   const form = $('#quickPlan')
+  const now = Date.now()
+  const dueNow = countDue(now)
+  const pace = recentPace(s.days, now)
+  const finished = s.days[day(0, now)]
+  const done = (finished?.new || 0) + (finished?.review || 0)
+  const tomorrow = new Date(day(1, now) + 'T00:00').getTime()
+  const nextDay = new Date(day(2, now) + 'T00:00').getTime()
+  const upcomingCount = Object.values(s.cards).filter(c =>
+    !c.skipped && c.due >= tomorrow && c.due < nextDay).length
   function preview(e) {
     const goal = form.elements.goal
     if (e?.target.name === 'preset') goal.value = form.elements.preset.value
@@ -1754,9 +1937,18 @@ function quickPlan() {
       for (const item of form.querySelectorAll('[name=preset]')) item.checked = item.value === goal.value
     }
     const remaining = Math.max(0, Math.min(Number(goal.value) - (s.days[day()]?.new || 0), fresh().length))
+    const batch = Number(form.elements.batch.value)
+    const planText = remaining ? '新词还剩 ' + remaining + ' 个，约 ' + Math.ceil(remaining / batch) + ' 组。' : '今天没有待学的新词。'
+    const load = dueNow ? '先复习 ' + dueNow + ' 词。' : ''
+    const future = upcomingCount ? '明天另有 ' + upcomingCount + ' 词到期。' : ''
+    const room = Math.max(0, (pace || 0) - done - dueNow)
+    let tip = ''
+    if (pace && remaining && remaining - room >= batch) {
+      tip = room >= batch ? '按近两周的节奏，可先学 ' + batch + ' 个新词。'
+        : dueNow ? '今天复习量较大，可以先只复习。' : '已接近平时的学习量，新词可以明天再学。'
+    }
     form.querySelector('output').textContent = !goal.validity.valid ? '每日目标可以设置为 1 到 200。'
-      : !remaining ? '今天没有待学的新词。'
-      : '今天还需学 ' + remaining + ' 词，约 ' + Math.ceil(remaining / Number(form.elements.batch.value)) + ' 组。'
+      : load + planText + future + tip
   }
   form.addEventListener('input', preview)
   preview()
@@ -2292,6 +2484,7 @@ function setCardAccent(host, key, accent) {
   }
 }
 function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, example = null, preview = false) {
+  if (!preview && modal.open) noteHelp(k)
   const phrase = !!example
   const host = modal.open ? modal : main
   const quiz = !modal.open && page === 'study' && historyIndex === null && !answer && current().type === 'listen'
@@ -2362,8 +2555,10 @@ function needsDictionary(cmd, mode) {
   if (cmd === 'retry') return reviewItems().some(item => !Object.hasOwn(dict, item.k))
   if (cmd === 'resume' || (cmd === 'daily' && s.session)) {
     const { items, index, feedback } = s.session
+    const start = feedback ? index + 1 : index
+    const reserved = s.session.mode === 'stage' ? stageSpellings(items.slice(start)) : null
     return items.some((item, i) => item.type === 'listen' || !Object.hasOwn(dict, item.k) ||
-      (i >= (feedback ? index + 1 : index) && needsNewChoices(item)))
+      (i >= start && needsNewChoices(item, reserved)))
   }
   if (cmd === 'daily') {
     const due = dueList(s)
@@ -2482,9 +2677,13 @@ function act(action, button, event, ready = false) {
       else if (plan() && keys(s.book).some(k => !Object.hasOwn(s.cards, k))) start('learn')
       else go('practice')
       break
-    case 'retry':
-      begin('retry', shuffle(reviewItems()).map(({ k, type }) => retrieval(k, type)))
+    case 'retry': {
+      const items = shuffle(reviewItems())
+      // Avoid asking for the word whose answer was just on screen.
+      if (items.length > 1 && items[0].k === report.items.at(-1).k) items.push(items.shift())
+      begin('retry', items.map(({ k, type }) => retrieval(k, type)))
       break
+    }
     case 'weakPractice':
       start('retry')
       break
@@ -2804,6 +3003,9 @@ document.addEventListener('input', (e) => {
     if (status.textContent !== draftHint(false)) status.textContent = draftHint(false)
   }
   if (e.target.id === 'spelling') {
+    // Keep the first edit time, even when correcting or clearing a draft.
+    if (current().draftAt === undefined && (s.session.draft || e.target.value))
+      current().draftAt = s.session.draft ? 0 : Date.now()
     s.session.draft = e.target.value
     clearTimeout(draftTimer)
     draftTimer = setTimeout(persist, 400)
@@ -3016,7 +3218,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=37recall5', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=37memory3', { updateViaCache: 'none' })
   if (registration.installing) {
     const installing = registration.installing
     installing.addEventListener('statechange', () => {

@@ -46,7 +46,12 @@ export function initial() {
 
 export function day(offset = 0, now = new Date()) {
   const d = new Date(now)
-  d.setDate(d.getDate() + offset)
+  if (offset) {
+    // Some zones skip the final hour of a day. Carrying 23:xx into
+    // that gap would roll the calendar forward an extra day.
+    d.setHours(12, 0, 0, 0)
+    d.setDate(d.getDate() + offset)
+  }
   return [
     d.getFullYear(),
     String(d.getMonth() + 1).padStart(2, '0'),
@@ -80,7 +85,12 @@ export function schedule(old, grade, now = Date.now()) {
     streak = 1
     interval = Math.max(1, Math.min(7, Math.round(card.interval / 2)))
   } else if (streak === 1) interval = 1
-  else if (streak === 2) interval = Math.max(6, Math.round(card.interval * ease))
+  else if (streak === 2) {
+    // A repeatedly missed word gets one shorter step after its one-day review.
+    // Use the card's existing ease. No extra step for ordinary cards.
+    const relearning = card.interval === 1 && card.repeatedMiss === true
+    interval = Math.max(relearning ? 2 : 6, Math.round(card.interval * ease))
+  }
   else interval = Math.min(365, Math.round(card.interval * ease))
   const due = new Date(day(interval, now) + 'T00:00:00').getTime()
   return {
@@ -95,18 +105,50 @@ function independentPrompt(item, mode) {
   return mode !== 'retry' && (item?.type === 'spell' || item?.type === 'blank')
 }
 
+// Exclude answers prepared for an earlier deadline or left in a draft for
+// a whole learning window. Keep them usable, without treating them as new tests.
+function staleDraft(old, now, item) {
+  const time = item?.draftAt
+  return time !== undefined && (time > now || now - time >= 30 * 60000 ||
+    (old?.due <= now && time < old.due))
+}
+function recentExposure(old, now) {
+  return !!old?.drillAt && old.drillAt <= now && now - old.drillAt < 30 * 60000
+}
+
 // A correct extra drill affects practice totals, never the formal deadline.
-// A weak card still needs retrieval if the retry or a choice ran past due.
+// Recognizing an answer must not consume a due recall on any card.
 export function nextCard(old, grade, now = Date.now(), item, mode) {
   if (grade === 2 && old) {
-    const weak = old.error || old.lastGrade === 1
-    if (old.skipped || old.due > now || (weak && item && !independentPrompt(item, mode)))
+    if (old.skipped || old.due > now || (item && !independentPrompt(item, mode)) ||
+        staleDraft(old, now, item)) {
+      // On scheduled day reviews remember exposure. Leave minute steps
+      // unchanged so the ten/thirty-minute recovery exercise still works.
+      if (item && !old.skipped && (old.interval >= 7 || (old.interval > 0 && old.due <= now)))
+        return { ...old, drillAt: Math.max(now, old.drillAt || 0) }
       return { ...old }
+    }
   }
   // Keep the actual answer for the report. Assisted recall uses the existing
   // partial-recall step, including the weak-word flag and next deadline.
-  const rating = grade === 2 && item?.hint ? 1 : grade
-  const card = schedule(old, rating, now)
+  const supported = item?.hint || (independentPrompt(item, mode) &&
+    (item.assisted || recentExposure(old, now) || staleDraft(old, now, item)))
+  const rating = grade === 2 && supported ? 1 : grade
+  // Calendar midnight can be seconds after a successful first rating.
+  // A test within the existing half-hour learning window is still useful,
+  // but does not yet earn the six-day interval.
+  const recent = old?.interval === 1 && rating === 2 && independentPrompt(item, mode) &&
+    old.gradedAt <= now && now - old.gradedAt < 30 * 60000
+  const card = schedule(recent ? { ...old, streak: 0 } : old, rating, now)
+  // Repeated failures in the same minute steps are real attempts, but not
+  // independent reasons to keep lowering the growth factor for months.
+  if (grade === 0 && old?.interval === 0 && old.error)
+    card.ease = old.ease
+  // Only the current lapse cluster warrants an extra step. Historical misses
+  // do not make every later isolated mistake a repeat.
+  if (rating === 0 && old?.error) card.repeatedMiss = true
+  if (card.skipped || card.interval > 1) delete card.repeatedMiss
+  delete card.drillAt
   card.error = rating === 0 || (rating === 1 && !!old?.error)
   if (item) {
     card.gradedAt = now
@@ -149,12 +191,52 @@ export function adjustBatch(s, now = Date.now()) {
 }
 
 export function dueList(s, now = Date.now()) {
-  return Object.keys(s.cards)
-    .filter((k) => !s.cards[k].skipped && s.cards[k].due <= now)
-    .sort((a, b) => s.cards[a].due - s.cards[b].due)
+  const ordered = []
+  for (const k of Object.keys(s.cards)) {
+    const c = s.cards[k]
+    if (!c.skipped && c.due <= now) ordered.push({ k, c })
+  }
+  ordered.sort((a, b) => a.c.due - b.c.due)
+  const size = s.batch
+  // No meaningful lateness difference within the same midnight cohort.
+  if (!size || ordered.length <= size || ordered[0].c.due === ordered.at(-1).c.due)
+    return ordered.map(row => row.k)
+  // Keep a third of the batch for the oldest entries. For other seats,
+  // prioritize relative lateness, including the 10/30-minute learning steps.
+  // This is a priority score, not a probability of recall. Keep only the
+  // best candidates (at most 20) instead of sorting the whole book twice.
+  // After a long break, restore chronological order for day intervals. Keep room
+  // for recently failed items. Ordinary smaller backlogs keep the usual mix.
+  const prolonged = now - ordered[0].c.due >= 7 * 86400000
+  const reserve = prolonged ? size - Math.ceil(size / 5) : Math.ceil(size / 3)
+  const capacity = size - reserve
+  const urgent = []
+  for (let i = reserve; i < ordered.length && capacity; i++) {
+    const row = ordered[i], c = row.c
+    const step = c.interval ? c.interval * 86400000 : (c.lastGrade === 1 ? 30 : 10) * 60000
+    const rank = prolonged && c.interval ? 0 : (now - c.due) / step + (c.interval === 0 ? 1 : 0)
+    let at = urgent.length
+    if (at === capacity && rank <= urgent[at - 1].rank) continue
+    while (at && rank > urgent[at - 1].rank) at--
+    urgent.splice(at, 0, { row, rank })
+    if (urgent.length > capacity) urgent.pop()
+  }
+  const queue = []
+  let offset = 0
+  for (let i = 0; i < reserve; i++) {
+    if (offset < capacity) queue.push(urgent[offset++].row.k)
+    queue.push(ordered[i].k)
+    if (offset < capacity) queue.push(urgent[offset++].row.k)
+  }
+  const selected = new Set(queue)
+  for (const row of ordered) if (!selected.has(row.k)) queue.push(row.k)
+  return queue
 }
 export function mastered(c) {
-  return c && (c.skipped || c.interval >= 21)
+  // Preserve the original scheduling convention for manually known words.
+  // The report separates these from observed long-delay successes.
+  return c && (c.skipped || (c.interval >= 21 && !c.error && c.lastGrade === 2 &&
+    c.weekCheck?.result === 'pass' && c.weekCheck.date === c.last))
 }
 
 // Do not grade spelling distinctions on identical or near-indistinguishable audio.
@@ -216,6 +298,10 @@ export function record(s, key, grade, now = Date.now()) {
   const card = nextCard(old, grade, now, item, mode)
   // A skipped first encounter never increments new, even if restored later.
   if (!old) card.newCounted = grade !== 'skip'
+  if (grade !== 'skip' && independentPrompt(item, mode)) {
+    if (staleDraft(old, now, item)) item.carried = true
+    else if (item.assisted || recentExposure(old, now)) item.hint = true
+  }
   if (grade !== 'skip') {
     if (old && !old.skipped && old.due <= now && card.due !== old.due) stats.review++
     stats.answers++
@@ -223,19 +309,27 @@ export function record(s, key, grade, now = Date.now()) {
   }
   // A due spelling or cloze drill asks for the same recall as review.
   // Keep retry results separate and never overwrite today's first test.
-  if (independentPrompt(item, mode) && !old?.skipped && old?.due <= now) {
+  if (grade !== 'skip' && independentPrompt(item, mode) && !item.carried && !old?.skipped && old?.due <= now) {
     item.dueTest = true
     const date = day(0, now)
-    if (card.dueTest?.date !== date)
+    if (card.dueTest?.date !== date) {
       card.dueTest = { date, correct: grade === 2, hint: !!item.hint }
+      // Keep at most one long-delay observation per word. Old backups have
+      // no such evidence. Never infer a pass from an assigned future interval.
+      if (old.interval >= 7 && old.lastGrade !== 'skip' && Number.isSafeInteger(old.gradedAt) &&
+          now - Math.max(old.gradedAt, old.drillAt || 0) >= 7 * 86400000) {
+        card.weekCheck = { date, result: item.hint ? 'hint' : grade === 2 ? 'pass' : 'miss' }
+      }
+    }
   }
   s.cards[key] = card
 }
 export function streak(days) {
+  const now = Date.now()
   const studied = (d) => days[d] && days[d].new + days[d].answers + days[d].review > 0
-  let i = studied(day()) ? 0 : 1
+  let i = studied(day(0, now)) ? 0 : 1
   const start = i
-  while (studied(day(-i))) i++
+  while (studied(day(-i, now))) i++
   return i - start
 }
 
@@ -350,6 +444,11 @@ export function validate(s, dict) {
         typeof c.error === 'boolean',
     )
     if (c.gradedAt !== undefined) check(count(c.gradedAt))
+    if (c.repeatedMiss !== undefined) check(typeof c.repeatedMiss === 'boolean')
+    if (c.drillAt !== undefined) check(count(c.drillAt))
+    if (c.weekCheck !== undefined)
+      check(obj(c.weekCheck) && date(c.weekCheck.date) &&
+        ['pass', 'miss', 'hint'].includes(c.weekCheck.result))
     if (c.lastGrade !== undefined) check([0, 1, 2, 'skip'].includes(c.lastGrade))
     if (c.newCounted !== undefined) check(typeof c.newCounted === 'boolean')
     if (c.dueTest !== undefined)
@@ -417,7 +516,9 @@ export function validate(s, dict) {
             'definition',
           ].includes(i.type),
       )
-      if (i.hint !== undefined) check(typeof i.hint === 'boolean')
+      if (i.draftAt !== undefined) check(count(i.draftAt) && ['spell', 'blank'].includes(i.type))
+      for (const flag of ['hint', 'assisted', 'carried', 'opened'])
+        if (i[flag] !== undefined) check(typeof i[flag] === 'boolean')
       if (i.dueTest !== undefined) check(typeof i.dueTest === 'boolean')
       // A content update may retire a poor example or definition. Keep
       // the learner's queue and results, using a prompt the word supports.

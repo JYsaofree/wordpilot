@@ -446,3 +446,40 @@ for (const side of ['before', 'after']) {
     })
   }
 }
+
+for (const deferred of [false, true]) {
+  for (const choice of ['mine', 'theirs']) {
+    test('third first encounter between skip conflict and retry, deferred=' + deferred + ', ' + choice, async () => {
+      const [a, b, c] = fixture()
+      const intro = start + 86400000
+      const nextDay = engine.day(0, intro)
+      const skipped = await a.open()
+      let pending = await b.open()
+      const third = await c.open()
+      await edit(skipped, s => engine.record(s, 'apple', 'skip', start))
+      await skipped.sync()
+      if (deferred) assert.equal(await pending.sync({ safe: () => false }), 'deferred')
+      await edit(pending, s => {
+        engine.record(s, 'apple', 2, intro)
+        engine.record(s, 'pear', 2, intro)
+      })
+      assert.equal(await pending.sync(), 'conflict')
+      pending.close()
+      await edit(third, s => engine.record(s, 'apple', 2, intro))
+      assert.equal(await third.sync(), 'conflict')
+      await third.sync({ choice })
+      pending = await b.open()
+      assert.notEqual(await pending.sync({ choice }), 'conflict')
+      await skipped.sync()
+      await third.sync()
+      for (const d of [skipped, pending, third]) {
+        assert.equal(d.current.cards.apple.newCounted, true)
+        assert.equal(d.current.cards.apple.skipped, choice === 'theirs')
+        assert.equal(d.current.days[day].new, 0)
+        assert.equal(d.current.days[nextDay].new, 2)
+        assert.equal(d.current.days[nextDay].answers, 3)
+        assert.equal(d.current.days[day].skips, 1)
+      }
+    })
+  }
+}

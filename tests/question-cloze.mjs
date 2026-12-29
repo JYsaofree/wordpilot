@@ -12,17 +12,19 @@ const s = initial()
 s.session = { items: [], results: [], index: 0 }
 const context = {
   dict, headwords, s, exampleMatch, word: k => dict[k], starter: null,
+  keys: () => Object.keys(s.custom), short: k => dict[k].zh.split('\n')[0].slice(0, 48),
   needsNewChoices: () => false,
   pronunciation: () => '', btn: (name, text) => text, page: 'home', go: () => {}, persist: () => {},
 }
-const { front, sentence, retrieval, expectedAnswer, clozeContext, resume } = runInNewContext([
+const { front, sentence, retrieval, expectedAnswer, clozeContext, resume, spellingVariants } = runInNewContext([
   block('const esc =', 'const icon ='),
   block('function sentence(', 'function exampleText('),
   block('function clozeLeak(', 'function learningBatch('),
+  block('function spellsOut(', 'function needsNewChoices('),
   block('function resume()', 'function current()'),
   block('function spellingPrompt(', 'function gradeButtons('),
   block('function expectedAnswer(', 'function feedbackText('),
-  '({ front, sentence, retrieval, expectedAnswer, clozeContext, resume })',
+  '({ front, sentence, retrieval, expectedAnswer, clozeContext, resume, spellingVariants })',
 ].join('\n'), context)
 
 let forms = 0, supported = 0, translated = 0
@@ -64,6 +66,58 @@ assert.ok(front(item('frown')).includes('注意词形变化'))
 context.starter = { peers: { onion: { blank: [] } } }
 assert.equal(front(onion), question)
 context.starter = null
+
+// The same sentence often allows both spellings. Supply the shortest
+// distinguishing cue without changing the exact form being tested.
+let variants = 0, punctuation = 0
+for (const k of headwords) {
+  for (const type of ['spell', 'blank']) {
+    const target = type === 'blank' ? dict[k].ex[3] || k : k
+    const other = spellingVariants.get(target)
+    if (!other && !/[-.]/.test(target)) continue
+    const text = front({ k, type })
+    assert.equal(expectedAnswer({ k, type }), target)
+    assert.ok(text.includes(target.length + ' 个'), k)
+    if (other) {
+      variants++
+      if (target.length === other.length)
+        assert.ok([...target].some((letter, i) => letter !== other[i] &&
+          text.includes((i === target.length - 1 ? '末字母' : '第 ' + (i + 1) + ' 位') + ' ' + letter)), k)
+    }
+    if (/[-.]/.test(target)) {
+      punctuation++
+      const mark = target.includes('.') ? '.' : '-'
+      const count = target.split(mark).length - 1
+      assert.ok(text.includes('含 ' + count + ' 个' + (mark === '.' ? '英文句点 .' : '连字符 -')), k)
+    }
+  }
+}
+assert.equal(punctuation, 32)
+assert.ok(front(item('gray')).includes('第 3 位 a'))
+assert.ok(front(item('grey')).includes('第 3 位 e'))
+assert.ok(front(item('theatre')).includes('末字母 e'))
+assert.ok(front(item('kilometre')).includes('第 8 位 r'))
+assert.ok(front({ k: 'defense', type: 'spell' }).includes('第 6 位 s'))
+assert.ok(front({ k: 'ice-cream', type: 'spell' }).includes('含 1 个连字符 -'))
+for (const type of ['spell', 'blank']) assert.ok(!front({ k: 'a', type }).includes('首字母'))
+for (const k of ['goodby', 'cigaret', 'vitamine', 'apologise', 'gramme', 'reflexion', 'attent']) {
+  const other = spellingVariants.get(k)
+  assert.ok(dict[k].zh.includes(other))
+  for (const type of ['spell', 'back', 'choose', 'meaning']) {
+    const choices = ['choose', 'meaning'].includes(type) ? [k, 'apple'] : undefined
+    const question = front({ k, type, choices })
+    const [prompt, options] = question.split('<div class="choices">')
+    assert.ok(!(type === 'meaning' ? options : prompt).includes(other), k + ' ' + type)
+  }
+  assert.ok(dict[k].zh.includes(other), 'answer-side gloss retained')
+}
+const fullPrompt = front(item('gray'))
+const peers = { blank: [], spell: [] }
+context.starter = { peers: { gray: peers } }
+assert.equal(front(item('gray')), fullPrompt)
+assert.equal(peers.blank.length, 0)
+context.starter = null
+console.log('PASS', variants, 'variant spelling prompts and', punctuation, 'punctuation prompts')
 
 // A Latin spelling embedded in Chinese must not disclose the answer.
 const cn = dict.onion.ex[1]

@@ -43,7 +43,7 @@ def action(page, name):
 
 
 def read_state(page):
-    return page.evaluate("async()=> (await import('./storage.js?v=37recall5')).load()")
+    return page.evaluate("async()=> (await import('./storage.js?v=37memory3')).load()")
 
 
 def ready(page):
@@ -55,8 +55,8 @@ def ready(page):
 
 def state_fixture(page, key):
     page.evaluate("""async key=>{
-      const {initial, record} = await import('./engine.js?v=37recall5')
-      const {load, save} = await import('./storage.js?v=37recall5')
+      const {initial, record} = await import('./engine.js?v=37memory3')
+      const {load, save} = await import('./storage.js?v=37memory3')
       await load()
       const state = initial()
       record(state,key,1)

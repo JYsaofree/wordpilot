@@ -17,11 +17,12 @@ const context = {
   // Present the hard cases first and take the whole dictionary as fallback.
   shuffle: list => list, keys: () => headwords, page: 'home', go: () => {}, persist: () => {},
 }
-const { canDistract, answerChoices, needsNewChoices, needsDictionary, resume } = runInNewContext([
+const { canDistract, answerChoices, needsNewChoices, needsDictionary, start, resume } = runInNewContext([
   block('function senses(', 'function retrieval('),
+  block('function start(mode', 'function begin('),
   block('function resume()', 'function current()'),
   block('function needsDictionary(', 'let actionId ='),
-  '({ canDistract, answerChoices, needsNewChoices, needsDictionary, resume })',
+  '({ canDistract, answerChoices, needsNewChoices, needsDictionary, start, resume })',
 ].join('\n'), context)
 
 const byDefinition = new Map(), byMeaning = new Map()
@@ -102,3 +103,61 @@ const previous = JSON.stringify(session.items)
 resume()
 assert.equal(JSON.stringify(session.items), previous)
 console.log('PASS', checked, 'choice sets,', identical, 'identical English definitions and', shared, 'shared Chinese sense pairs excluded')
+
+// The second word of this small custom book would also be picked immediately
+// by the full-dictionary fallback, so both sources must respect the exclusion.
+s.session = null
+s.book = 'custom'
+const pair = ['achieve', 'improve']
+s.cards = { achieve: { skipped: false }, improve: { skipped: false } }
+context.keys = context.studied = () => pair
+context.begin = (mode, items) => { s.session = { mode, items, index: 0, results: [] } }
+start('stage')
+const [choice, spelling] = s.session.items
+assert.equal(choice.type, 'choose')
+assert.equal(spelling.type, 'spell')
+assert.equal(spelling.k, 'improve')
+assert.ok(choice.choices.includes('achieve'))
+assert.equal(new Set(choice.choices).size, 4)
+assert.ok(!choice.choices.includes(spelling.k))
+assert.equal(needsDictionary('resume'), false)
+
+// Only repair unanswered choices. The starter must fetch the dictionary
+// before replacing a stale distractor, once, without disturbing feedback.
+const exposed = () => ({ k: 'achieve', type: 'choose', choices: ['achieve', 'improve', 'focus', 'explore'] })
+assert.equal(needsNewChoices(exposed()), false)
+s.session = { mode: 'stage', items: [exposed(), exposed(), exposed(), spelling],
+  results: [2], index: 1, feedback: { grade: 2 } }
+assert.equal(needsDictionary('daily'), true)
+assert.equal(needsDictionary('resume'), true)
+resume()
+const repaired = s.session.items
+assert.deepEqual(repaired[0], exposed())
+assert.deepEqual(repaired[1], exposed())
+assert.equal(new Set(repaired[2].choices).size, 4)
+assert.ok(!repaired[2].choices.includes(spelling.k))
+assert.equal(needsDictionary('resume'), false)
+const snapshot = JSON.stringify(s.session)
+resume()
+assert.equal(JSON.stringify(s.session), snapshot)
+console.log('PASS stage tests withhold spelling answers in the book, fallback pool and resumed choices')
+
+// A choice such as "achievement" still spells the whole answer "achieve".
+// Challenge both fresh draws and restored options with this ordering.
+s.session = null
+const trio = ['improve', 'achieve', 'achievement']
+s.cards.achievement = { skipped: false }
+context.studied = context.keys = () => trio
+start('stage')
+const first = s.session.items[0]
+assert.equal(first.k, 'improve')
+assert.equal(s.session.items[1].k, 'achieve')
+assert.equal(new Set(first.choices).size, 4)
+assert.ok(!first.choices.some(k => k.includes('achieve')), 'visible derivative leak')
+first.choices = ['improve','achievement','focus','explore']
+assert.equal(needsDictionary('resume'), true)
+resume()
+assert.ok(!first.choices.some(k => k.includes('achieve')))
+assert.equal(needsDictionary('resume'), false)
+assert.ok(!s.session.items[1].assisted)
+console.log('PASS derived distractor excluded from fresh and restored questions')

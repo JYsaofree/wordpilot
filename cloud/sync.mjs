@@ -1,4 +1,6 @@
 // Public contract for the offline-first Yaji v1 engine. Use one serialized queue per account and device.
+import { nextCard, record } from '../engine.js?v=37memory3'
+
 const settings = ['book', 'goal', 'batch', 'theme', 'accent', 'voice', 'order', 'autoplay']
 const maps = { custom: 'custom', card: 'cards', note: 'notes', day: 'days' }
 const counters = ['new', 'review', 'correct', 'answers', 'seconds', 'skips']
@@ -17,6 +19,44 @@ function canonical(x) {
   return x
 }
 const equal = (x, y) => JSON.stringify(canonical(x)) === JSON.stringify(canonical(y))
+
+// A drill that changed only its timestamp can coexist with another drill or
+// a provable single due answer. Replay it to check the seven-day observation.
+// Daily counters are separate deltas and must never be replayed into the queue.
+function mergeDrill(base, mine, theirs) {
+  if (!base || base.skipped || base.interval < 7 || !mine || !theirs) return
+  // A third device may have credited a restored skip without changing its
+  // schedule. Keep that credit when comparing and replaying the two plans.
+  if (base.newCounted === false && mine.newCounted === false && theirs.newCounted === true) {
+    base = { ...base, newCounted: true }
+    mine = { ...mine, newCounted: true }
+  }
+  const onlyDrill = (c) => Number.isSafeInteger(c.drillAt) &&
+    c.drillAt > Math.max(base.gradedAt || 0, base.drillAt || 0) &&
+    equal(c, { ...base, drillAt: c.drillAt })
+  const localDrill = onlyDrill(mine), remoteDrill = onlyDrill(theirs)
+  if (localDrill && remoteDrill) return mine.drillAt > theirs.drillAt ? mine : theirs
+  if (!localDrill && !remoteDrill) return
+  const [drill, graded] = localDrill ? [mine, theirs] : [theirs, mine]
+  const { gradedAt, dueTest } = graded
+  if (!dueTest || dueTest.date === base.dueTest?.date ||
+      !Number.isSafeInteger(gradedAt) || gradedAt < base.due ||
+      gradedAt >= 8640000000000000 || ![0, 1, 2].includes(graded.lastGrade)) return
+  const replay = (prior) => {
+    const item = { k: 'word', type: 'spell', hint: dueTest.hint }
+    const session = { mode: 'review', index: 0, items: [item] }
+    const state = { cards: { word: prior }, days: {}, session }
+    record(state, item.k, dueTest.correct ? 2 : graded.lastGrade, gradedAt)
+    return state.cards.word
+  }
+  if (!equal(replay(base), graded)) return
+  // Earlier practice can disqualify a week check. Later practice belongs
+  // to the next interval. Never silently change the grade or its schedule.
+  const later = drill.drillAt > gradedAt
+  const merged = later ? nextCard(graded, 2, drill.drillAt, { type: 'card' }, 'recall') : replay(drill)
+  const field = later ? 'drillAt' : 'weekCheck'
+  if (equal({ ...merged, [field]: graded[field] }, graded)) return merged
+}
 
 // Older cards lack introduction metadata. Keep their existing sync behavior.
 const countedNew = (card) => card && (card.newCounted ?? !card.skipped)
@@ -99,12 +139,16 @@ export function createBridge({ initial, validate }, dictionary) {
     // the first time locally. Equal cards never reach conflict handling.
     // Count both answers but only the remote introduction, even across days.
     const sharedFirsts = new Map()
+    // Track local introduction deltas outside the wire payload. A conflict
+    // may replace the card's first date or rebase it more than once.
+    const pendingFirsts = {}
     for (const [id, { kind, key, value }] of after) {
       if (before.has(id) && equal(before.get(id).value, value)) continue
-      if (since && kind === 'card' && !before.has(id) && countedNew(value)) {
+      if (mode === 'edit' && kind === 'card' && !before.has(id) && countedNew(value)) {
         const other = remote.get(id)?.value
         if (countedNew(other))
           sharedFirsts.set(value.first, (sharedFirsts.get(value.first) || 0) + 1)
+        else pendingFirsts[id] = value.first
       }
       if (kind === 'day' && mode === 'edit') {
         const prior = before.get(id)?.value || {}
@@ -117,8 +161,15 @@ export function createBridge({ initial, validate }, dictionary) {
         delta.new = Math.max(0, delta.new - (sharedFirsts.get(key) || 0))
         if (Object.values(delta).some((n) => n > 0))
           ops.push({ kind, key, op: 'add', value: delta })
-      } else if (!equal(remote.get(id)?.value, value))
-        ops.push({ kind, key, base: base(id), value })
+      } else if (!equal(remote.get(id)?.value, value)) {
+        // A deferred pull may already contain the competing edit. The view
+        // captured before that pull is the common ancestor, not the new row.
+        const row = rep.rows[id]
+        const merged = since && mode === 'edit' && kind === 'card' && row &&
+          equal(row.value, remote.get(id)?.value) && mergeDrill(before.get(id)?.value, value, row.value)
+        if (!merged) ops.push({ kind, key, base: base(id), value })
+        else if (!equal(merged, row.value)) ops.push({ kind, key, base: row.rev, value: merged })
+      }
     }
     for (const [id, { kind, key }] of before) {
       if (!after.has(id)) {
@@ -169,7 +220,7 @@ export function createBridge({ initial, validate }, dictionary) {
       groups.length <= 600 && wireBytes + 2 * groups.length + 1 <= 8 * 1024 * 1024
     const tx = groups.length && (mode === 'import' || Object.keys(refs).length || atomicEdit)
       ? { firstImport: mode === 'import', refs } : null
-    return { ...rep, tx, pending: groups, ready: !groups.length }
+    return { ...rep, tx, pending: groups, pendingFirsts, ready: !groups.length }
   }
   return { stage, current, restore }
 }
@@ -217,19 +268,35 @@ export async function exchange(start, api, persist) {
       const batch = groups.find((g) => g.some((x) => x.kind === a.kind && x.key === a.key))
       const mine = batch?.find((x) => x.kind === a.kind && x.key === a.key)
       if (!mine) throw Error('Invalid conflict response')
-      // Both learners answered, but only the first device introduced this
-      // word. The rejected batch has not committed and can still be changed.
-      if (
-        mine.kind === 'card' &&
-        mine.base === 0 &&
-        !r.rows[slot(mine.kind, mine.key)] &&
-        countedNew(mine.value) &&
-        countedNew(a.value)
-      ) {
-        const day = r.pending
-          .flat()
-          .find((x) => x.kind === 'day' && x.op === 'add' && x.key === mine.value.first)
-        if (day?.value.new > 0) day.value.new--
+      // Never infer a common base for imports, restores, unseen revisions or
+      // a second race after rebasing. Persist the replacement before retry.
+      const row = r.rows[slot(mine.kind, mine.key)]
+      const merged = mine.kind === 'card' && row && mine.base === row.rev &&
+        Number.isSafeInteger(a.rev) && a.rev > row.rev &&
+        r.pending.some(g => g.some(x => x.kind === 'day' && x.op === 'add' && x.value.answers)) &&
+        mergeDrill(row.value, mine.value, a.value)
+      if (merged) {
+        mine.value = merged
+        mine.base = a.rev
+        if (!equal(mine.value, a.value)) {
+          await persist(copy(r))
+          continue
+        }
+      }
+      // A third device can introduce the word while a skip conflict waits.
+      // Deduct the original local credit once, even if we now have a new base
+      // or a matching plan. Older persisted queues lack this bookkeeping.
+      if (mine.kind === 'card' && countedNew(a.value)) {
+        const id = slot(mine.kind, mine.key)
+        const first = r.pendingFirsts ? r.pendingFirsts[id] :
+          mine.base === 0 && !row && countedNew(mine.value) && mine.value.first
+        if (first) {
+          const day = r.pending.flat().find(
+            (x) => x.kind === 'day' && x.op === 'add' && x.key === first,
+          )
+          if (day?.value.new > 0) day.value.new--
+          if (r.pendingFirsts) delete r.pendingFirsts[id]
+        }
       }
       r.conflict = {
         kind: a.kind,
@@ -257,6 +324,7 @@ export async function exchange(start, api, persist) {
     r.ready = false
     await persist(copy(r))
   }
+  delete r.pendingFirsts
   // A push receipt is not a read cursor. Other devices may have written in between.
   for (let page = 0; page < 500; page++) {
     const a = await api.rpc('yaji_pull', { p_after: r.cursor, p_limit: 200 })
