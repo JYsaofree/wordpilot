@@ -235,6 +235,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
         if (!gesture) rail.classList.remove('hovering')
       })
       rail.addEventListener('keydown', (e) => {
+        if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
         const i = buttons.indexOf(e.target)
         if (i < 0) return
         const dest = {ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:buttons.length-1}[e.key]
@@ -762,7 +763,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     clearLight()
     if (immediate) {
       finishNavigation()
-      if (interrupted && from === to) animate(main,[first,{opacity:1,transform:'none'}],150)
+      if (interrupted && from === to) entrance = animate(main,[first,{opacity:1,transform:'none'}],150)
       return
     }
     if (to==='study' && dock) animate(dock,[
@@ -780,14 +781,20 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
       first, {opacity:.58, transform:offset}
     ], {duration:45, fill:'forwards', easing:'ease-out'})
     departure = animation
+    // Wait for a paint opportunity and the short exit in parallel. A slow
+    // frame may already have consumed the entire exit duration.
+    let painted = false
+    let exited = false
+    const commit = () => {
+      if (departure === animation) finishNavigation()
+    }
+    requestAnimationFrame(() => setTimeout(() => {
+      painted = true
+      if (exited) commit()
+    }, 0))
     afterExit(animation, 46, () => {
-      // Let the outgoing frame reach the screen before building the next page.
-      // Under CPU pressure the exit timer can otherwise run before that paint.
-      const commit = () => {
-        if (departure === animation) finishNavigation()
-      }
-      if (document.hidden || reduced.matches) commit()
-      else requestAnimationFrame(() => setTimeout(commit, 0))
+      exited = true
+      if (painted || document.hidden || reduced.matches) commit()
     })
   }
   function enter(from, to, garden) {
