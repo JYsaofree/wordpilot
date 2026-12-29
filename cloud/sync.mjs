@@ -85,8 +85,17 @@ export function createBridge({ initial, validate }, dictionary) {
       return rev
     }
     const ops = []
+    // A deferred pull can already contain a card the learner just saw for
+    // the first time locally. Equal cards never reach conflict handling.
+    // Count both answers but only the remote introduction, even across days.
+    const sharedFirsts = new Map()
     for (const [id, { kind, key, value }] of after) {
       if (before.has(id) && equal(before.get(id).value, value)) continue
+      if (since && kind === 'card' && !before.has(id) && !value.skipped) {
+        const other = remote.get(id)?.value
+        if (other && !other.skipped)
+          sharedFirsts.set(value.first, (sharedFirsts.get(value.first) || 0) + 1)
+      }
       if (kind === 'day' && mode === 'edit') {
         const prior = before.get(id)?.value || {}
         const delta = Object.fromEntries(
@@ -94,6 +103,8 @@ export function createBridge({ initial, validate }, dictionary) {
         )
         if (Object.values(delta).some((n) => n < 0) || delta.correct > delta.answers)
           throw Error('统计回退需先预览恢复')
+        // flatten emits cards before daily counters.
+        delta.new = Math.max(0, delta.new - (sharedFirsts.get(key) || 0))
         if (Object.values(delta).some((n) => n > 0))
           ops.push({ kind, key, op: 'add', value: delta })
       } else if (!equal(remote.get(id)?.value, value))
