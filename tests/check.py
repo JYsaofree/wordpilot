@@ -274,7 +274,10 @@ with sync_playwright() as pw, TemporaryDirectory(prefix="yaji-check-") as profil
     assert page.locator(".note span").text_content() == note
     click("advance")
     assert not state()["cards"]["achieve"]["error"]
-    page.clock.fast_forward(86400000)
+    # Change the calendar without running a day's worth of animation timers.
+    tomorrow = page.evaluate("Date.now()") + 86400000
+    page.clock.set_system_time(datetime.fromtimestamp(tomorrow / 1000, timezone.utc))
+    assert page.evaluate("Date.now()") >= tomorrow
     click("go home")
     has("开始复习")
     click("go practice")
