@@ -18,6 +18,9 @@ function canonical(x) {
 }
 const equal = (x, y) => JSON.stringify(canonical(x)) === JSON.stringify(canonical(y))
 
+// Older cards lack introduction metadata. Keep their existing sync behavior.
+const countedNew = (card) => card && (card.newCounted ?? !card.skipped)
+
 // The v1 RPC reserves "prototype", a real CET word. Use a namespaced
 // wire key. Custom book membership for this built-in word is boolean.
 const prototypeKey = 'word:prototype'
@@ -91,9 +94,9 @@ export function createBridge({ initial, validate }, dictionary) {
     const sharedFirsts = new Map()
     for (const [id, { kind, key, value }] of after) {
       if (before.has(id) && equal(before.get(id).value, value)) continue
-      if (since && kind === 'card' && !before.has(id) && !value.skipped) {
+      if (since && kind === 'card' && !before.has(id) && countedNew(value)) {
         const other = remote.get(id)?.value
-        if (other && !other.skipped)
+        if (countedNew(other))
           sharedFirsts.set(value.first, (sharedFirsts.get(value.first) || 0) + 1)
       }
       if (kind === 'day' && mode === 'edit') {
@@ -213,10 +216,8 @@ export async function exchange(start, api, persist) {
         mine.kind === 'card' &&
         mine.base === 0 &&
         !r.rows[slot(mine.kind, mine.key)] &&
-        mine.value &&
-        !mine.value.skipped &&
-        a.value &&
-        !a.value.skipped
+        countedNew(mine.value) &&
+        countedNew(a.value)
       ) {
         const day = r.pending
           .flat()
