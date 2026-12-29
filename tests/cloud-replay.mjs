@@ -104,6 +104,78 @@ for (const choice of ['same', 'mine', 'theirs']) {
   })
 }
 
+for (const deferred of [false, true]) {
+  for (const side of ['phone', 'desk']) {
+    for (const answerAfterRestore of [false, true]) {
+      test(`restored skipped card keeps unrelated new-word credit: ${deferred}, ${side}, ${answerAfterRestore}`, async () => {
+        const [a, b] = fixture()
+        const phone = await a.open()
+        const desk = await b.open()
+        const learn = (s, device) => {
+          engine.record(s, 'apple', device === side ? 'skip' : 2, start)
+          if (device === side) {
+            s.cards.apple.skipped = false
+            s.cards.apple.due = start
+            if (answerAfterRestore) engine.record(s, 'apple', 2, start)
+          }
+          if (device === 'desk') engine.record(s, 'pear', 2, start)
+        }
+        await edit(phone, s => learn(s, 'phone'))
+        await phone.sync()
+        if (deferred) assert.equal(await desk.sync({ safe: () => false }), 'deferred')
+        await edit(desk, s => learn(s, 'desk'))
+        desk.close()
+        const resumed = await b.open()
+        if (await resumed.sync() === 'conflict') await resumed.sync({ choice: 'mine' })
+        await phone.sync()
+        assert.equal(phone.current.days[day].new, 2)
+        assert.equal(phone.current.days[day].answers, answerAfterRestore ? 3 : 2)
+        assert.deepEqual(phone.current.days, resumed.current.days)
+      })
+    }
+  }
+}
+
+for (const deferred of [false, true]) {
+  test(`skipping after a counted introduction retains deduplication: ${deferred}`, async () => {
+    const [a, b] = fixture()
+    const phone = await a.open()
+    const desk = await b.open()
+    await edit(phone, s => {
+      engine.record(s, 'apple', 2, start)
+      engine.record(s, 'apple', 'skip', start)
+    })
+    await phone.sync()
+    if (deferred) await desk.sync({ safe: () => false })
+    await edit(desk, s => {
+      engine.record(s, 'apple', 2, start)
+      engine.record(s, 'apple', 'skip', start)
+      engine.record(s, 'pear', 2, start)
+    })
+    await desk.sync()
+    await phone.sync()
+    assert.equal(phone.current.days[day].new, 2)
+    assert.equal(phone.current.days[day].answers, 3)
+    assert.equal(phone.current.days[day].skips, 2)
+  })
+}
+
+test('legacy cards without introduction metadata retain the existing sync path', async () => {
+  const [a, b] = fixture()
+  const phone = await a.open()
+  const desk = await b.open()
+  for (const device of [phone, desk]) {
+    await edit(device, s => {
+      engine.record(s, 'apple', 2, start)
+      delete s.cards.apple.newCounted
+    })
+    await device.sync()
+  }
+  await phone.sync()
+  assert.equal(phone.current.days[day].new, 1)
+  assert.equal(phone.current.days[day].answers, 2)
+})
+
 for (const choice of ['mine', 'theirs']) {
   test('lost receipt, further study and a restarted note conflict: ' + choice, async () => {
     const [a, b] = fixture()

@@ -214,6 +214,8 @@ export function record(s, key, grade, now = Date.now()) {
   const item = current?.k === key ? current : undefined
   const mode = s.session?.mode
   const card = nextCard(old, grade, now, item, mode)
+  // A skipped first encounter never increments new, even if restored later.
+  if (!old) card.newCounted = grade !== 'skip'
   if (grade !== 'skip') {
     if (old && !old.skipped && old.due <= now && card.due !== old.due) stats.review++
     stats.answers++
@@ -349,6 +351,7 @@ export function validate(s, dict) {
     )
     if (c.gradedAt !== undefined) check(count(c.gradedAt))
     if (c.lastGrade !== undefined) check([0, 1, 2, 'skip'].includes(c.lastGrade))
+    if (c.newCounted !== undefined) check(typeof c.newCounted === 'boolean')
     if (c.dueTest !== undefined)
       check(obj(c.dueTest) && date(c.dueTest.date) && typeof c.dueTest.correct === 'boolean' &&
         typeof c.dueTest.hint === 'boolean')
