@@ -909,24 +909,35 @@ function practice() {
       .join('')}</div>`
 }
 
-function answerChoices(key, type, book) {
+// Compare individual senses, not substrings. "聪明的，精明的" overlaps
+// "聪明的，漂亮的", while "火车" and "车" remain distinct.
+function senses(zh) {
+  return zh.replace(/^[a-z]+\.\s*/gim, '')
+    .replace(/[（(][^）)\n]*[）)]/g, '')
+    .split(/[,，、;；\n]/).map(text => text.trim()).filter(Boolean)
+}
+function canDistract(key, k, type) {
   const target = word(key)
+  const candidate = word(k)
+  if (target.syn?.includes(k) || candidate.syn?.includes(key)) return false
+  if (type === 'listen') return listeningDistractor(key, k, dict, uk)
+  if (target.en && candidate.en?.[1] === target.en[1]) return false
+  if (type === 'definition' &&
+      (candidate.en?.[0] !== target.en[0] || target.en[1].toLowerCase().includes(k))) return false
+  const meanings = new Set(senses(type === 'choose' ? short(key) : target.zh))
+  return !senses(type === 'meaning' ? short(k) : candidate.zh).some(text => meanings.has(text))
+}
+function needsNewChoices({ k, type, choices }) {
+  return ['listen', 'choose', 'meaning', 'definition'].includes(type) &&
+    choices.some(other => other !== k && !canDistract(k, other, type))
+}
+function answerChoices(key, type, book) {
   const options = [key]
   const meanings = new Set([short(key)])
   function collect(candidates) {
     for (const k of shuffle(candidates)) {
       if (options.length === 4) break
-      if (meanings.has(short(k))) continue
-      const candidate = word(k)
-      if (target.syn?.includes(k) || candidate.syn?.includes(key)) continue
-      if (
-        type === 'definition' &&
-        (candidate.en?.[0] !== target.en[0] ||
-          candidate.en[1] === target.en[1] ||
-          target.en[1].toLowerCase().includes(k))
-      )
-        continue
-      if (type === 'listen' && !listeningDistractor(key, k, dict, uk)) continue
+      if (meanings.has(short(k)) || !canDistract(key, k, type)) continue
       options.push(k)
       meanings.add(short(k))
     }
@@ -936,12 +947,22 @@ function answerChoices(key, type, book) {
   return shuffle(options)
 }
 
+// A different inflection can give away the word, e.g. "baked ... ____".
+// Field 1 is metadata about the base form, not a spelling.
+function clozeLeak(k, target, text) {
+  const forms = (word(k).forms || '').split('/')
+    .filter(part => part && !part.startsWith('1:'))
+    .map(part => part.slice(2).toLowerCase())
+  const lower = text.toLowerCase()
+  return [k, target, ...forms].some(v => v && lower.includes(v) && exampleMatch(text, v))
+}
+
 function retrieval(k, prior) {
   const ex = word(k).ex
   if (ex && prior !== 'blank') {
     const { before, after, target } = sentence(k)
     const rest = before + ' ' + after
-    if (![k, target].some((v) => exampleMatch(rest, v))) return { k, type: 'blank' }
+    if (!clozeLeak(k, target, rest)) return { k, type: 'blank' }
   }
   return { k, type: 'spell' }
 }
@@ -1030,7 +1051,13 @@ function start(mode, replace = false) {
     definition: 'definition',
   }
   const items = pool.slice(0, size).map((k, i) => {
-    if (mode === 'retry' || mode === 'review') return retrieval(k)
+    // Alternate the sentence with unaided spelling on established cards.
+    // Only choose when creating a new session, so drafts never switch form.
+    if (mode === 'review') {
+      const streak = s.cards[k].streak
+      return streak >= 2 && streak % 2 === 0 ? { k, type: 'spell' } : retrieval(k)
+    }
+    if (mode === 'retry') return retrieval(k)
     const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
     const item = { k, type }
     if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
@@ -1051,13 +1078,14 @@ function resume() {
   const { items, index, feedback, book } = s.session
   let repaired = false
   for (const item of items.slice(feedback ? index + 1 : index)) {
-    if (item.type === 'blank' && retrieval(item.k).type === 'spell') {
+    // Do not switch the expected form while the learner has a draft.
+    if (item.type === 'blank' && !(item === items[index] && s.session.draft) &&
+        retrieval(item.k).type === 'spell') {
       item.type = 'spell'
       repaired = true
     }
-    if (item.type !== 'listen') continue
-    if (item.choices.some((k) => k !== item.k && !listeningDistractor(item.k, k, dict, uk))) {
-      item.choices = answerChoices(item.k, 'listen', keys(book || s.book))
+    if (needsNewChoices(item)) {
+      item.choices = answerChoices(item.k, item.type, keys(book || s.book))
       repaired = true
     }
   }
@@ -1217,6 +1245,16 @@ function distinguish(target, others) {
   }
   return { text: parts.join(' · '), initial: initial || parts.length >= target.length }
 }
+function clozeContext(k, { before, after, target }, ambiguous) {
+  // Very short prompts like "I like ____" need a meaning even when no
+  // other dictionary example happens to use that exact wording.
+  const words = (before + ' ' + after).match(/[a-z]+(?:['’-][a-z]+)*|\d+/gi)
+  if (!ambiguous && words?.length > 3) return ''
+  const translation = word(k).ex[1]
+  // Chinese adjacent to a Latin word should still delimit its spelling.
+  if (!translation || clozeLeak(k, target, translation.replace(/[^\x00-\x7f]/g, ' '))) return ''
+  return `<div class="questionContext">${esc(translation)}</div>`
+}
 function front(item) {
   const { k, type, choices } = item,
     w = word(k)
@@ -1241,7 +1279,7 @@ function front(item) {
   const note = others.length ? distinguish(cloze?.target || k, others) : null
   const prompt = cloze
     ? `<h2 lang="en">${esc(cloze.before)}<span class="plain">______</span>${esc(cloze.after)}</h2>
-       ${note ? `<div class="questionContext">${esc(w.ex[1])}</div>` : ''}
+       ${clozeContext(k, cloze, !!note)}
        <small>还原原句 · ${note?.text || cloze.target.length + ' 个字符'}${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
     : `<h2>${esc(meaning)}</h2>${note ? `<small>${note.text}</small>` : ''}`
   return `<div class="question" id="questionPrompt">${prompt}</div>
@@ -1255,12 +1293,12 @@ function gradeButtons(k) {
     .map((v, i) => {
       const old = s.cards[k]
       const now = Date.now()
-      const next = nextCard(old, i, now)
-      const early = old && next.due === old.due && old.due > now
+      const next = nextCard(old, i, now, current(), s.session.mode)
+      const held = old && next.due === old.due
       const delay = Math.ceil((next.due - now) / 60000)
       return btn(
         'grade ' + i,
-        `<span><kbd>${i + 1}</kbd>${v}</span><small>${next.skipped ? '保持熟词' : early ? '保持原计划' : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
+        `<span><kbd>${i + 1}</kbd>${v}</span><small>${next.skipped ? '保持熟词' : held ? (old.due > now ? '保持原计划' : '仍需复习') : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
         'grade grade' + i,
       )
     })
@@ -1273,7 +1311,8 @@ function feedbackText(item) {
   if (answer?.grade === undefined) return ''
   if (answer.grade === 2) {
     const next = s.cards[item.k].due
-    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.hint ? '提示后答对' : '回答正确'}${next ? ' · ' + when(next) + ' 再见' : ''}</div>`
+    const plan = !next ? '' : next <= Date.now() ? ' · 仍需复习' : ' · ' + when(next) + ' 再见'
+    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.hint ? '提示后答对' : '回答正确'}${plan}</div>`
   }
   if (!['spell', 'blank'].includes(item.type)) {
     return `<div role="status" class="feedback bad">再记一次${answer.given ? ' · 你选了 ' + esc(answer.given) : ''}</div>`
@@ -1662,7 +1701,7 @@ function stats() {
       ${tested.length ? `<div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
       <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '本次均使用了提示'}${independent.length && tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
         : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${countDue() ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
-      <details><summary>如何统计？</summary><small>每个到期词只看今天第一次作答。</small>
+      <details><summary>如何统计？</summary><small>每个词到期后，只看今天第一次拼写或填空，回练除外。错词和模糊词要在到期后独立答对才移出。复习时用提示答对也算通过，按「模糊」安排下次复习。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
     </section>
     <div class="two insights">
@@ -2293,8 +2332,11 @@ function needsDictionary(cmd, mode) {
   if (['mail', 'searchAll', 'list', 'add', 'related', 'weakPractice'].includes(cmd))
     return true
   if (cmd === 'retry') return reviewItems().some(item => !Object.hasOwn(dict, item.k))
-  if (cmd === 'resume' || (cmd === 'daily' && s.session))
-    return s.session.items.some(item => item.type === 'listen' || !Object.hasOwn(dict, item.k))
+  if (cmd === 'resume' || (cmd === 'daily' && s.session)) {
+    const { items, index, feedback } = s.session
+    return items.some((item, i) => item.type === 'listen' || !Object.hasOwn(dict, item.k) ||
+      (i >= (feedback ? index + 1 : index) && needsNewChoices(item)))
+  }
   if (cmd === 'daily') {
     const due = dueList(s)
     if (due.length) return s.book === 'custom' || due.slice(0, s.batch).some(k => !Object.hasOwn(dict, k))

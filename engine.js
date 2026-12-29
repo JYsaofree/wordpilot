@@ -62,7 +62,11 @@ export function schedule(old, grade, now = Date.now()) {
   const ease = Math.max(1.3, Math.min(3, card.ease + [-0.2, -0.15, 0.05][grade]))
   const next = { ...card, skipped: false, ease, last: today }
   if (grade === 0) {
-    return { ...next, streak: 0, misses: card.misses + 1, interval: 0, due: now + 600000 }
+    const due = now + 600000
+    return {
+      ...next, streak: 0, misses: card.misses + 1, interval: 0,
+      due: card.due > now ? Math.min(card.due, due) : due,
+    }
   }
   // Partial recall of a new word needs a shorter learning step. For
   // established cards reduce the interval, keeping an earlier pending review.
@@ -87,10 +91,28 @@ export function schedule(old, grade, now = Date.now()) {
   }
 }
 
+function independentPrompt(item, mode) {
+  return mode !== 'retry' && (item?.type === 'spell' || item?.type === 'blank')
+}
+
 // A correct extra drill affects practice totals, never the formal deadline.
-export function nextCard(old, grade, now = Date.now()) {
-  if (grade === 2 && old && (old.skipped || old.due > now)) return { ...old }
-  return schedule(old, grade, now)
+// A weak card still needs retrieval if the retry or a choice ran past due.
+export function nextCard(old, grade, now = Date.now(), item, mode) {
+  if (grade === 2 && old) {
+    const weak = old.error || old.lastGrade === 1
+    if (old.skipped || old.due > now || (weak && item && !independentPrompt(item, mode)))
+      return { ...old }
+  }
+  // Keep the actual answer for the report. Assisted recall uses the existing
+  // partial-recall step, including the weak-word flag and next deadline.
+  const rating = grade === 2 && item?.hint ? 1 : grade
+  const card = schedule(old, rating, now)
+  card.error = rating === 0 || (rating === 1 && !!old?.error)
+  if (item) {
+    card.gradedAt = now
+    card.lastGrade = rating
+  }
+  return card
 }
 
 export function newWords(s, keys, dict) {
@@ -188,25 +210,22 @@ export function record(s, key, grade, now = Date.now()) {
   const old = s.cards[key]
   if (grade === 'skip') stats.skips = (stats.skips || 0) + 1
   else if (!old) stats.new++
-  else if (!old.skipped && old.due <= now) stats.review++
-  const mistake = grade === 0
-  const card = nextCard(old, grade, now)
+  const current = s.session?.items[s.session.index]
+  const item = current?.k === key ? current : undefined
+  const mode = s.session?.mode
+  const card = nextCard(old, grade, now, item, mode)
   if (grade !== 'skip') {
+    if (old && !old.skipped && old.due <= now && card.due !== old.due) stats.review++
     stats.answers++
     if (grade === 2) stats.correct++
   }
-  card.error = mistake || (grade === 1 && !!old?.error)
-  const item = s.session?.items[s.session.index]
-  if (item?.k === key) {
-    card.gradedAt = now
-    card.lastGrade = grade
-    if (s.session.mode === 'review' && !old?.skipped && old?.due <= now &&
-        !['card', 'back'].includes(item.type)) {
-      item.dueTest = true
-      const date = day(0, now)
-      if (card.dueTest?.date !== date)
-        card.dueTest = { date, correct: grade === 2, hint: !!item.hint }
-    }
+  // A due spelling or cloze drill asks for the same recall as review.
+  // Keep retry results separate and never overwrite today's first test.
+  if (independentPrompt(item, mode) && !old?.skipped && old?.due <= now) {
+    item.dueTest = true
+    const date = day(0, now)
+    if (card.dueTest?.date !== date)
+      card.dueTest = { date, correct: grade === 2, hint: !!item.hint }
   }
   s.cards[key] = card
 }
