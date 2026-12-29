@@ -81,7 +81,7 @@ export async function starterVocabulary(state, canonical) {
 
 async function loadStarter(state, canonical, batch) {
   const { heads, clips, chunkSize, chunks, sample } =
-    await verifiedAsset('./data/starter.json?v=37recall3', release.starter, 'high', 'json', batch)
+    await verifiedAsset('./data/starter.json?v=37recall4', release.starter, 'high', 'json', batch)
   const index = Object.create(null)
   const words = Object.create(null)
   const ipa = Object.create(null)
@@ -114,7 +114,7 @@ async function loadStarter(state, canonical, batch) {
   }
   if (needed.size > 10) return null
   await Promise.all(Array.from(needed, async id => {
-    const path = './data/cards-' + id + '.json?v=37recall3'
+    const path = './data/cards-' + id + '.json?v=37recall4'
     include(await verifiedAsset(path, chunks[id], 'high', 'json', batch))
   }))
   return { index, words, ipa, peers, clips }

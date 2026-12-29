@@ -16,15 +16,15 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=37recall3'
-import * as guest from './storage.js?v=37recall3'
-import * as engine from './engine.js?v=37recall3'
-import { fullVocabulary, starterVocabulary } from './startup.js?v=37recall3'
-import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37recall3'
-import { createPanel } from './cloud/panel.mjs?v=37recall3'
-import { YajiBuddy, YajiField } from './buddy.js?v=37recall3'
-import { installTide } from './tide.js?v=37recall3'
-import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37recall3'
+} from './engine.js?v=37recall4'
+import * as guest from './storage.js?v=37recall4'
+import * as engine from './engine.js?v=37recall4'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=37recall4'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37recall4'
+import { createPanel } from './cloud/panel.mjs?v=37recall4'
+import { YajiBuddy, YajiField } from './buddy.js?v=37recall4'
+import { installTide } from './tide.js?v=37recall4'
+import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37recall4'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -3016,7 +3016,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=37recall3', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=37recall4', { updateViaCache: 'none' })
   if (registration.installing) {
     const installing = registration.installing
     installing.addEventListener('statechange', () => {
