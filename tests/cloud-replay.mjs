@@ -108,6 +108,47 @@ for (const choice of ['mine', 'theirs']) {
   })
 }
 
+test('identical skip from a third device needs no decision and preserves credit', async () => {
+  const [a, b, c] = fixture()
+  const first = await a.open()
+  const second = await b.open()
+  const third = await c.open()
+  await edit(first, s => engine.record(s, 'apple', 2, start))
+  await first.sync()
+  await edit(second, s => engine.record(s, 'apple', 'skip', start))
+  assert.equal(await second.sync(), 'conflict')
+  await second.sync({ choice: 'mine' })
+  await edit(third, s => engine.record(s, 'apple', 'skip', start))
+  assert.notEqual(await third.sync(), 'conflict')
+  await first.sync()
+  assert.equal(first.current.cards.apple.newCounted, true)
+  assert.equal(first.current.days[day].new, 1)
+  assert.equal(first.current.days[day].skips, 2)
+  assert.deepEqual(first.current.cards, third.current.cards)
+  assert.deepEqual(first.current.days, third.current.days)
+})
+
+test('identical schedules retain local credit when the remote card was restored', async () => {
+  const [a, b] = fixture()
+  const phone = await a.open()
+  const desk = await b.open()
+  await edit(phone, s => {
+    engine.record(s, 'apple', 'skip', start)
+    s.cards.apple.skipped = false
+    s.cards.apple.due = start
+    engine.record(s, 'apple', 2, start)
+  })
+  await phone.sync()
+  await edit(desk, s => engine.record(s, 'apple', 2, start))
+  assert.notEqual(await desk.sync(), 'conflict')
+  await phone.sync()
+  assert.equal(phone.current.cards.apple.newCounted, true)
+  assert.equal(phone.current.days[day].new, 1)
+  assert.equal(phone.current.days[day].answers, 2)
+  assert.deepEqual(phone.current.cards, desk.current.cards)
+  assert.deepEqual(phone.current.days, desk.current.days)
+})
+
 for (const choice of ['same', 'mine', 'theirs']) {
   test('shared first encounter while the pulled lesson is deferred: ' + choice, async () => {
     const [a,b] = fixture()

@@ -21,6 +21,13 @@ const equal = (x, y) => JSON.stringify(canonical(x)) === JSON.stringify(canonica
 // Older cards lack introduction metadata. Keep their existing sync behavior.
 const countedNew = (card) => card && (card.newCounted ?? !card.skipped)
 
+function sameSelection({ kind, mine, theirs }) {
+  // Introduction credit belongs to the combined statistics, not the study plan.
+  if (kind === 'card' && mine && theirs)
+    return equal({ ...mine, newCounted: theirs.newCounted }, theirs)
+  return equal(mine, theirs)
+}
+
 // The v1 RPC reserves "prototype", a real CET word. Use a namespaced
 // wire key. Custom book membership for this built-in word is boolean.
 const prototypeKey = 'word:prototype'
@@ -224,20 +231,18 @@ export async function exchange(start, api, persist) {
           .find((x) => x.kind === 'day' && x.op === 'add' && x.key === mine.value.first)
         if (day?.value.new > 0) day.value.new--
       }
-      // The two devices already agree. A stale revision alone needs no user choice.
-      if (equal(mine.value, a.value)) {
-        batch.splice(batch.indexOf(mine), 1)
-        if (!batch.length) r.pending.splice(r.pending.indexOf(batch), 1)
-        if (!r.pending.length) r.tx = null
-        await persist(copy(r))
-        continue
-      }
       r.conflict = {
         kind: a.kind,
         key: a.key,
         mine: copy(mine.value),
         theirs: copy(a.value),
         rev: a.rev,
+      }
+      // Apply the same credit merge even when no user decision is needed.
+      if (sameSelection(r.conflict)) {
+        applySelection(r, 'theirs')
+        await persist(copy(r))
+        continue
       }
       await persist(copy(r))
       return r
@@ -283,16 +288,21 @@ export async function exchange(start, api, persist) {
 // Require an explicit decision. Rebase only the selected record, never a whole profile.
 export function resolveConflict(rep, choice) {
   if (!rep.conflict || !['mine', 'theirs'].includes(choice)) throw Error('请选择保留哪一项')
-  const r = copy(rep),
-    c = r.conflict
+  const r = copy(rep)
+  applySelection(r, choice)
+  return r
+}
+
+function applySelection(r, choice) {
+  const c = r.conflict
   const p = r.pending.find((g) => g.some((x) => x.kind === c.kind && x.key === c.key)),
     idx = p?.findIndex((x) => x.kind === c.kind && x.key === c.key) ?? -1
   if (idx < 0) throw Error('Missing conflicted operation')
   const selected = c[choice]
   // Conflict choices select the study plan. The statistics retain both
   // devices' answers, so a third offline device must see any prior credit.
-  if (c.kind === 'card' && selected && c.mine && c.theirs &&
-      !countedNew(selected) && (countedNew(c.mine) || countedNew(c.theirs))) {
+  if (c.kind === 'card' && selected && !countedNew(selected) &&
+      (countedNew(c.mine) || countedNew(c.theirs))) {
     p[idx].value = { ...selected, newCounted: true }
     p[idx].base = c.rev
   } else if (choice === 'mine') p[idx].base = c.rev
@@ -301,5 +311,4 @@ export function resolveConflict(rep, choice) {
   if (!r.pending.length) r.tx = null
   r.conflict = null
   r.ready = false
-  return r
 }

@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v37recall4'
+const cacheName = prefix + 'app-v37recall5'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -1808,7 +1808,7 @@ function shellURL(path) {
     return path + '?v=34yaji1'
   if (['app.js', 'appearance.js', 'startup.js', 'data/starter.json', 'style.css', 'buddy.js', 'tide.js',
     'engine.js', 'sound.js', 'storage.js', 'cloud/sync.mjs', 'cloud/profile.mjs', 'cloud/panel.mjs', 'cloud/auth.mjs'].includes(path))
-    return path + '?v=37recall4'
+    return path + '?v=37recall5'
   return path
 }
 
