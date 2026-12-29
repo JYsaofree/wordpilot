@@ -92,6 +92,7 @@ export async function createProfile({ api, disk, engine, dict }) {
   if (meta.rep.owner !== api.owner || meta.rep.protocol !== 1 || !view)
     throw Error('账户缓存不匹配')
   view = engine.validate(copy(view), dict)
+  let clean = !meta.submitted && sameStudy(view, b.current(meta.rep))
   let inflight = null,
     broken = false,
     closed = false,
@@ -111,13 +112,14 @@ export async function createProfile({ api, disk, engine, dict }) {
   async function save(s) {
     assertActive()
     s.revision = (view.revision || 0) + 1
+    clean = false
     view = copy(s)
     const pending = (latest = view)
     await put({ view })
     if (pending === latest) latest = null
   }
-  async function persistRep(rep) {
-    const next = { ...meta, rep }
+  async function persistRep(rep, submitted = meta.submitted) {
+    const next = { ...meta, rep, submitted }
     await put({ meta: next })
     meta = next
   }
@@ -154,14 +156,26 @@ export async function createProfile({ api, disk, engine, dict }) {
       meta = next
     }
     for (let round = 0; round < 5; round++) {
-      if (!meta.submitted) {
-        const submitted = copy(view)
-        const next = { ...meta, submitted, rep: b.stage(meta.rep, submitted) }
-        await put({ meta: next })
-        meta = next
+      if (clean && !meta.submitted && meta.rep.ready && !meta.rep.pending.length && !meta.rep.notice) {
+        // A read-only poll needs no outbox. Save the original view with any
+        // cursor advance so edits made during the pull can still be rebased.
+        const before = view, cursor = meta.rep.cursor
+        await exchange(meta.rep, api, async (rep) => {
+          if (rep.cursor !== cursor) await persistRep(rep, before)
+        })
+        assertActive()
+        if (!meta.submitted) {
+          if (view !== before) continue
+          const next = { ...meta, at: Date.now() }
+          await put({ meta: next })
+          meta = next
+          return 'synced'
+        }
+      } else {
+        if (!meta.submitted) await persistRep(b.stage(meta.rep, view), copy(view))
+        // Commit the queue before upload and checkpoint its receipts with the cursor.
+        await exchange(meta.rep, api, persistRep)
       }
-      // Never advance the acknowledged cursor in a separate transaction from the outbox.
-      await exchange(meta.rep, api, persistRep)
       assertActive()
       if (meta.rep.conflict) return 'conflict'
       // The learner may have kept typing after an interrupted upload. Count only the new delta.
@@ -183,6 +197,7 @@ export async function createProfile({ api, disk, engine, dict }) {
       const notice = meta.rep.notice
       const final = { ...meta, rep: { ...meta.rep, notice: null }, submitted: null, at: Date.now() }
       view = merged
+      clean = true
       const commit = put({ meta: final, view })
       if (changed) apply(copy(view))
       await commit
@@ -202,10 +217,9 @@ export async function createProfile({ api, disk, engine, dict }) {
       return meta.at
     },
     get pending() {
-      return !!meta.submitted || !sameStudy(view, b.current(meta.rep))
+      return !!meta.submitted || (!clean && !sameStudy(view, b.current(meta.rep)))
     },
-    // An empty background pull also has a submitted snapshot. Keep the first
-    // write warning active during that pull, without relaxing canImport.
+    // Keep the first-write warning active even while a background pull blocks import.
     get emptyForCopy() {
       return meta.rep.cursor === 0 && !meta.rep.pending.length && sameStudy(view, b.current(meta.rep))
     },

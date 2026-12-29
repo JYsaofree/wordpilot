@@ -6,13 +6,15 @@ export function setStarterClips(clips) {
   starterClips = clips
 }
 
-// Keep a small working set of verified or played public MP3 slices. No player,
+// Keep a small working set of played public MP3 slices. No player,
 // browser voice, user text, object URL or failed download is retained.
 const replay = new Map()
 let replaySize = 0
-let pendingSentence
+// A speculative sentence gets one slot and cannot evict a replay until played.
+let pendingSentence, warmedSentence
 export function clearReplay() {
   pendingSentence?.abort()
+  warmedSentence = undefined
   replay.clear()
   replaySize = 0
 }
@@ -141,7 +143,7 @@ async function audioClip(signal, pack, offset, end, length, digest, prefetch = f
 // Once the word is playing, use its listening time for one small, verified
 // sentence. A speculative request must never fall back to a whole pack.
 async function warmSentence(clip) {
-  if (!clip || navigator.connection?.saveData || navigator.serviceWorker?.controller) return
+  if (!clip || warmedSentence?.clip === clip || navigator.connection?.saveData || navigator.serviceWorker?.controller) return
   const [pack, start, end, size, digest] = clip
   const id = [pack, start, end, size].join(':')
   if (replay.has(id) || end - start > 32768) return
@@ -149,7 +151,7 @@ async function warmSentence(clip) {
   pendingSentence = request
   try {
     const bytes = await audioClip(request.signal, pack, start, end, size, digest, true)
-    if (bytes && !request.signal.aborted) remember(id, bytes)
+    if (bytes && !request.signal.aborted) warmedSentence = { clip, bytes }
   } catch {
     // Interrupted or unavailable. A deliberate tap uses the normal player.
   } finally {
@@ -224,11 +226,11 @@ async function playClip(slot, bytes, source, speed) {
 }
 
 export function changeSpeechRate(key, rate) {
-  if (activeSound?.key === key && activeSound.audio) {
-    activeSound.audio.playbackRate = rate
-    return true
-  }
-  return false
+  if (!activeSound || activeSound.key !== key || activeSound.synthetic) return false
+  // Keep a slow download alive. The eventual player uses the last rate chosen.
+  activeSound.speed = rate
+  if (activeSound.audio) activeSound.audio.playbackRate = rate
+  return true
 }
 
 export async function togglePause() {
@@ -306,21 +308,25 @@ function nativePlayback(slot, text, preferred, speed) {
 
 export async function speak(key, text, settings, update, { phrase = false, speed = 1, quiz = false, builtin = true, progress } = {}) {
   silence()
-  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update, progress }
+  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update, progress, speed }
   const { accent } = settings
+  const sentence = builtin && !quiz ? starterClips?.[accent]?.['s:' + key] : undefined
+  if (warmedSentence?.clip !== sentence) warmedSentence = undefined
   const live = () => slot.id === soundId && activeSound === slot
   update('loading')
   async function play(pack, start, end, source, size, digest) {
     if (!live()) return
     const id = [pack, start, end, size].join(':')
-    const bytes = replay.get(id) ?? await audioClip(slot.abort.signal, pack, start, end, size, digest)
+    const warm = phrase && digest ? warmedSentence?.bytes : undefined
+    if (warm) warmedSentence = undefined
+    const bytes = replay.get(id) ?? warm ?? await audioClip(slot.abort.signal, pack, start, end, size, digest)
     if (!live()) return
     try {
-      await playClip(slot, bytes, source, speed)
+      await playClip(slot, bytes, source, slot.speed)
       if (live()) {
         slot.replayKey = id
         remember(id, bytes)
-        if (digest && !phrase && !quiz) warmSentence(starterClips[accent]['s:' + key])
+        if (digest && !phrase) warmSentence(sentence)
       }
     } catch (err) {
       if (live()) forget(id)
@@ -365,7 +371,7 @@ export async function speak(key, text, settings, update, { phrase = false, speed
   }
   const voices = (!builtin || (!quiz && settings.voice === 'auto')) ? localVoices(accent) : []
   const chosen = voices.find(v => v.voiceURI === settings.deviceVoice)
-  const device = () => nativePlayback(slot, text, chosen || voices[0], speed)
+  const device = () => nativePlayback(slot, text, chosen || voices[0], slot.speed)
   const routes = []
   if (chosen) routes.push(device)
   if (builtin) routes.push(recorded)

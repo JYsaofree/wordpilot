@@ -1,9 +1,12 @@
 // Resolve before first paint. System mode only affects this device.
 ;(() => {
   if (location.protocol !== 'file:') {
-    const paths = navigator.serviceWorker?.controller
+    // Match hasLogin() in cloud/auth.mjs without waiting for a module.
+    let account = false
+    try { account = !!localStorage.getItem('yaji-bgnltihr-auth-v1') } catch {}
+    const paths = account || navigator.serviceWorker?.controller
       ? ['words.json?v=34yaji1', 'uk.tsv?v=34yaji1']
-      : ['starter.json?v=36start2']
+      : ['starter.json?v=37stream1']
     for (const path of paths) {
       const link = document.createElement('link')
       link.rel = 'preload'
