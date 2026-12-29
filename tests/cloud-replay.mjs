@@ -78,7 +78,34 @@ function fixture(dictionary = dict) {
       },
     }
   }
-  return [device(), device()]
+  return [device(), device(), device()]
+}
+
+for (const choice of ['mine', 'theirs']) {
+  test(`third device sees the credit retained after choosing a skipped card: ${choice}`, async () => {
+    const [a, b, c] = fixture()
+    const first = await a.open()
+    const second = await b.open()
+    const third = await c.open()
+    await edit(first, s => engine.record(s, 'apple', choice === 'mine' ? 2 : 'skip', start))
+    await first.sync()
+    await edit(second, s => engine.record(s, 'apple', choice === 'mine' ? 'skip' : 2, start))
+    assert.equal(await second.sync(), 'conflict')
+    await second.sync({ choice })
+    assert.equal(second.current.cards.apple.skipped, true)
+    assert.equal(second.current.days[day].new, 1)
+    await edit(third, s => engine.record(s, 'apple', 2, start))
+    assert.equal(await third.sync(), 'conflict')
+    await third.sync({ choice: 'theirs' })
+    await first.sync()
+    await second.sync()
+    for (const client of [first, second, third]) {
+      assert.equal(client.current.cards.apple.skipped, true)
+      assert.equal(client.current.days[day].new, 1)
+      assert.equal(client.current.days[day].answers, 2)
+      assert.equal(client.current.days[day].skips, 1)
+    }
+  })
 }
 
 for (const choice of ['same', 'mine', 'theirs']) {

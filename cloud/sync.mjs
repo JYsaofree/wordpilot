@@ -288,7 +288,14 @@ export function resolveConflict(rep, choice) {
   const p = r.pending.find((g) => g.some((x) => x.kind === c.kind && x.key === c.key)),
     idx = p?.findIndex((x) => x.kind === c.kind && x.key === c.key) ?? -1
   if (idx < 0) throw Error('Missing conflicted operation')
-  if (choice === 'mine') p[idx].base = c.rev
+  const selected = c[choice]
+  // Conflict choices select the study plan. The statistics retain both
+  // devices' answers, so a third offline device must see any prior credit.
+  if (c.kind === 'card' && selected && c.mine && c.theirs &&
+      !countedNew(selected) && (countedNew(c.mine) || countedNew(c.theirs))) {
+    p[idx].value = { ...selected, newCounted: true }
+    p[idx].base = c.rev
+  } else if (choice === 'mine') p[idx].base = c.rev
   else p.splice(idx, 1)
   if (!p.length) r.pending.splice(r.pending.indexOf(p), 1)
   if (!r.pending.length) r.tx = null
