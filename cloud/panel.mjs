@@ -511,6 +511,24 @@ export function createPanel({
       panel()
       action('preview')
     },
+    get signedIn() {
+      return !!profile
+    },
+    get caption() {
+      return profile
+        ? profile.conflict
+          ? '同步冲突 · 请选择版本'
+          : '账号与同步 · ' + (status || '已登录')
+        : '账号与同步 · 游客模式'
+    },
+    get waitingForCopy() {
+      return Boolean(guestProgress && profile?.emptyForCopy)
+    },
+    previewGuest() {
+      if (!profile?.canImport) return panel()
+      panel()
+      action('preview')
+    },
     get badge() {
       const text = '账号与同步 · ' + (status || label)
       return `<button class="accountBadge" data-act="account" data-status="${esc(label)}" title="${esc(text)}" aria-label="${esc(text)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.5 18.5a5 5 0 0 1-.3-10 6.5 6.5 0 0 1 12.6 2 4 4 0 0 1-.3 8Z"/><path d="m9 13 2 2 4-4"/></svg><span>${esc(label)}</span></button>`
