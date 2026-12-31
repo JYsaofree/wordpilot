@@ -1,5 +1,5 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v36start2'
+const cacheName = prefix + 'app-v37tide22i'
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
 const shell = [
@@ -7,6 +7,7 @@ const shell = [
   'index.html',
   'style.css',
   'app.js',
+  'exam.js',
   'startup.js',
   'data/starter.json',
   'tide.js',
@@ -1803,12 +1804,12 @@ async function prepareVoiceUpdates() {
 }
 const shellHashes = /* shell hashes */ null
 function shellURL(path) {
-  if (['data/words.json', 'data/uk.tsv', 'engine.js',
-    'cloud/access.mjs', 'cloud/profile.mjs'].includes(path) || /^data\/(audio|voice-|lines-)/.test(path))
+  if (['data/uk.tsv',
+    'cloud/access.mjs'].includes(path) || /^data\/(audio|voice-|lines-)/.test(path))
     return path + '?v=34yaji1'
-  if (['app.js', 'appearance.js', 'startup.js', 'data/starter.json', 'style.css', 'buddy.js', 'tide.js',
-    'sound.js', 'storage.js', 'cloud/panel.mjs', 'cloud/auth.mjs'].includes(path))
-    return path + '?v=36start2'
+  if (['app.js', 'exam.js', 'appearance.js', 'startup.js', 'data/starter.json', 'data/words.json', 'style.css', 'buddy.js', 'tide.js',
+    'engine.js', 'sound.js', 'storage.js', 'cloud/sync.mjs', 'cloud/profile.mjs', 'cloud/panel.mjs', 'cloud/auth.mjs'].includes(path))
+    return path + '?v=37tide22i'
   return path
 }
 
@@ -1825,12 +1826,18 @@ async function installShell() {
     while (queue.length) {
       const path = queue.shift()
       const url = shellURL(path)
+      const tagContent = shellHashes && ['data/words.json', 'data/uk.tsv'].includes(path)
+      let verifiedBytes
       async function valid(response) {
         if (response?.status !== 200) return false
         if (!shellHashes) return true
-        const bytes = await response.clone().arrayBuffer()
+        // Tagged assets need a new Response. Reuse the exact bytes we hash
+        // instead of handing a cloned stream back to the constructor.
+        const bytes = await (tagContent ? response : response.clone()).arrayBuffer()
         const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-        return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') === shellHashes[path]
+        if (Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') !== shellHashes[path]) return false
+        if (tagContent) verifiedBytes = bytes
+        return true
       }
       let response
       if (shellHashes) {
@@ -1850,10 +1857,10 @@ async function installShell() {
         response = await fetch(url, { cache: 'reload', priority: 'low' })
         if (!await valid(response)) throw Error('Incomplete application asset: ' + path)
       }
-      if (shellHashes && ['data/words.json', 'data/uk.tsv'].includes(path)) {
+      if (tagContent) {
         const headers = new Headers(response.headers)
         headers.set('X-Yaji-Content', shellHashes[path])
-        response = new Response(response.body, { headers })
+        response = new Response(verifiedBytes, { headers })
       }
       await cache.put(url, response)
     }

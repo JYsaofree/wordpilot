@@ -1,4 +1,4 @@
-import { initial } from './engine.js?v=34yaji1'
+import { initial } from './engine.js?v=37tide22i'
 
 let db, pending, committed, committedWriter
 let blocked = false
@@ -8,11 +8,16 @@ const writer = Math.random().toString(36).slice(2)
 // An immediate reload can cancel an IndexedDB request before it reaches put().
 // Only journal outstanding writes, and only replay them against the same history.
 export function flushPending() {
-  if (!pending) return
+  if (!pending) return false
   try {
+    // A closing tab must not replace another writer's outstanding journal.
+    const existing = localStorage.getItem(recoveryKey)
+    if (existing !== null && JSON.parse(existing)?.pending?.writer !== writer) return false
     localStorage.setItem(recoveryKey, JSON.stringify({ committed, committedWriter, pending }))
+    return true
   } catch {
     // IndexedDB is still the primary store when local storage is unavailable.
+    return false
   }
 }
 export async function load() {
@@ -63,7 +68,22 @@ export async function load() {
 
 // Transactions serialize competing tabs. Abort stale writes rather than losing newer progress.
 export function save(s, onError, onSaved) {
-  const tx = db.transaction('local', 'readwrite')
+  let tx
+  try {
+    tx = db.transaction('local', 'readwrite')
+  } catch (error) {
+    // WebKit can close the connection before the last visibility/pagehide
+    // handler. The normal journal may then still refer to an earlier edit.
+    if (error?.name !== 'InvalidStateError') throw error
+    if (blocked) return
+    pending = structuredClone({ ...s, revision: s.revision + 1, writer })
+    const written = flushPending()
+    // A journal is not an IDB commit. Never acknowledge success to the UI.
+    queueMicrotask(() => onError(written
+      ? '本机存储已关闭，最后的进度已暂存。请刷新后核对。'
+      : '本机存储已关闭，最后的进度可能未保存。请先检查其他标签页和存储空间。'))
+    return
+  }
   const store = tx.objectStore('local')
   const request = store.get('progress')
   // Another tab can reach the expected revision while this tab still has
