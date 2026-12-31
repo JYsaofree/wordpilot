@@ -9,7 +9,7 @@ const site = 'dist/yaji'
 rmSync('dist', { recursive: true, force: true })
 cpSync('pages', 'dist', { recursive: true })
 for (const file of [
-  'index.html', 'manifest.webmanifest', 'style.css', 'appearance.js', 'tide.js', 'buddy.js', 'app.js', 'engine.js',
+  'index.html', 'manifest.webmanifest', 'style.css', 'appearance.js', 'tide.js', 'buddy.js', 'app.js', 'exam.js', 'engine.js',
   'startup.js', 'sound.js', 'storage.js', 'sw.js', 'cloud', 'assets', 'data', 'licenses', 'SOURCES.md',
 ]) {
   cpSync(file, join(site, file), { recursive: true })

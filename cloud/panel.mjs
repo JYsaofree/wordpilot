@@ -499,7 +499,7 @@ export function createPanel({
     profile?.close()
     location.reload()
   }
-  return {
+    return {
     panel,
     schedule,
     nudge,

@@ -1,9 +1,13 @@
 // Resolve before first paint. System mode only affects this device.
 ;(() => {
   if (location.protocol !== 'file:') {
+    // Match hasLogin() in cloud/auth.mjs without waiting for a module.
+    let account = false
+    try { account = !!localStorage.getItem('yaji-bgnltihr-auth-v1') } catch {}
     const paths = navigator.serviceWorker?.controller
-      ? ['words.json?v=34yaji1', 'uk.tsv?v=34yaji1']
-      : ['starter.json?v=36start2']
+      ? ['words.json?v=37tide22i', 'uk.tsv?v=34yaji1']
+      : ['starter.json?v=37tide22i']
+    if (account && !navigator.serviceWorker?.controller) paths.push('glosses.json?v=37tide22i')
     for (const path of paths) {
       const link = document.createElement('link')
       link.rel = 'preload'
@@ -21,5 +25,5 @@
   if (manual || mode === 'system') root.dataset.appearance = mode
   root.dataset.theme = manual ? mode : system.matches ? 'dark' : 'light'
   document.querySelector('meta[name="theme-color"]').content =
-    root.dataset.theme === 'dark' ? '#0c1c22' : '#f7f7ef'
+    root.dataset.theme === 'dark' ? '#000000' : '#f7f7ef'
 })()

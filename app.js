@@ -16,15 +16,15 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=34yaji1'
-import * as guest from './storage.js?v=36start2'
-import * as engine from './engine.js?v=34yaji1'
-import { fullVocabulary, starterVocabulary } from './startup.js?v=36start2'
-import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=36start2'
-import { createPanel } from './cloud/panel.mjs?v=36start2'
-import { YajiBuddy, YajiField } from './buddy.js?v=36start2'
-import { installTide } from './tide.js?v=36start2'
-import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=36start2'
+} from './engine.js?v=37tide22i'
+import * as guest from './storage.js?v=37tide22i'
+import * as engine from './engine.js?v=37tide22i'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=37tide22i'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37tide22i'
+import { createPanel } from './cloud/panel.mjs?v=37tide22i'
+import { YajiBuddy, YajiField } from './buddy.js?v=37tide22i'
+import { installTide } from './tide.js?v=37tide22i'
+import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37tide22i'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -38,7 +38,7 @@ const esc = (s) =>
 const icon = (name, size = 20) =>
   `<svg width="${size}" height="${size}" aria-hidden="true"><use href="./assets/icons.svg#${name}"/></svg>`
 const btn = (action, label, cls = '', title = '') =>
-  `<button class="${cls}" data-act="${esc(action)}" ${title ? `aria-label="${title}" title="${title}"` : ''}>${label}</button>`
+  `<button class="${cls}" data-act="${esc(action)}" ${title ? `aria-label="${title}"` + (cls === 'rate' ? '' : ` title="${title}"`) : ''}>${label}</button>`
 const ib = (a, i, t, cls = '') => btn(a, icon(i), 'icon ' + cls, t)
 const fmt = (n) => n.toLocaleString('en-US')
 const percent = (a, b) => (b ? Math.round((a / b) * 100) : 0)
@@ -89,7 +89,14 @@ const word = (k) => (Object.hasOwn(dict, k) ? dict[k] : s.custom[k])
 const keys = (b) => (b === 'custom' ? Object.keys(s.custom) : lists[b])
 const errors = () => Object.keys(s.cards).filter((k) => s.cards[k].error)
 const plan = () => Math.max(0, s.goal - (s.days[day()]?.new || 0))
-const fresh = () => keys(s.book).filter((k) => !Object.hasOwn(s.cards, k))
+const fresh = (cap = Infinity) => {
+  const pending = []
+  for (const k of keys(s.book)) {
+    if (!Object.hasOwn(s.cards, k)) pending.push(k)
+    if (pending.length >= cap) break
+  }
+  return pending
+}
 const studied = (b) => keys(b).filter((k) => Object.hasOwn(s.cards, k))
 const name = (b) => books[b][0]
 const short = (k) => word(k).zh.split('\n')[0].slice(0, 48)
@@ -106,7 +113,9 @@ let draftTimer,
   refreshAfterClose = false
 const canApply = () => !failed && (page === 'home' || page === 'finish')
 const web = location.protocol !== 'file:'
-const cloud = web
+// A guest preview still uses network-free word indexes and the local cache.
+const useAccounts = web && document.documentElement?.dataset?.accounts !== 'off'
+const cloud = useAccounts
   ? createPanel({
       show,
       transition: render => tide.swapDialog(render),
@@ -120,6 +129,10 @@ const cloud = web
       safe: () => canApply() && !modal.open && !document.hidden,
       apply: (state) => {
         s = state
+        if (page === 'finish' && s.session) {
+          main.querySelector('.groupCheck')?.remove()
+          if (modal.open && modal.classList.contains('recallDialog')) tide.closeDialog(modal)
+        }
         refreshAfterClose = modal.open
       },
       flush: () => suspendStudy(),
@@ -136,18 +149,24 @@ function allowFirstEdit() {
     '要从空白账号开始吗？这台设备上还有游客进度。\n\n确定后将保存新记录，不能再整份复制游客进度。游客原件仍在本机。\n选择取消可保留复制机会，回到首页点「查看」。',
   )
 }
-function persist(onSaved) {
+function persist(onSaved, state = s) {
   clearTimeout(draftTimer)
   draftTimer = undefined
   if (failed) return
-  cloud.save(s, (msg) => {
+  cloud.save(state, (msg) => {
     failed = true
+    if (replacing) {
+      replacing = false
+      modal.inert = false
+      $('#toast').classList.remove('show')
+    }
     tide.closeDialog(modal)
     main.innerHTML = `<div class="panel empty">${esc(msg)}${btn('reload', '刷新页面', 'primary')}</div>`
     $('header').innerHTML = ''
   }, onSaved)
 }
 function focusReadingStart(container) {
+  if (document.activeElement === container) return
   container.tabIndex = -1
   container.focus({ preventScroll: true })
 }
@@ -190,7 +209,7 @@ function paintTheme() {
     paletteTimer = setTimeout(() => displayRoot.classList.remove('changingPalette'), 250)
   }
   if (displayRoot.dataset.theme !== value) displayRoot.dataset.theme = value
-  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#0c1c22' : '#f7f7ef'
+  document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#000000' : '#f7f7ef'
   if (displayRoot.dataset.appearance !== displayMode()) displayRoot.dataset.appearance = displayMode()
   try {
     if (localStorage.getItem('yaji:appearance') !== displayMode())
@@ -213,7 +232,7 @@ function head() {
         .map(([id, [text, i]]) => btn('go ' + id, icon(i, 20) + '<span>' + text + '</span>'))
         .join('')}</nav>
       <div class="tools">${btn('search', icon('search', 18) + '<span>搜索单词</span><kbd>/</kbd>', 'search', '搜索单词')}
-      ${web ? cloud.badge : ''}${ib('theme', 'moon', '切换到深色模式')}${ib('settings', 'settings', '设置')}</div></div>`
+      ${useAccounts ? cloud.badge : ''}${ib('theme', 'moon', '切换到深色模式')}${ib('settings', 'settings', '设置')}</div></div>`
   }
   tide.select(page)
   const toggle = $('[data-act=theme]')
@@ -225,10 +244,20 @@ function head() {
     toggle.innerHTML = icon(dark ? 'sun' : 'moon')
   }
 }
+// Keep focus and preview callbacks with the content that requested the close.
+// A queued close from a previous opening must not consume them.
+const afterDialogClose = []
+let dialogCleanup
 function show(title, body, cls = '') {
+  clearTimeout(dialogCleanup)
+  unbindPlan?.()
+  afterDialogClose.length = 0
   silence()
   $('#toast').classList.remove('show')
-  if (!modal.open) tick()
+  if (!modal.open) {
+    backup = null
+    tick()
+  }
   modal.className = cls
   tide.prepareDialog(modal)
   modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}</div>${body}`
@@ -240,7 +269,7 @@ function show(title, body, cls = '') {
   }
   modal.scrollTop = 0
 }
-function go(to, {focusNavigation = false, restoreView, afterRender} = {}) {
+function go(to, {focusNavigation = false, restoreView, afterRender, timeRecorded = false} = {}) {
   actionId++
   $('#toast').classList.remove('show')
   silence()
@@ -253,7 +282,7 @@ function go(to, {focusNavigation = false, restoreView, afterRender} = {}) {
     ? main.querySelector('.currentBook .yj-body')?.getBoundingClientRect() : null
   tide.navigate(from, to, () => {
     if (failed) return
-    if (page === 'study') tick()
+    if (page === 'study' && !timeRecorded) tick()
     if (restoreView && to === 'stats') monthOffset = restoreView.month
     else if (page !== 'stats') monthOffset = 0
     page = to
@@ -266,12 +295,23 @@ function go(to, {focusNavigation = false, restoreView, afterRender} = {}) {
       head()
       document.title = '芽记单词 · ' + (nav[to]?.[0] || '单词学习')
     }
-    main.innerHTML = { home, library, practice, stats, study, finish }[page]()
-    window.scrollTo(0, restoreView?.top ?? 0)
+    const reuseCard = from === 'study' && page === 'study' && timeRecorded && !restoreView &&
+      current().type === 'card' && !answer && !!main.querySelector('.wordFace .fd-path')
+    if (reuseCard) {
+      // Flush scroll and transfer focus while the previous controls are still
+      // mounted. The same focusable section survives the content replacement.
+      if (scrollX || scrollY) window.scrollTo(0, 0)
+      nextReadingCard()
+    } else {
+      main.innerHTML = { home, library, practice, stats, study, finish }[page]()
+      if (page === 'stats') connectStats()
+      window.scrollTo(0, restoreView?.top ?? 0)
+    }
     if (page === 'study') readyQuestion()
+    else if (restoreView?.focus) restoreView.focus()
     else if (main.querySelector('h1')) focusReadingStart(main.querySelector('h1'))
-    tide.enter(from, to, garden)
-    if (turnFrom) tide.land(turnFrom, 1)
+    tide.enter(from, to, garden, reuseCard ? 0 : undefined)
+    if (turnFrom) landReading(turnFrom, 1)
     if (focusNavigation) $('nav [data-act="go ' + to + '"]')?.focus({preventScroll:true})
     afterRender?.()
   })
@@ -305,16 +345,30 @@ function dayDetail(date) {
   const due = Object.values(s.cards).filter(
     (c) => !c.skipped && c.due > now && day(0, c.due) === date,
   ).length
+  const remaining = date === day() && due ? '<p>今天稍后还有 ' + due + ' 词到期</p>' : ''
+  if (page === 'stats') {
+    const summary = d
+      ? `<div class="dayTotals">
+          <div><small>${icon('sprout', 16)}新学</small><b>${d.new} 词</b></div>
+          <div><small>${icon('repeat', 16)}到期复习</small><b>${d.review} 词</b></div>
+        </div>
+        <dl>
+          <div><dt>练习</dt><dd>${d.answers} 次</dd></div>
+          <div><dt>认识或答对</dt><dd>${d.correct} 次</dd></div>
+          <div><dt>学习时长</dt><dd>${Math.floor(d.seconds / 60)} 分 ${d.seconds % 60} 秒</dd></div>
+        </dl>`
+      : `<p class="dayNotice">${icon(future ? 'clock-3' : 'notebook-pen')}
+          ${future ? '预计有 ' + due + ' 个单词到期复习' : '这一天没有学习记录'}</p>`
+    const preview = due
+      ? btn('reviewPlan ' + date, '查看待复习的 ' + due + ' 词' + icon('chevron-right', 16), 'primary wide') : ''
+    return show(date, summary + remaining + preview + btn('close', '知道了', 'sub wide'), 'statsDay')
+  }
   const content = d
     ? `<div class="dayReport"><b>新学 ${d.new} 词 · 到期复习 ${d.review} 词</b>
         <p>练习 ${d.answers} 次，认识或答对 ${d.correct} 次</p>
         <p>学习 ${Math.floor(d.seconds / 60)} 分 ${d.seconds % 60} 秒</p></div>`
     : `<p>${future ? '预计有 ' + due + ' 个单词到期复习' : '这一天没有学习记录'}</p>`
-  const remaining = date === day() && due ? '<p>今天稍后还有 ' + due + ' 词到期</p>' : ''
-  const action =
-    page === 'stats'
-      ? btn('close', '知道了', 'sub wide')
-      : btn('go stats', '查看学习统计' + icon('arrow-right', 17), 'sub wide')
+  const action = btn('go stats', '查看学习统计' + icon('arrow-right', 17), 'sub wide')
   show(date, content + remaining + action)
 }
 function weakWords() {
@@ -324,8 +378,18 @@ function weakWords() {
   }).sort((a, b) => (s.cards[b].gradedAt || 0) - (s.cards[a].gradedAt || 0))
 }
 
+// Summary views need a count or the nearest deadline, never a sorted queue.
+// Keep the learning engine's dueList() for actual review order.
+function countDue(now = Date.now()) {
+  let count = 0
+  for (const card of Object.values(s.cards))
+    if (!card.skipped && card.due <= now) count++
+  return count
+}
 function upcoming() {
-  const next = Object.values(s.cards).filter((c) => !c.skipped).sort((a, b) => a.due - b.due)[0]
+  let next
+  for (const card of Object.values(s.cards))
+    if (!card.skipped && (!next || card.due < next.due)) next = card
   if (!next) return ''
   const label = next.due <= Date.now() ? '现在可以复习' : '下次复习 · ' + when(next.due)
   return btn('go stats', icon('clock-3', 16) + label + icon('chevron-right', 16), 'link')
@@ -414,10 +478,13 @@ function readingBuddy(message) {
 function home() {
   const now = new Date()
   const today = s.days[day()] || {}
-  const due = dueList(s).length
+  const due = countDue()
   const learned = studied(s.book).length
   const total = keys(s.book).length
-  const remaining = Math.min(plan(), total - learned)
+  const target = plan()
+  const remaining = Math.min(target, total - learned)
+  const done = today.new || 0
+  const fill = Math.min(1, done / s.goal)
   const session = s.session
   let title = '今日计划完成'
   let action = '自由练习'
@@ -438,7 +505,7 @@ function home() {
   } else if (due) {
     title = `先复习 <span class="taskCount"><em>${due}</em> 个旧词</span>`
     action = '开始复习'
-    hint = '到期复习 · 本组 ' + Math.min(due, s.batch) + ' 词'
+    hint = due > s.batch ? '分 ' + Math.ceil(due / s.batch) + ' 组复习 · 本组 ' + s.batch + ' 词' : '到期复习 · 本组 ' + due + ' 词'
     message = '先看看还记得多少'
   } else if (!total) {
     title = '写下第一个词'
@@ -446,7 +513,8 @@ function home() {
     hint = '支持批量粘贴单词和释义'
     message = '想把哪个词收进来？'
   } else if (remaining) {
-    title = `今日学 <span class="taskCount"><em>${remaining}</em> 个新词</span>`
+    const lead = remaining < target ? '本书还剩' : done ? '再学' : '今日学'
+    title = `${lead} <span class="taskCount"><em>${remaining}</em> 个新词</span>`
     action = '开始学习'
     hint = remaining > s.batch ? '分 ' + Math.ceil(remaining / s.batch) + ' 组学完 · 本组 ' + s.batch + ' 词' : '本组 ' + remaining + ' 词'
     message = '一起学完这组吧'
@@ -462,21 +530,23 @@ function home() {
   const weak = weakWords()
   const next = due ? '' : upcoming()
   const completed = today.new || today.answers || today.review
-  const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日　星期${'日一二三四五六'[now.getDay()]}`
-  return `${web ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
-  <section class="todayGrid hero" data-due="${due}">
+  const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日<span class=sprigWeek>周${'日一二三四五六'[now.getDay()]}</span>`
+  return `${useAccounts ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
+  <section class="todayGrid hero" data-due="${due}" data-goal="${fill === 1 ? 'met' : done ? 'growing' : 'new'}" style="--homeFill:${fill}">
   ${YajiField.field}
-  <div class="todayHeading row"><p class="dateline">${icon('sprout',16)}${date}</p>
+  <div class="todayHeading row"><p class="dateline">${date}</p>
+    ${sprigBadge(done, s.goal)}
     ${btn('plan', icon('sliders-horizontal', 16) + '调整计划', 'link')}
   </div>
     <div class="agenda">
       <h1>${title}</h1>
+      ${done&&!session?'<span class="homeLine" aria-hidden="true"><i></i></span>':''}
       <div class="taskDetail"><span>${esc(hint)}</span>${session?.index ? bar(session.index, session.items.length) : ''}</div>
     </div>
-    ${btn('daily', action + icon('arrow-right', 22), 'primary big')}
+    ${btn('daily', action + '<span class="homeForward" aria-hidden="true">' + icon('arrow-right', 22) + '</span>', 'primary big')}
     <div class="currentBook">
       <div class="bookPlate budGarden">
-        ${YajiBuddy.draw('garden', today.new || 0, s.goal, true)}
+        ${YajiBuddy.draw('garden', done, s.goal, true)}
         ${YajiField.butterfly}
         ${total ? btn('mail', YajiField.seal + '<span>拆信</span>', 'fd-envelope', '拆开小兔来信') : ''}
         ${btn('list ' + s.book, YajiField.coverArt(s.book) + books[s.book][1] + bookmark, 'cover ' + s.book, '打开' + name(s.book))}
@@ -489,11 +559,13 @@ function home() {
     </div>
   </section>
   ${weak.length || next ? `<div class="todayPath">
-    ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : '<span>· ' + esc(word(weak[0]).w) + '</span>'), 'link') : ''}
+    ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : '<span>· ' + esc(starter?.index[weak[0]]?.w || word(weak[0]).w) + '</span>'), 'link') : ''}
     ${next}
   </div>` : ''}
   <section class="quick">
-    <div class="row"><h2>快捷练习</h2>${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div>
+    <div class="row"><h2>快捷练习</h2><div class="quickLinks">
+      ${btn('exam',icon('book-open',16)+'英语期末','examQuick','英语期末 · '+examCaption())}
+      ${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div></div>
     <div class="drills">${shortcuts.filter((mode) => mode !== 'random').map(shortcut).join('')}</div>
   </section>
   ${completed ? `<section class="journal">
@@ -521,6 +593,565 @@ function bookRow(b, browse = false) {
     ${btn('setbook ' + b, b === s.book ? icon('check', 16) + '学习中' : '选择', b === s.book ? 'textGreen' : 'sub')}
   </div>`
 }
+function examKey(owner) {
+  return 'yaji-est:1:'+location.pathname+':'+owner
+}
+// A read-only summary. Never include a draft, answer or another user's data.
+function examCaption() {
+  const fallback = '科技文献阅读 · 194 词卡 · 80 组练句'
+  try {
+    const owner = examOwner()
+    if (!owner) return fallback
+    const current = JSON.parse(localStorage.getItem(examKey(owner)))
+    if (current?.v !== 1 || !current.marks) return fallback
+    const ids = Object.keys(current.marks)
+    const words = ids.filter(id => /^w[0-9]{3}$/.test(id)).length
+    const lines = ids.filter(id => /^s[0-9]{3}$/.test(id)).length
+    const run = current.run
+    const resume = Array.isArray(run?.ids) && run.ids.length <= 10 &&
+      Number.isInteger(run.i) && run.i >= 0 && run.i < run.ids.length
+    if (words>194 || lines>80 || (!resume && !words && !lines)) return fallback
+    return (resume ? '接着练第 '+(run.i+1)+' 题 · ' : '')+words+'/194 词 · '+lines+'/80 句'
+  } catch { return fallback }
+}
+function examEntry() {
+  return btn('exam', '<i>EST</i><span><b>英语期末</b><small>'+examCaption()+'</small></span>'+icon('chevron-right',18),'examEntry','打开英语期末词本')
+}
+function examOwner() {
+  return web && cloud.signedIn ? offlineIdentity()?.id : 'guest'
+}
+// One writable exam panel per path and account in browsers with Web Locks.
+// Opaque file origins may deny the API. Keep the raw-value check in exam.js.
+async function claimExam(key) {
+  try {
+    if (!navigator.locks?.request) return {release() {}}
+    return await new Promise((resolve,reject) => {
+      navigator.locks.request('write:'+key,{ifAvailable:true},lock=>{
+        if (!lock) { resolve(null); return }
+        return new Promise(release=>resolve({release}))
+      }).catch(reject)
+    })
+  } catch { return {release() {}} }
+}
+async function enterExam(id, button) {
+  if (document.getElementById('exam-host')) return
+  const owner = examOwner()
+  if (!owner) return notify('请等账号载入后再试')
+  silence()
+  const host=document.createElement('div')
+  host.id='exam-host'
+  let claim,expired=false
+  const release=()=>{
+    expired=true
+    window.removeEventListener('pagehide',release)
+    claim?.release()
+  }
+  button?.setAttribute('aria-busy','true')
+  window.addEventListener('pagehide',release,{once:true})
+  try {
+    const exam = await import('./exam.js?v=37tide22i')
+    if (expired || actionId!==id || failed || examOwner()!==owner || (button&&!button.isConnected)) return release()
+    claim=await claimExam(examKey(owner))
+    if (expired || actionId!==id || failed || examOwner()!==owner || (button&&!button.isConnected)) return release()
+    if (!claim) {
+      release()
+      return notify('另一页正在使用英语期末，请先退出那一页的期末词本')
+    }
+    document.body.append(host)
+    exam.openExam({host,theme:themeNow(),storageKey:examKey(owner),
+      stillOwner:()=>!expired&&owner===examOwner(),
+      exit:()=>{
+        release()
+        for(const caption of document.querySelectorAll('.examEntry small')) caption.textContent=examCaption()
+        const link=main.querySelector('.examQuick')
+        if(link) {
+          const label='英语期末 · '+examCaption()
+          link.title=label
+          link.setAttribute('aria-label',label)
+        }
+        if(button?.isConnected)button.focus({preventScroll:true})
+      }})
+  } catch {
+    release()
+    host.remove()
+    if(id===actionId)notify('暂时没能打开期末词本，请联网后重试')
+  } finally {
+    button?.removeAttribute('aria-busy')
+  }
+}
+
+// Only chosen dictionary keys may enter the add-word draft.
+function passageIndex(book) {
+  const index = new Map()
+  for (const [key, entry] of Object.entries(book)) {
+    for (const field of (entry.forms || '').split('/')) {
+      if (!/^[pdi3rts]:[a-z]/i.test(field)) continue
+      const surface = field.slice(2).toLowerCase()
+      if (!index.has(surface)) index.set(surface,new Set())
+      index.get(surface).add(key)
+    }
+  }
+  return index
+}
+const passageTokens = /[\p{L}\p{M}\d_]+(?:['-][\p{L}\p{M}\d_]+)*/gu
+function scanPassage(raw, book, index, cards, custom, blocked) {
+  const clean = raw.normalize('NFKC').replace(/[’‘ʼ]/g,"'").replace(/[‐‑]/g,'-')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'')
+    .replace(/(?:https?:\/\/|www\.)\S+|(^|[^\w.+-])[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'$1 […] ')
+  const found=new Map(), outside=new Map()
+  let hidden=0
+  for (const match of clean.matchAll(passageTokens)) {
+    const token = match[0]
+    if (!/^[a-z][a-z'-]*$/i.test(token) || token.length > 80) continue
+    let form=token.toLowerCase()
+    if (!Object.hasOwn(book,form) && !Object.hasOwn(custom,form)) form=form.replace(/'s$/,'')
+    const direct=canonical(form)
+    const exact=Object.hasOwn(book,direct) || Object.hasOwn(custom,direct)
+    const choices=new Set(exact ? [direct] : [])
+    for (const k of index.get(form) || []) choices.add(k)
+    if (blocked(form,form) || (/['-]/.test(form) && form.split(/['-]/).some(part=>blocked(part))) ||
+        [...choices].some(k=>blocked(k,(book[k] || custom[k]).zh))) {hidden++;continue}
+    if (!choices.size || (choices.size>1 && !exact)) {
+      if (!outside.has(form)) outside.set(form,{key:form,count:0,hits:[],multi:choices.size>1})
+      outside.get(form).hits.push(match.index)
+      outside.get(form).count++
+      continue
+    }
+    const key=exact ? direct : choices.values().next().value
+    if (!found.has(key)) found.set(key,{key,forms:new Set(),count:0,hits:[],learned:Object.hasOwn(cards,key),saved:Object.hasOwn(custom,key),others:new Set()})
+    const row=found.get(key)
+    row.hits.push(match.index)
+    row.count++
+    if (form!==key) row.forms.add(form)
+    for (const other of choices) if(other!==key)row.others.add(other)
+  }
+  return {clean,rows:[...found.values()].sort((a,b)=>b.count-a.count),outside:[...outside.values()].sort((a,b)=>b.count-a.count),hidden}
+}
+// Use the same offsets as the scanner, without copying whole sentences per hit.
+// A long unpunctuated paragraph only contributes a short window around the word.
+function passageQuote(clean, at, key, shown, blocked) {
+  const start = clean.slice(Math.max(0,at-120),at)
+  const end = clean.slice(at,at+200)
+  const head = start.replace(/^[\s\S]*[.!?。？！\n]/,'')
+  const tail = end.split(/[.!?。？！\n]/,1)[0]
+  const left = head === start && at>start.length ? '…'+head.replace(/^\S*/,'') : head
+  const right = tail === end && at+end.length<clean.length ? tail.replace(/[\p{L}\p{M}\d_'-]+$/u,'')+'…' :
+    tail+(end[tail.length]||'').trim()
+  const quote = left+right
+  const forms = new Set(answerForms(key))
+  let output='', cursor=0
+  const activeWord = right.match(passageTokens)?.[0] || ''
+  if (blocked(key,quote)) return null
+  for (const m of quote.matchAll(passageTokens)) {
+    const token=m[0].toLowerCase(), root=token.replace(/'s$/,'')
+    const choices=[token,root,canonical(root),...(passageForms.get(root)||[])]
+    // A short answer can adjoin non-English text, a hyphen or an apostrophe.
+    if (/[^a-z]/.test(token)) for (const part of token.match(/[a-z]+/g)||[]) {
+      choices.push(part,canonical(part),...(passageForms.get(part)||[]))
+    }
+    if (choices.some(k=>blocked(k))) return null
+    const focus=m.index===left.length
+    if (!focus && !choices.some(k=>forms.has(k))) continue
+    output+=esc(quote.slice(cursor,m.index))
+    output+=shown ? '<mark'+(focus?' class="quoteHit"':'')+'>'+esc(m[0])+'</mark>' :
+      '<span class="quoteGap" aria-label="待回想的单词">＿＿＿</span>'
+    cursor=m.index+m[0].length
+  }
+  return {sentence:output+esc(quote.slice(cursor)),activeWord}
+}
+let passageForms
+function openPassage() {
+  if (!sameDraftOwner()) return notify('账号已变化，请刷新页面')
+  const owner=s, version=addDraftVersion
+  show('从文章挑词','<div class="passage">'+
+    '<label for="passageText">粘贴一段英文，按出现次数挑词</label>'+
+    '<textarea id="passageText" rows="6" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="Researchers tested a new method…"></textarea>'+
+    '<label class="passageSkip"><input type="checkbox" id="passageSkip" checked>略过 the、of、and 等常用虚词</label>'+
+    '<div class="passageLine"><button data-pick="sample">试一段科技英语</button><button data-pick="clear">清空</button></div>'+
+    '<small>原文只在本页处理，关闭后清空。选中的词会先放进添加预览。</small>'+
+    '<p class="passageStatus" role="status"></p>'+
+    '<button data-pick="find" class="primary wide">提取单词 '+icon('arrow-right',17)+'</button></div>', 'passageDialog')
+  const host = modal.querySelector('.passage')
+  const editor = host.innerHTML
+  let raw='', result, view, number=0, skip=true
+  const common = new Set('a an the of to on in for and or but at by from into is are was were am be been being have has had it its this that these those as with'.split(' '))
+  const chosen = new Set()
+  const field=()=>host.querySelector('textarea')
+  const active=()=>host.isConnected && modal.open && !modal.inert && !failed
+  const owned=()=>owner===s && sameDraftOwner() && addDraftVersion===version
+  const sample='Researchers tested a new method to reduce energy waste. The method improved battery performance and reduced energy costs. Further tests confirmed the results.'
+  const pageSize=6
+  let excerpt=null
+  function showQuote(action='') {
+    const {row,index,shown}=excerpt
+    const k=row.key, known=view!=='outside'
+    const blocked=reviewAnswerGuard()
+    const part=blocked(k,known?word(k).zh:'') ? null :
+      passageQuote(result.clean,row.hits[index],k,shown,blocked)
+    const title=part && shown ? '<b lang="en">'+esc(part.activeWord)+'</b>'+
+      (part.activeWord.toLowerCase()===k?'':' <span>→ '+esc(k)+'</span>') : ''
+    const card=part ?
+      '<div class="quotePaper"><p lang="en" dir="auto">'+part.sentence+'</p></div>'+
+      '<div class="quoteAnswer">'+(shown ? title+
+        '<small>'+(known?esc(short(k)):row.multi?'可能有多个原形，请结合原句核对。':'词库未收录，建议查证后再添加。')+'</small>' :
+        '<span>想想空白处应填哪个词，留意词形。</span>')+'</div>' :
+      '<p class="quoteGuard">这处原文含有本组待答词，答完再来看。</p>'
+    const pager=row.count>1 ? '<div class="passageLine quotePager">'+
+      '<button data-quote="prev" '+(!index?'disabled':'')+'>'+icon('arrow-left',15)+' 上一处</button>'+
+      '<button data-quote="next" '+(index+1===row.count?'disabled':'')+'>下一处 '+icon('arrow-right',15)+'</button></div>' : ''
+    host.innerHTML='<div class="passageLine"><button data-quote="back">'+icon('arrow-left',16)+' 返回挑词</button>'+
+      '<small>原句 · 第 '+(index+1)+' / '+row.count+' 处</small></div>'+
+      '<div class="quoteCard" role="status">'+card+'</div>'+
+      '<div class="quoteControls">'+pager+(part?
+        '<button class="primary wide" data-quote="toggle">'+(shown?'遮住单词':'揭晓原词')+'</button>':'')+
+      '<small>仅本次回想，不修改学习进度</small></div>'
+    modal.scrollTop=0
+    const button=host.querySelector('[data-quote="'+action+'"]:enabled') ||
+      host.querySelector('[data-quote=toggle]') || host.querySelector('[data-quote=back]')
+    button.focus({preventScroll:true})
+  }
+  host.addEventListener('keydown',e=>{
+    if (!excerpt || e.isComposing || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+    const cmd={Escape:'back',ArrowLeft:'prev',ArrowRight:'next'}[e.key]
+    if (typeof cmd==='string') {
+      e.preventDefault()
+      if (!e.repeat) host.querySelector('[data-quote="'+cmd+'"]')?.click()
+    }
+  })
+  let pageRows=[]
+  function counts(){
+    const next=host.querySelector('[data-pick=preview]')
+    next.disabled=!chosen.size
+    next.textContent=chosen.size ? '预览添加 · 已选 '+chosen.size+' 词' : '先选几个词'
+    const buttons=[...host.querySelectorAll('[data-word]')].filter(b=>!b.disabled)
+    const batch=host.querySelector('[data-pick=batch]')
+    batch.disabled=!buttons.length
+    batch.textContent=buttons.length && buttons.every(b=>chosen.has(b.dataset.word))?'取消本页':'选中本页'
+  }
+  function draw(){
+    const {rows,outside,hidden,skipped}=result
+    const fresh=rows.filter(r=>!r.learned&&!r.saved)
+    const groups={fresh:['未学',fresh],all:['已匹配',rows],outside:['待核对',outside]}
+    const list=groups[view][1]
+    const pages=Math.max(1,Math.ceil(list.length/pageSize))
+    const slice=list.slice(number*pageSize,(number+1)*pageSize)
+    const tabs=Object.entries(groups).map(([key,[name,items]])=>`<button data-mode="${key}" aria-pressed="${key===view}">${name} ${items.length}</button>`).join('')
+    pageRows=slice
+    const body=slice.map((row,i)=>{
+      const k=row.key
+      const read='<button class="readQuote" data-see="'+i+'" aria-label="查看 '+esc(k)+' 的原句">原句</button>'
+      if(view==='outside') return `<div class="quoteRow"><div class="pickedRow"><span><b lang="en">${esc(k)}</b><small>${row.multi?'有多个可能的原形':'词库未收录'}</small></span><small>×${row.count}</small></div>${read}</div>`
+      const note=[row.saved?'已在自定义词本':row.learned?'学过':'',...row.forms,row.others.size?'可能的原形 '+[...row.others].join(' / '):''].filter(Boolean).join(' · ')
+      return `<div class="quoteRow"><button class="pickedRow" data-word="${esc(k)}" aria-pressed="${chosen.has(k)}" ${row.saved?'disabled':''}>
+        <i>${icon('check',15)}</i><span><b lang="en">${esc(word(k).w)}</b>${note?'<em>'+esc(note)+'</em>':''}<small>${esc(short(k))}</small></span><small>×${row.count}</small></button>${read}</div>`
+    }).join('')
+    host.innerHTML=`<div class="passageLine"><button data-pick="edit">${icon('arrow-left',14)} 修改原文</button>
+      <button data-pick="batch" ${view==='outside'?'hidden':''}>选中本页</button></div>
+      <div class="pickTabs" role="group" aria-label="筛选单词">${tabs}</div>
+      <small>${view==='outside'?'这些词请结合上下文核对，可在「添加单词」中手动填写。':view==='fresh'?'尚无学习记录，且未加入自定义词本。':'可识别词典里的词形，遇到同形词优先按原词匹配。'}${skipped?' 已略过 '+skipped+' 个常用虚词。':''}${hidden?' 已跳过待答词。':''}</small>
+      <div class="pickBody">${body || '<p>这里暂时没有词。</p>'}</div>
+      ${pages>1?`<div class="passageLine"><button data-pick="prev" ${number?'':'disabled'}>上一页</button><small role="status">${number+1} / ${pages}</small><button data-pick="next" ${number+1<pages?'':'disabled'}>下一页</button></div>`:''}
+      <div class="pickFoot">${addDraft?'<small>保留已有草稿，所选单词追加到末尾。</small>':''}<button class="primary wide" data-pick="preview"></button></div>`
+    counts()
+    modal.scrollTop=0
+    host.querySelector('[aria-pressed=true][data-mode]')?.focus({preventScroll:true})
+  }
+  host.addEventListener('click',e=>{
+    const button=e.target.closest('button')
+    if (!button || !active() || button.disabled) return
+    if (!owned()) return notify('账号或草稿已变化，请关闭后重新打开')
+    const {pick,word:key,mode,see,quote}=button.dataset
+    if (see!==undefined) {
+      excerpt={row:pageRows[see],see,index:0,shown:true,scroll:modal.scrollTop}
+      return showQuote()
+    }
+    if (quote && excerpt) {
+      if (quote==='back') {
+        const {scroll,see}=excerpt
+        excerpt=null
+        draw()
+        modal.scrollTop=scroll
+        return host.querySelector('[data-see="'+see+'"]')?.focus({preventScroll:true})
+      }
+      if (quote==='toggle') excerpt.shown=!excerpt.shown
+      else excerpt.index+=quote==='next'?1:-1
+      return showQuote(quote)
+    }
+    if (pick==='sample' || pick==='clear') {
+      if (pick==='sample' && field().value.trim() && field().value!==sample && !confirm('用示例替换输入框中的原文？')) return
+      if (pick==='clear') {raw='';chosen.clear();result=null}
+      field().value=pick==='sample'?sample:''
+      host.querySelector('.passageStatus').textContent=''
+      return field().focus()
+    }
+    if (pick==='edit') {
+      result=null;pageRows=[]
+      host.innerHTML=editor
+      field().value=raw
+      host.querySelector('#passageSkip').checked=skip
+      field().focus()
+      return
+    }
+    if (pick==='find') {
+      const text=field().value
+      const warn=msg=>{host.querySelector('.passageStatus').textContent=msg;field().focus()}
+      if (text.length>50000) return warn('这段超过 5 万字符，请分段提取。')
+      passageForms ||= passageIndex(dict)
+      result=scanPassage(text,dict,passageForms,s.cards,s.custom,reviewAnswerGuard())
+      if(!result.rows.length&&!result.outside.length) return warn(result.hidden?'已跳过本组待答词，请换一段英文。':'请先输入一段英文。')
+      const ignore=host.querySelector('#passageSkip').checked
+      if (ignore) {
+        const keep=result.rows.filter(row=>!common.has(row.key))
+        result.skipped=result.rows.length-keep.length
+        result.rows=keep
+        if (!keep.length && !result.outside.length) return warn('只有常用虚词，取消勾选后可查看。')
+      }
+      if (text!==raw || skip!==ignore) chosen.clear()
+      skip=ignore
+      raw=text
+      number=0
+      view=result.rows.some(r=>!r.learned&&!r.saved)?'fresh':result.rows.length?'all':'outside'
+      return draw()
+    }
+    if(mode){view=mode;number=0;return draw()}
+    if(pick==='next'||pick==='prev'){number+=pick==='next'?1:-1;return draw()}
+    if(key||pick==='batch'){
+      const items=key?[button]:[...host.querySelectorAll('[data-word]')].filter(b=>!b.disabled)
+      const set=items.some(b=>!chosen.has(b.dataset.word))
+      for (const item of items) {
+        if (set) chosen.add(item.dataset.word)
+        else chosen.delete(item.dataset.word)
+        item.setAttribute('aria-pressed',String(set))
+      }
+      return counts()
+    }
+    if(pick==='preview' && chosen.size) {
+      const covered=reviewAnswerGuard()
+      const keys=[...chosen].filter(k=>Object.hasOwn(dict,k)&&!Object.hasOwn(s.custom,k)&&!covered(k,word(k).zh))
+      if (!keys.length) return notify('没有可添加的词')
+      if (addDraft && !confirm('把选中的 '+keys.length+' 个词追加到现有草稿？原来的内容会保留。')) return
+      if (!active()||!owned()) return
+      saveAddDraft(addDraft+(addDraft&&!addDraft.endsWith('\n')?'\n':'')+keys.join('\n'))
+      raw='';result=null;pageRows=[]
+      add()
+      if (tabSaved) $('#draftHint').textContent='已放入草稿，确认添加后才会保存到词本'
+    }
+  })
+  function erasePassage(){
+    if (modal.open && host.isConnected) return
+    modal.removeEventListener('close',erasePassage)
+    raw='';result=null;pageRows=[];excerpt=null;chosen.clear();host.replaceChildren()
+  }
+  modal.addEventListener('close',erasePassage)
+}
+
+// A view over the current reader's vocabulary. No grades or hints are recorded.
+function shelfFacets(state, words, scope, mask, blocked, protectedKeys=new Map()) {
+  const stars = new Set(state.stars)
+  const selected = []
+  let hidden = 0
+  for (const k of scope) {
+    const card = state.cards[k]
+    const flags = (card ? 1 : 0) | (card?.error ? 2 : 0) |
+      (stars.has(k) ? 4 : 0) | (Object.hasOwn(state.notes,k) ? 8 : 0)
+    if ((flags & mask) !== mask) continue
+    if (state.session && !protectedKeys.has(k)) {
+      const entry = words(k)
+      const text = [entry.w,entry.zh,state.notes[k]].join('\n').normalize('NFKC').toLowerCase()
+        .replace(/[\u200b-\u200d\ufeff]/g,'')
+      // The common prose guard exempts one- and two-letter function words.
+      // Personal text can contain those exact spellings as answers.
+      protectedKeys.set(k,blocked(k,text) || (text.match(/[a-z]+/g)||[]).some(token=>blocked(token)))
+    }
+    if (protectedKeys.get(k)) hidden++
+    else selected.push({k,flags})
+  }
+  return {selected,hidden}
+}
+// The shared answer rules only expand inflections for longer headwords.
+// A short pending word such as test may occur as testing in a personal note.
+function shelfGuard() {
+  const covered=reviewAnswerGuard()
+  if (!s.session) return covered
+  const {items,index,feedback}=s.session
+  const inflections=new Set()
+  for (const {k} of items.slice(index+(feedback?1:0))) {
+    for (const f of (word(k)?.forms||'').toLowerCase().split('/')) {
+      if (/^[03dipsrt]:[a-z]+$/.test(f)) inflections.add(f.slice(2))
+    }
+  }
+  return (key,text)=>inflections.has(key) || covered(key,text)
+}
+function openShelfRound() {
+  if (!sameDraftOwner()) return notify('账号已变化，请刷新页面')
+  const owner=s, session=s.session, index=session?.index, feedback=session?.feedback
+  const blocked=shelfGuard(), protectedKeys=new Map()
+  const initialBook='all', size=6
+  const options={all:'全部词书',...Object.fromEntries(Object.keys(books).map(k=>[k,name(k)]))}
+  const labels=['已学','错词','收藏','笔记']
+  const marks=['check','clipboard-check','star','notebook-pen']
+  const all=[...new Set([...headwords,...Object.keys(s.custom)])]
+  let book=initialBook, mask=0, start=0, view, round=[], missed=[], pos=0, shown=false
+  show('筛词自测','<div class="shelfRound"></div>','shelfDialog')
+  const root=modal.querySelector('.shelfRound')
+  const find=sel=>root.querySelector(sel)
+  const button=(step,label,cls='sub',attrs='') =>
+    '<button type="button" data-sift="'+step+'" class="'+cls+'" '+attrs+'>'+label+'</button>'
+  const active=()=>{
+    if (!modal.open || modal.inert || !root.isConnected) return false
+    if (!failed && s===owner && sameDraftOwner() && s.session===session &&
+        session?.index===index && session?.feedback===feedback) return true
+    root.textContent='学习状态已更新，请重新打开筛词自测。'
+    return false
+  }
+  function focus(step) {
+    const element=find('[data-sift="'+step+'"]')
+    if (!element || element.disabled) return focusReadingStart(find('.siftStage'))
+    element.focus({preventScroll:true})
+    const rect=element.getBoundingClientRect(), clip=modal.getBoundingClientRect()
+    if (rect.top<clip.top || rect.bottom>clip.bottom) element.scrollIntoView({block:'nearest'})
+  }
+  function filters(step) {
+    root.innerHTML='<div class="siftStage"><div class="row siftSource">'+
+      '<select aria-label="限定词书">'+Object.entries(options).map(([id,label])=>
+        '<option value="'+id+'"'+(id===book?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>'+
+        button('reset',icon('refresh-cw',14)+'重置','link')+'</div>'+
+      '<div class="siftToggles" role="group" aria-label="同时满足所选条件">'+
+      labels.map((label,i)=>button('filter'+i,icon(marks[i],15)+label,'siftChip','aria-pressed="'+!!(mask&(1<<i))+'"')).join('')+'</div>'+
+      '<div class="siftCount" role="status"></div><div class="siftMatches"></div>'+
+      '<small class="siftFine">仅本次自测，不影响学习记录或复习计划。</small></div>'
+    update()
+    if (step) focus(step)
+  }
+  function update() {
+    view=shelfFacets(s,word,book==='all'?all:keys(book),mask,blocked,protectedKeys)
+    find('.siftCount').textContent=(mask?'同时符合':'可选')+' '+fmt(view.selected.length)+' 词'+
+      (view.hidden?' · 已隐藏 '+fmt(view.hidden)+' 个待答相关词':'')
+    browse()
+    modal.scrollTop=0
+  }
+  function noMatches() {
+    const hints = {
+      1:'学过的词会出现在这里。',
+      2:'答错的词会出现在这里。',
+      4:'给单词点亮星标后，就能在这里自测。',
+      8:'写下笔记后，就能在这里复习这些词。'
+    }
+    let hint = '减少一个条件，或换一本词书试试。'
+    if (view.hidden) hint = '完成当前练习后再回来看看。'
+    else if (book === 'custom' && !keys(book).length) hint = '先在词库添加或导入单词。'
+    else if (book === 'all' && hints[mask]) hint = hints[mask]
+    return '<div class="siftEmpty"><span>'+icon('sprout',32)+'</span>'+
+      '<b>暂时没有符合的词</b><small>'+hint+'</small>'+
+      (mask || book!==initialBook ? button('clear','清除筛选'+icon('arrow-right',16)) : '')+'</div>'
+  }
+  function browse(direction='') {
+    const rows=view.selected.slice(start,start+size)
+    const n=view.selected.length
+    const pane=find('.siftMatches')
+    pane.dataset.turn=direction
+    pane.innerHTML=rows.length?
+      button('study',icon('repeat',17)+'自测本页 '+rows.length+' 词','primary wide')+
+      '<div class="siftList">'+rows.map(({k,flags},i)=>
+        '<div>'+button('word'+i,'<b lang="en">'+esc(word(k).w)+'</b><span>'+
+          marks.map((symbol,j)=>flags&(1<<j)?'<span class="siftMark m'+j+'" role="img" aria-label="'+labels[j]+'" title="'+labels[j]+'">'+icon(symbol,15)+'</span>':'').join('')+'</span>'+icon('chevron-down',15),
+          'siftRow','aria-expanded="false" aria-controls="siftGloss'+i+'"')+
+          '<div id="siftGloss'+i+'" class="siftGloss" hidden></div></div>').join('')+'</div>'+
+      (n>size?'<div class="row siftPages">'+button('prev','上一页','link',start?'':'disabled')+
+        '<small role="status">'+(start+1)+'–'+(start+rows.length)+' / '+fmt(n)+'</small>'+
+        button('next','下一页','link',start+size<n?'':'disabled')+'</div>':''):
+      noMatches()
+  }
+  function meaning(k) {
+    return '<p>'+esc(word(k).zh)+'</p>'+(s.notes[k]?'<p>'+icon('notebook-pen',15)+esc(s.notes[k])+'</p>':'')
+  }
+  function card() {
+    shown=false
+    const done=pos===round.length
+    const body=done?
+      '<div class="siftFace">'+icon('sprout',32)+'<h3>本轮记得 '+(pos-missed.length)+' / '+pos+' 词</h3>'+
+      '<small>'+(missed.length?'再看看不熟悉的词吧':'这组全都记得！')+'</small></div>'+
+      (missed.length?button('retry','只练未记住的 '+missed.length+' 词','primary wide'):'')+
+      (start+size<view.selected.length?button('more','看下一页','sub wide'):''):
+      '<div class="siftFace"><small>看单词，想释义</small><h3 lang="en">'+
+        esc(word(round[pos].k).w)+'</h3><div class="siftGloss" hidden></div></div>'+
+      '<div class="siftActions">'+button('flip','揭晓释义 '+icon('chevron-down',17),'primary wide')+'</div>'
+    root.innerHTML='<div class="siftStage"><div class="row">'+
+      button('back',icon('arrow-left',16)+'返回筛选','link')+'<small>'+(done?'已完成':(pos+1)+' / '+round.length)+'</small></div>'+
+      bar(done?pos:pos+1,round.length)+body+
+      '<small class="siftFine">仅本次自测，不影响学习记录或复习计划。</small></div>'
+    modal.scrollTop=0
+    focus(done?(missed.length?'retry':'back'):'flip')
+  }
+  root.onchange=e=>{
+    if (!active() || e.target!==find('select') || !Object.hasOwn(options,e.target.value)) return
+    book=e.target.value
+    start=0
+    update()
+  }
+  root.onclick=e=>{
+    const target=e.target.closest('[data-sift]')
+    if (!target || !root.contains(target) || !active()) return
+    if (e.detail>1 && ['flip','got','miss'].includes(target.dataset.sift)) return
+    const step=target.dataset.sift
+    if (step==='reset' || step==='clear') {
+      mask=0
+      book=initialBook
+      start=0
+      filters('reset')
+    } else if (step.startsWith('filter')) {
+      const flag=1<<Number(step.slice(6))
+      mask^=flag
+      target.setAttribute('aria-pressed',String(!!(mask&flag)))
+      start=0
+      update()
+    } else if (step==='prev' || step==='next') {
+      start+=step==='next'?size:-size
+      browse(step)
+      focus('word0')
+    } else if (step.startsWith('word')) {
+      const k=view.selected[start+Number(step.slice(4))].k
+      const panel=target.nextElementSibling, expand=panel.hidden
+      target.setAttribute('aria-expanded',String(expand))
+      panel.hidden=!expand
+      panel.innerHTML=expand?meaning(k):''
+      if (expand) panel.scrollIntoView({block:'nearest'})
+    } else if (step==='study' || step==='retry') {
+      round=shuffle(step==='study'?view.selected.slice(start,start+size):missed)
+      missed=[]
+      pos=0
+      card()
+    } else if (step==='flip' && !shown) {
+      shown=true
+      const gloss=find('.siftGloss')
+      gloss.innerHTML=meaning(round[pos].k)
+      gloss.hidden=false
+      find('.siftActions').innerHTML=button('miss','没记住')+button('got','记得','primary')
+      find('.siftFace').classList.add('siftTurn')
+      focusReadingStart(gloss)
+      gloss.scrollIntoView({block:'nearest'})
+    } else if ((step==='got'||step==='miss') && shown) {
+      if (step==='miss') missed.push(round[pos])
+      pos++
+      card()
+    } else if (step==='back'||step==='more') {
+      if (step==='more') start+=size
+      filters(step==='back'?'study':'word0')
+    }
+  }
+  const invalidate=()=>active()
+  window.addEventListener('storage',invalidate)
+  window.addEventListener('pageshow',invalidate)
+  function dismiss() {
+    if (modal.open && root.isConnected) return
+    modal.removeEventListener('close',dismiss)
+    window.removeEventListener('storage',invalidate)
+    window.removeEventListener('pageshow',invalidate)
+    root.replaceChildren()
+  }
+  modal.addEventListener('close',dismiss)
+  filters()
+}
 function library() {
   const folders = [
     ['stars', 'star', '收藏', s.stars.length],
@@ -533,27 +1164,223 @@ function library() {
         btn('list ' + key, `${icon(symbol, 19)}${label}<span class="${key === 'notes' ? 'noteCount' : ''}">${count}</span>`, 'personal')
       ).join('')}
     </div>
+    <div class="shelfDesk">
+      ${btn('shelfRound', libraryValley() + `<span class="shelfCopy"><b>筛词自测</b>
+        <small>按词书和词夹自由组合</small>
+        <strong>${icon('sliders-horizontal',16)}挑选单词${icon('arrow-right',16)}</strong></span>`, 'siftEntry')}
+      ${examEntry()}
+      ${btn('passage','<i>'+icon('book-open',20)+'</i><span><b>从文章挑词</b><small>粘贴英文，挑出生词加入词本</small></span>'+icon('chevron-right',18),'articleEntry')}
+    </div>
+    <h2 class="shelfHeading">${icon('library-big',19)}词书</h2>
     <div class="books shelves">${Object.keys(books)
       .map((b) => `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
       .join('')}</div>
     ${btn('sources', '词库来源与许可', 'link sourceLink')}`
 }
-function list(b, query = '', max = 40, focusInput = true) {
+function list(b, query = '', max = 40, focusInput = true, position = '') {
   selected = b
   limit = max
   filter = query.trim().toLowerCase()
+  const inBook = page === 'library' && Object.hasOwn(books, b)
   const t =
-    { weak: '错词与模糊词', strong: '已掌握', growing: '巩固中', seed: '待强化', dueToday: '今日到期首答', all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
+    { weak: '错词与模糊词', strong: '隔周答对', marked: '手动标熟', gapMiss: '隔周答错或用过提示', growing: '巩固中', seed: '待强化', dueToday: '今日到期首答', all: '搜索单词', stars: '我的收藏', errors: '我的错词', notes: '我的笔记' }[b] || name(b)
   show(
     t,
-    `<div class="searchbar">${icon('search')}<input id="query" type="search" ${b === 'all' && !query && focusInput ? 'autofocus' : ''} autocomplete="off" spellcheck="false" placeholder="${b === 'all' ? '英文、中文、搭配或笔记' : '在此列表中搜索'}" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
-    'long wordList',
+    `<div class="searchbar">${icon('search')}<input id="query" type="search" enterkeyhint="search" autocapitalize="off" ${b === 'all' && !query && focusInput ? 'autofocus' : ''} autocomplete="off" spellcheck="false" placeholder="${b === 'all' ? '单词、中文、笔记或英文短句' : '在此列表中搜索'}" aria-label="搜索关键词"></div>${b === 'weak' && weakWords().length ? btn('weakPractice', '换个方向再试', 'primary wide') : ''}<div id="results"></div>`,
+    inBook ? 'long wordList bookPages' : 'long wordList',
   )
   // Keep the query and the close button together when reading long lists.
   modal.querySelector('.modalTitle').append(modal.querySelector('.searchbar'))
-  $('#query').value = query
-  if (b === 'all' && !query && focusInput) $('#query').focus()
-  results()
+  const input = $('#query')
+  input.value = query
+  if (inBook) setupBookPages(input, focusInput)
+  if (position) input.dataset.readPosition = position
+  if (b === 'all' && !query && focusInput) input.focus()
+  // Focus within the tap so mobile keyboards can open even on a cold visit.
+  // Never display the partial first-visit dictionary as complete search results.
+  if (starter) prepareSearch(input)
+  else results()
+}
+// Only a return from a word detail restores the current book's filter.
+let lastBookScope = 'all'
+function setupBookPages(input, freshList) {
+  if (freshList) lastBookScope = 'all'
+  input.dataset.bookScope = lastBookScope
+  input.placeholder = '在本书搜单词、释义或笔记'
+  const title = modal.querySelector('.modalTitle')
+  title.querySelector('h2').insertAdjacentHTML('beforeend', libraryValley())
+  const options = {all:'全部', fresh:'未学', studied:'已学', errors:'错词'}
+  title.insertAdjacentHTML('beforeend', `<div class="bookScopes" role="radiogroup" aria-label="按学习状态筛选">
+    ${Object.entries(options).map(([value,label]) =>
+      `<label><input type="radio" name="bookScope" value="${value}" ${value === lastBookScope ? 'checked' : ''}><span>${label}</span></label>`
+    ).join('')}
+  </div>`)
+  title.querySelector('.bookScopes').onchange = event => {
+    if (!liveSearch(input)) return
+    lastBookScope = event.target.value
+    input.dataset.bookScope = lastBookScope
+    limit = 40
+    modal.scrollTop = 0
+    results()
+  }
+}
+function libraryValley() {
+  return `
+    <span class="bookValley" aria-hidden="true">
+      <svg viewBox="0 0 180 72" preserveAspectRatio="none" focusable="false">
+        <path fill="var(--peaks)" d="M0 55 40 32 54 40 98 12 143 46 180 30V72H0Z"/>
+        <path fill="var(--snow)" d="M77 25 98 12 119 28 103 22 99 26 92 21Z"/>
+        <path fill="var(--grove)" d="M0 47Q26 34 72 51T180 39V72H0Z"/>
+        <path fill="var(--water)" d="M0 51Q52 47 90 54T180 47V72H0Z"/>
+        <path stroke="var(--snow)" stroke-width="1" d="M45 54h17m5 0h4m-14 3h17m64-1h16"/>
+        <path fill="var(--meadow)" d="M0 56Q41 71 90 58T180 56V72H0Z"/>
+        <ellipse fill="#143d3440" cx="111" cy="65" rx="25" ry="3"/>
+        <path fill="var(--leaves)" d="M42 72Q25 67 26 54Q40 54 42 68Q42 47 57 44Q60 61 42 72ZM167 72Q147 69 145 50Q157 49 165 64Q158 36 174 32Q185 50 167 72Z"/>
+        <g fill="#fff6bf"><circle cx="65" cy="64" r="2"/><circle cx="55" cy="68" r="2"/><circle cx="140" cy="61" r="2.5"/></g>
+      </svg>
+      ${YajiBuddy.draw('still')}
+    </span>`
+}
+// One immutable input element per search dialog. Never apply a late block
+// to a new search (including closing and reopening with the same text).
+let searchRevision = 0
+let searchTimer
+function liveSearch(input) {
+  return modal.open && !modal.inert && !failed && input.isConnected &&
+    $('#query') === input && !!$('#results')
+}
+function refreshRows(input, revision, render) {
+  if (!liveSearch(input) || searchRevision !== revision) return
+  if (input.dataset.composing) {
+    input.dataset.waiting = '1'
+    return
+  }
+  const target = $('#results')
+  // A pointer-down must survive an answer arriving before pointer-up.
+  if (target.querySelector?.('button:active')) {
+    setTimeout(() => refreshRows(input, revision, render), 40)
+    return
+  }
+  const active = document.activeElement
+  const action = active && target.contains?.(active) && active.dataset.act
+  render()
+  if (action && !active.isConnected) {
+    const detail = action.replace(/^lookup /, 'detail ')
+    const match = Array.from(target.querySelectorAll('button')).find(b =>
+      b.dataset.act === action || b.dataset.act === detail)
+    ;(match || input).focus({preventScroll:true})
+  }
+}
+
+function quickResults(input) {
+  const exact = canonical(filter)
+  const match = !!filter && Object.hasOwn(starter.index, exact)
+  const keys = match ? [exact] : []
+  if (filter && /^[a-z.-]+$/.test(filter)) {
+    // Match the complete list's prefix order so a focused row stays on
+    // the first page when the dictionary arrives or the reader goes back.
+    const prefixes = headwords.filter(k => k !== exact && k.startsWith(filter))
+    prefixes.sort((a, b) => a.length - b.length)
+    keys.push(...prefixes.slice(0, 6 - keys.length))
+  }
+  const chinese = /[一-龥]/.test(filter)
+  if (chinese && starter.glosses) {
+    // searchWords uses length as its tie-breaker. Keep its first six
+    // definition hits in the same order when further matches arrive.
+    const candidates = []
+    for (let i = 0; i < headwords.length; i++) {
+      if (starter.glosses[i].includes(filter)) candidates.push(i)
+    }
+    candidates.sort((a, b) => headwords[a].length - headwords[b].length)
+    for (const i of candidates.slice(0, 6)) keys.push(headwords[i])
+  }
+  const rows = keys.map(k => {
+    if (Object.hasOwn(dict, k)) return resultRow(k)
+    const meaning = chinese && starter.glosses?.[headwords.indexOf(k)]
+    const text = pendingAnswer(k)
+      ? '本组待答词<small>查看会计为提示</small>'
+      : esc(starter.index[k].w) + '<small>' + (meaning ? esc(meaning.slice(0, 48)) : '点按查看释义') + '</small>'
+    return '<div class="row result">' + btn('lookup ' + k, '<div>' + text + '</div>') + '</div>'
+  }).join('')
+  const retry = input.dataset.incomplete
+  const message = retry ? '完整词库暂未载入，已保留输入。'
+    : keys.length ? '先看匹配的单词，完整结果载入中…'
+    : filter ? '正在查找完整词库…' : '正在打开词库，可以先输入关键词。'
+  $('#results').innerHTML = '<small role="status">' + message + '</small>' + rows +
+    (retry ? btn('retryQuery', '重试', 'sub wide') : '')
+}
+
+// Resolve one exact word on a settled query. Prefix rows only fetch a block
+// on explicit selection. Disable all speculative blocks in data-saver mode.
+function startLookup(input) {
+  const revision = ++searchRevision
+  clearTimeout(searchTimer)
+  if (!starter) return results()
+  quickResults(input)
+  const key = canonical(filter)
+  const definitions = /[一-龥]/.test(filter) && !starter.glosses
+  if (navigator.connection?.saveData || (!definitions && (!starter.index[key] || dict[key]))) return
+  searchTimer = setTimeout(async () => {
+    if (!starter || revision !== searchRevision || !liveSearch(input)) return
+    if (input.dataset.composing) {
+      // Retry on compositionend even if cancellation restores the same query.
+      input.dataset.waiting = '1'
+      return
+    }
+    try {
+      if (definitions) await starter.loadGlosses()
+      else await starter.loadWord(key)
+    } catch { return } // full download is still available
+    if (starter) refreshRows(input, revision, () => starter ? quickResults(input) : results())
+  }, 95)
+}
+
+async function openLookup(k, id) {
+  const input = $('#query')
+  if (!input || !liveSearch(input)) return
+  const revision = searchRevision
+  const current = () => actionId === id && revision === searchRevision &&
+    liveSearch(input) && !input.dataset.composing
+  if (!Object.hasOwn(dict, k)) {
+    if (!starter?.index[k]) return
+    const status = $('#results [role=status]')
+    if (status) status.textContent = '正在打开释义…'
+    const block = starter.loadWord(k)
+    try {
+      // If the complete dictionary wins, do not wait for a stalled block.
+      await (completing ? Promise.any([block, completing]) : block)
+    } catch {
+      if (current()) notify('暂时无法打开这个词，请重试')
+      return
+    }
+  }
+  if (current() && Object.hasOwn(dict, k)) act('detail ' + k)
+}
+
+async function prepareSearch(input) {
+  delete input.dataset.incomplete
+  startLookup(input)
+  try {
+    await completeVocabulary('low')
+  } catch {
+    if (liveSearch(input)) {
+      input.dataset.incomplete = '1'
+      refreshRows(input, searchRevision, () => starter ? quickResults(input) : results())
+    }
+    return
+  }
+  refreshRows(input, searchRevision, () => results())
+}
+function queryChanged(input) {
+  const query = input.value.trim().toLowerCase()
+  if (filter === query && limit === 40 && !input.dataset.waiting && !input.dataset.readPosition && !$('#results .lineRead')) return
+  if ($('#results .lineRead')) silence()
+  delete input.dataset.readPosition
+  delete input.dataset.waiting
+  filter = query
+  modal.scrollTop = 0
+  limit = 40
+  startLookup(input)
 }
 function inflected(forms, field) {
   // Each source entry is already visited. Match a complete inflection field
@@ -587,9 +1414,83 @@ function searchWords(source, query) {
   for (const group of matches) group.sort((a, b) => a.length - b.length)
   return matches.flat()
 }
-function emptyList() {
+// One adjacent swap or one changed, omitted or extra letter. No distance
+// matrix, no global index, and never use another list to fill suggestions.
+function spellingCandidates(source, query) {
+  if (starter || !/^[a-z]{4,32}$/.test(query)) return []
+  const covered = reviewAnswerGuard()
+  if (covered(query)) return []
+  const top = []
+  for (const k of source) {
+    const delta = k.length - query.length
+    if (Math.abs(delta) > 1 || k.length < 4 || k === query || !/^[a-z]+$/.test(k)) continue
+    let i = 0
+    while (i < k.length && k[i] === query[i]) i++
+    let count = 1, label, score
+    if (delta === 1 && k.slice(i + 1) === query.slice(i)) {
+      label = '补上 ' + k[i]
+      score = 3
+    } else if (delta === -1 && k.slice(i) === query.slice(i + 1)) {
+      label = '去掉多写的 ' + query[i]
+      count = 0
+      score = 3
+    } else if (!delta && k[i] === query[i + 1] && k[i + 1] === query[i] &&
+               k.slice(i + 2) === query.slice(i + 2)) {
+      label = '调换顺序'
+      count = 2
+      score = 5
+    } else if (!delta && k.slice(i + 1) === query.slice(i + 1)) {
+      label = query[i] + ' 换成 ' + k[i]
+      score = 1
+    } else continue
+    // Prefer preserved ends. Avoid four-letter guesses with a new initial.
+    if (!i && count !== 2 && Math.min(k.length,query.length) < 5) continue
+    if (i) score += 2
+    if (i + count < k.length) score++
+    if (top.length === 3 && score <= top[2].score) continue
+    if (top.some(row=>row.k===k)) continue
+    const entry = word(k)
+    if (entry.w.toLowerCase() !== k || covered(k,entry.zh)) continue
+    top.push({k, i, count, label, score})
+    top.sort((a,b)=>b.score-a.score)
+    if (top.length > 3) top.pop()
+  }
+  return top
+}
+function spellingSuggestions(items, global) {
+  const rows = items.map(({k,i,count,label})=>{
+    const w = word(k).w
+    const changed = count ? '<mark>' + esc(w.slice(i,i+count)) + '</mark>' : ''
+    const head = esc(w.slice(0,i)) + changed + esc(w.slice(i+count))
+    const title = '<span lang="en">' + head + '</span><span class="spellOp">' + esc(label) + '</span>'
+    const body = '<div><span class="spellHead">' + title + '</span><small>' + esc(short(k)) + '</small></div>'
+    return '<div class="result">' + btn('detail ' + k, body + icon('chevron-right',17)) + '</div>'
+  }).join('')
+  return '<section class="spellSuggestions"><h2>你想查的是？</h2><small role="status">' +
+    (global ? '没找到完全匹配的词' : '仅在当前列表查找') + ' · ' + items.length + ' 个相近拼写</small>' +
+    rows + '<div class="spellActions">' +
+    (global ? '' : btn('searchAll', icon('search',17) + '搜索全部词库', 'sub')) +
+    btn('clearQuery', '清除搜索', 'link') + '</div></section>'
+}
+function emptyList(source, scope) {
+  if (scope && (filter || scope !== 'all')) {
+    if (filter) {
+      const hints = spellingCandidates(source, filter)
+      if (hints.length) return spellingSuggestions(hints, false)
+    }
+    const heading = filter ? '当前列表没有匹配的词' :
+      {fresh:'本书暂无未学词', studied:'本书暂无已学词', errors:'本书暂无错词'}[scope]
+    const hint = scope !== 'all' ? '切换到「全部」，查看本书中的其他词。' : '换个拼写或中文释义试试。'
+    return `<div class="empty bookMiss">
+      <span aria-hidden="true">${icon('sprout',38)}${icon('search',32)}</span>
+      <h3 role="status">${heading}</h3><small>${hint}</small>
+      ${filter ? btn('searchAll', icon('search',17) + '搜索全部词库', 'sub') + btn('clearQuery', '清除搜索', 'link') : ''}
+    </div>`
+  }
   if (filter) {
     const global = selected === 'all'
+    const hints = spellingCandidates(source, filter)
+    if (hints.length) return spellingSuggestions(hints, global)
     return `<div class="empty searchMiss"><h2>${global ? '没找到这个词' : '当前列表没有匹配的词'}</h2>
       ${global ? '<small>试试更短的拼写、中文释义或搭配。</small>' : btn('searchAll', icon('search', 17) + '搜索全部词库', 'sub')}
       ${btn('clearQuery', '清除搜索', global ? 'sub' : 'link')}</div>`
@@ -597,7 +1498,7 @@ function emptyList() {
   const text = {
     stars: ['还没有收藏', '学习或查词时点亮星标，方便以后集中回顾。'],
     errors: ['暂时没有错词', '答错的单词会在这里等你复习。'],
-    notes: ['记下自己的联想', '在单词详情或查看答案后，展开「记笔记」就能写下记忆提示。'],
+    notes: ['记下自己的联想', '在单词详情或答案里展开「记笔记」，写下联想或例句，下次就能用它回想英文。'],
     custom: ['收录你的第一个词', '可以一次粘贴多行英文单词和释义。'],
   }[selected]
   if (!text) return '<p class="empty">当前没有符合条件的单词</p>'
@@ -608,16 +1509,304 @@ function emptyList() {
 
 function cardGroup(k) {
   const card = s.cards[k]
-  return mastered(card) ? 'strong' : card.interval > 0 ? 'growing' : 'seed'
+  if (card.skipped) return 'marked'
+  if (card.error || card.lastGrade === 1 || !card.interval) return 'seed'
+  return mastered(card) ? 'strong' : 'growing'
 }
 function dueToday() {
   const date = day()
   return Object.keys(s.cards).filter((k) => s.cards[k].dueTest?.date === date)
 }
-function results() {
-  const source =
-    ['strong', 'growing', 'seed'].includes(selected) ? Object.keys(s.cards).filter((k) => cardGroup(k) === selected)
+// One latest eligible observation per word. No inferred history from the
+// interval on an old card, no repeated attempts inflating the denominator.
+function weekSamples(now = Date.now()) {
+  const from = day(-27, now), through = day(0, now)
+  return Object.keys(s.cards).filter(k => {
+    const observation = s.cards[k].weekCheck
+    return observation && observation.date >= from && observation.date <= through
+  })
+}
+function weekMisses(samples = weekSamples()) {
+  return samples.filter(k => s.cards[k].weekCheck.result !== 'pass')
+}
+// Search results can give away both the headword and a learner's own note.
+// Keep ordinary browsing ungraded. Mark help only on an explicit lookup.
+function pendingAnswer(k) {
+  const a = s.session
+  return a?.items.find((it, n) => n >= a.index + (a.feedback ? 1 : 0) &&
+    it.k === k && ['spell', 'blank', 'back'].includes(it.type))
+}
+function resultPreview(k, query) {
+  if (selected === 'notes') return s.notes[k].slice(0, 70)
+  if (!query || k.includes(query)) return short(k)
+  // A book search can match a later sense or a phrase outside the first line.
+  const entry = word(k)
+  const sense = entry.zh.split('\n').find(line => line.includes(query))
+  if (!sense && s.notes[k]?.toLowerCase().includes(query)) return '匹配到笔记 · ' + short(k)
+  const examples = [...(entry.phrase || []), entry.usage?.[0], entry.pair?.[2]]
+  const text = sense || examples.find(line => line?.toLowerCase().includes(query))
+  if (!text) return short(k)
+  if (text.length <= 48) return text
+  const start = text.toLowerCase().indexOf(query)
+  const end = start + query.length
+  const before = Array.from(text.slice(0, start))
+  const after = Array.from(text.slice(end))
+  return (before.length > 20 ? '…' : '') + before.slice(-20).join('') +
+    text.slice(start, end) + after.slice(0, 20).join('') + (after.length > 20 ? '…' : '')
+}
+function resultRow(k, highlight = '') {
+  const hidden = !!pendingAnswer(k)
+  function marked(text) {
+    const i = highlight ? text.toLowerCase().indexOf(highlight) : -1
+    if (i < 0) return esc(text)
+    const end = i + highlight.length
+    return esc(text.slice(0,i)) + '<mark>' + esc(text.slice(i,end)) + '</mark>' + esc(text.slice(end))
+  }
+  const label = hidden
+    ? '<div>本组待答词<small>查看或听音会计为提示</small></div>'
+    : `<div>${marked(word(k).w)}<small>${marked(resultPreview(k, highlight))}</small></div>`
+  // Don't offer removal or a favorite toggle for an unidentified entry.
+  const remove = !hidden && selected === 'custom'
+    ? ib('remove ' + k, 'trash-2', Object.hasOwn(dict, k) ? '移出单词本' : '删除自建词') : ''
+  return `<div class="row result">${btn('detail ' + k, label)}
+    ${ib('play ' + k, 'volume-2', hidden ? '听音提示' : '播放发音')}${hidden ? '' : star(k)}${remove}</div>`
+}
+// Personal rehearsal is local to one open dialog. No scheduling or hint writes.
+function noteCue(k) {
+  const entry = word(k)
+  const plain = value => value.normalize('NFKC').replace(/[‘’ʼ]/g, "'").replace(/[‐‑‒–—−]/g,'-')
+    .replace(/[\u200b-\u200d\ufeff]/g,'')
+  const forms = (entry.forms || '').split('/').filter(f => /^[pdi3rts]:./.test(f)).map(f => f.slice(2))
+  const alternatives = [...new Set([entry.w,k,...forms].map(w=>plain(w).trim()).filter(Boolean))]
+    .sort((a,b)=>b.length-a.length)
+    .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s-]+'))
+  if (!alternatives.length) return ''
+  const pattern = new RegExp('(^|[^a-z])(?:' + alternatives.join('|') + ')(?![a-z])', 'gi')
+  const cue = plain(s.notes[k]).replace(pattern, '$1＿＿＿').trim()
+  return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cue) ? cue : ''
+}
+// Rehearsal and previews must not disclose a queued answer or change scoring.
+// Build once per list. Pass the canonical word key and any extra visible text.
+function reviewAnswerGuard() {
+  const a = s.session
+  const pending = a ? a.items.slice(a.index + (a.feedback ? 1 : 0)) : []
+  if (!pending.length) return () => false
+  const keys = new Set(pending.map(item => item.k))
+  const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[‘’ʼ]/g,"'")
+    .replace(/[\u200b-\u200d\ufeff]/g,'').replace(/[\s‐‑‒–—−-]+/g,' ')
+  const forms = new Set()
+  for (const item of pending) {
+    const target = item.type === 'blank' ? word(item.k).ex?.[3] || item.k : item.k
+    for (const form of answerForms(item.k,target)) forms.add(normalize(form))
+  }
+  // Index the stage spelling rules once even for large pasted articles.
+  const targets = new Set(pending.filter(i=>i.type==='spell'||i.type==='blank').map(i=>i.k))
+  function partial(key) {
+    for (let n=5; n<key.length; n++) if (targets.has(key.slice(0,n))) return true
+    return /[- ]/.test(key) && key.split(/[- ]/).some(part=>part.length>=3 && targets.has(part))
+  }
+  // Omit short function words in prose. Exact headwords are always covered.
+  const tokens = [...forms].filter(x=>x.length>=3).map(x=>x.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&'))
+  const match = tokens.length && new RegExp('(?:^|[^a-z])(?:'+tokens.join('|')+')(?![a-z])')
+  return (key, text='') => keys.has(key) || forms.has(normalize(key)) || partial(key) ||
+    !!(match && text && match.test(normalize(text)))
+}
+function coveredNote(covered, k) {
+  return covered(k, s.notes[k] + '\n' + word(k).zh)
+}
+function noteDeck(matches, covered = reviewAnswerGuard()) {
+  const cards = []
+  let protectedCount = 0
+  for (const k of matches) {
+    // Never expose a pending answer or mark the learner's draft as assisted.
+    if (pendingAnswer(k) || coveredNote(covered,k)) { protectedCount++; continue }
+    const cue = noteCue(k)
+    if (cue) cards.push({k,cue})
+  }
+  return {cards, protectedCount}
+}
+function noteInvite(matches, covered) {
+  const {cards,protectedCount} = noteDeck(matches, covered)
+  const missing = matches.length - cards.length - protectedCount
+  const help = [
+    protectedCount ? '已跳过 ' + protectedCount + ' 个待答词或相关笔记' : '',
+    missing ? missing + ' 条缺少线索，可补写联想或例句' : '',
+  ].filter(Boolean).join('。')
+  return '<div class="noteInvite">' + (cards.length ?
+    btn('noteRound', icon('notebook-pen',18) + '看笔记，想单词' +
+      '<span>' + cards.length + ' 词</span>' + icon('arrow-right',17),'sub') : '') +
+    (help ? '<small>' + help + '</small>' : '') + '</div>'
+}
+function openNoteRound(trigger) {
+  const input = $('#query')
+  if (selected !== 'notes' || !trigger?.isConnected || !input || !liveSearch(input) || input.dataset.composing) return
+  const owner = s, query = input.value, count = limit, top = modal.scrollTop
+  const {cards} = noteDeck(searchWords(Object.keys(s.notes).reverse(),query.trim().toLowerCase()))
+  if (!cards.length) return queryChanged(input)
+  tide.swapDialog(() => {
+    if (owner !== s || !liveSearch(input) || !trigger.isConnected) return
+    show('笔记回想','<div class="noteRound"></div>','noteRehearsal')
+    const root = modal.querySelector('.noteRound')
+    const live = () => root.isConnected && modal.open && !modal.inert && owner === s && !failed
+    let deck = cards, index = 0, retry = [], shown = false, lastPointer
+    const button = (step,label,cls='primary') =>
+      '<button type="button" class="'+cls+'" data-note-step="'+step+'">'+label+'</button>'
+    const back = button('back',icon('arrow-left',16)+'返回笔记','link')
+    function render() {
+      const done = index === deck.length
+      const number = done ? index : index+1
+      const entry = done ? null : word(deck[index].k)
+      let sheet, actions
+      if (done) {
+        sheet = '<div class="noteFinish">' + icon(retry.length?'notebook-pen':'sprout',38) +
+          '<h3>这轮想起了 ' + (index-retry.length) + ' 个词</h3><p>' +
+          (retry.length ? '还有 ' + retry.length + ' 个词，可以单独再练。' : '这组都想起来了。') + '</p></div>'
+        actions = (retry.length ? button('retry','再练 '+retry.length+' 词') : '') +
+          button('all','全部再练一轮',retry.length?'sub':'primary')
+      } else {
+        const card = deck[index]
+        sheet = shown ?
+          '<h3 lang="en">'+esc(entry.w)+'</h3><p class="noteGloss">'+esc(entry.zh)+'</p><p class="noteQuote">'+esc(s.notes[card.k])+'</p>' :
+          '<small>这条笔记写的是哪个英文词？</small><p class="noteCue">'+esc(card.cue)+'</p>'
+        actions = shown ?
+          button('again','再来<kbd>1</kbd>','sub') + button('known','记住了<kbd>2</kbd>') :
+          button('show','揭晓单词<kbd>空格</kbd>')
+      }
+      root.innerHTML = '<div class="noteProgress">'+back+'<span>'+number+' / '+deck.length+'</span></div>' +
+        '<progress aria-label="本轮已练" max="'+deck.length+'" value="'+index+'"></progress>' +
+        '<section class="noteSheet" aria-live="polite" aria-atomic="true" tabindex="0">'+sheet+'</section>' +
+        '<div class="noteChoices">'+actions+'</div><small>仅本轮自评，不改变复习计划</small>'
+      modal.scrollTop = 0
+      root.querySelector('.noteSheet').focus({preventScroll:true})
+    }
+    function advanceNote(step) {
+      if (!live()) return
+      if (step === 'back') return tide.swapDialog(() => {
+        if (!live()) return
+        list('notes',query,count,false)
+        modal.scrollTop = top
+        modal.querySelector('[data-act=noteRound]')?.focus({preventScroll:true})
+      },-1)
+      if (index === deck.length) {
+        if (step === 'retry' && retry.length) deck = retry
+        else if (step === 'all') deck = cards
+        else return
+        index = 0
+        retry = []
+      } else if (step === 'show' && !shown) shown = true
+      else if (shown && (step === 'known' || step === 'again')) {
+        if (step === 'again') retry.push(deck[index])
+        index++
+        shown = false
+      } else return
+      render()
+    }
+    root.addEventListener('click',e=>{
+      const target = e.target.closest('[data-note-step]')
+      if (!target || !root.contains(target)) return
+      if (e.detail) {
+        const prev = lastPointer
+        lastPointer = {t:e.timeStamp,x:e.clientX,y:e.clientY}
+        if (prev && e.timeStamp-prev.t<250 && Math.hypot(e.clientX-prev.x,e.clientY-prev.y)<22) {
+          root.querySelector('.noteSheet').focus({preventScroll:true})
+          return
+        }
+      }
+      advanceNote(target.dataset.noteStep)
+    })
+    root.addEventListener('keydown',e=>{
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+      const step = shown ? ({'1':'again','2':'known'})[e.key] :
+        !e.target.closest('button') && [' ','Enter'].includes(e.key) && index < deck.length && 'show'
+      if (!step) return
+      e.preventDefault()
+      if (!e.repeat) advanceNote(step)
+    })
+    render()
+  })
+}
+// Quick sentence reading is entirely transient. Only short, completed global
+// queries may use it. Never build a second answer surface during a pending quiz.
+function canReadLine() {
+  const session = s.session
+  return selected === 'all' && !starter &&
+    (!session || session.index + (session.feedback ? 1 : 0) >= session.items.length)
+}
+function lineReadings(raw) {
+  if (!canReadLine() || !raw || raw.length > 260) return []
+  const text = raw.normalize('NFKC').replace(/[’‘ʼ]/g,"'").replace(/[‐‑]/g,'-')
+  if (!/^[a-zA-Z\s,.;:!?()'"…—–-]+$/.test(text) || /(?:www\.|[a-z]\.[a-z])/i.test(text)) return []
+  const tokens = text.match(passageTokens)
+  if (!tokens || tokens.length < 2 || tokens.length > 18) return []
+  passageForms ||= passageIndex(dict)
+  const readings = []
+  for (const surface of tokens) {
+    if (surface.length > 80) continue
+    const form = surface.toLowerCase()
+    const has = k => Object.hasOwn(dict,k) || Object.hasOwn(s.custom,k)
+    const base = has(form) ? form : form.replace(/'s$/,'')
+    const direct = canonical(base)
+    // Preserve literal entries alongside their possible roots (e.g. saw / see).
+    // A fresh, insertion-ordered Set also coalesces past and participle tags.
+    const choices = new Set(has(direct) ? [direct] : [])
+    for (const k of passageForms.get(base) || []) if (Object.hasOwn(dict,k)) choices.add(k)
+    if (choices.size) readings.push({surface, choices:[...choices]})
+  }
+  return readings
+}
+function readingCard(item, index) {
+  const k = item.choices[index], w = word(k)
+  const personal = Object.hasOwn(s.custom,k) && s.custom[k].zh
+  const variants = item.choices.length < 2 ? '' :
+    '<div class="readVariants" role="group" aria-label="可能的词条"><small>可查</small>' +
+    item.choices.map((v,i) => '<button data-act="readVariant ' + i +
+      '" lang="en" aria-pressed="' + (i===index) + '">' + esc(word(v).w) + '</button>').join('') + '</div>'
+  const change = item.surface.toLowerCase() === k ? '' :
+    '<small class="readBase" lang="en">' + esc(item.surface) + ' → ' + esc(w.w) + '</small>'
+  return variants + '<div class="readBody"><div class="row"><b lang="en">'+esc(w.w)+'</b>'+
+    ib('play '+k,'volume-2','播放 '+esc(w.w)+' 的发音','speaker')+'</div>' + change +
+    '<p dir="auto">'+esc(w.zh.split('\n').slice(0,2).join('\n'))+'</p>'+
+    (personal && personal !== w.zh ? '<p class="readOwn"><small>我的释义</small> '+esc(personal)+'</p>' : '')+
+    (w.ex?.[0] ? '<div class="readUsage"><span lang="en">'+esc(w.ex[0])+'</span>'+
+      (w.ex[1] ? '<small>'+esc(w.ex[1])+'</small>' : '')+'</div>' : '')+
+    '<div class="row"><small class="wordStatus" role="status"></small>'+
+    btn('detail '+k,'查看详情'+icon('chevron-right',16),'link readMore')+'</div></div>'
+}
+function readingPanel(raw, position) {
+  const readings = lineReadings(raw)
+  if (!readings.length) return ''
+  const [i,j] = (position || '0.0').split('.').map(Number)
+  const n = readings[i] ? i : 0
+  const variant = readings[n].choices[j] ? j : 0
+  const picks = readings.map(({surface},k) => '<button lang="en" data-act="readPick '+k+
+    '" aria-pressed="'+(k===n)+'">'+esc(surface)+'</button>').join('')
+  return '<section class="lineRead" aria-label="逐词查"><div class="row readHead"><strong>'+
+    icon('book-open',17)+'逐词查</strong><small>点词看释义</small></div>'+
+    '<div class="readPicks" role="group" aria-label="按原句顺序可查的词">'+picks+'</div>'+
+    '<div class="readCard" aria-live="polite" data-position="'+n+'.'+variant+'">'+
+    readingCard(readings[n],variant)+'</div></section>'
+}
+function chooseReading(button, variant, value) {
+  const input = $('#query')
+  if (!input || !liveSearch(input) || input.dataset.composing || !button?.isConnected) return
+  const card = $('#results .readCard')
+  if (!card) return
+  const readings = lineReadings(input.value)
+  const i = variant ? Number(card.dataset.position.split('.')[0]) : value
+  const j = variant ? value : 0
+  if (!readings[i]?.choices[j] || card.dataset.position === i + '.' + j) return
+  silence()
+  card.dataset.position = i + '.' + j
+  for (const chip of modal.querySelectorAll('.readPicks button'))
+    chip.setAttribute('aria-pressed',String(chip.dataset.act === 'readPick '+i))
+  card.innerHTML = readingCard(readings[i],j)
+  if (variant) card.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
+}
+function results(more) {
+  let source =
+    ['strong', 'growing', 'seed', 'marked'].includes(selected) ? Object.keys(s.cards).filter((k) => cardGroup(k) === selected)
     : selected === 'dueToday' ? dueToday()
+    : selected === 'gapMiss' ? weekMisses()
     : selected === 'weak' ? weakWords()
     :
     selected === 'all'
@@ -629,23 +1818,45 @@ function results() {
           : selected === 'notes'
             ? Object.keys(s.notes).reverse()
             : keys(selected)
+  const input = $('#query')
+  const scope = input?.dataset?.bookScope
+  if (scope === 'fresh') source = source.filter(k => !Object.hasOwn(s.cards, k))
+  if (scope === 'studied') source = source.filter(k => Object.hasOwn(s.cards, k))
+  if (scope === 'errors') source = source.filter(k => s.cards[k]?.error)
   const matches = searchWords(source, filter)
+  const reading = canReadLine() && input
+    ? !filter
+      ? btn('readSample',icon('book-open',18) + '<span>粘贴一句英文，点词查义</span><b>试一试</b>','readSample')
+      : readingPanel(input.value, input.dataset.readPosition)
+    : ''
   if (!matches.length) {
-    $('#results').innerHTML = emptyList()
+    $('#results').innerHTML = reading || emptyList(source, scope)
     return
   }
-  $('#results').innerHTML =
-    `<small>共 ${matches.length} 词</small>` +
-    matches
-      .slice(0, limit)
-      .map(
-        (
-          k,
-        ) => `<div class="row result">${btn('detail ' + k, `<div>${esc(word(k).w)}<small>${esc(selected === 'notes' ? s.notes[k].slice(0, 70) : short(k))}</small></div>`)}
-    ${ib('play ' + k, 'volume-2', '播放发音')}${star(k)}${selected === 'custom' ? ib('remove ' + k, 'trash-2', Object.hasOwn(dict, k) ? '移出单词本' : '删除自建词') : ''}</div>`,
-      )
+  const target = $('#results')
+  const append = more && more.parentNode === target &&
+    target.querySelectorAll('.result').length === limit - 40
+  const covered = selected === 'notes' && reviewAnswerGuard()
+  const rows = matches
+      .slice(append ? limit - 40 : 0, limit)
+      .map(k => covered && !pendingAnswer(k) && coveredNote(covered,k)
+        ? '<div class="row result"><small>涉及本组待答词，答完可查看</small></div>'
+        : resultRow(k, scope ? filter : ''))
       .join('') +
     (matches.length > limit ? btn('more', '加载更多', 'sub wide') : '')
+  if (append) {
+    const focus = document.activeElement === more
+    const last = more.previousElementSibling
+    more.insertAdjacentHTML('beforebegin', rows)
+    more.remove()
+    if (focus) last.nextElementSibling?.querySelector('button')?.focus({preventScroll:true})
+  } else {
+    const count = scope
+      ? (filter ? '匹配 ' : '共 ') + fmt(matches.length)
+      : (reading && filter ? '整句匹配 · ' : '') + '共 ' + matches.length
+    target.innerHTML = reading + `<small role="status">${count} 词</small>` +
+      (covered ? noteInvite(matches, covered) : '') + rows
+  }
 }
 function star(k) {
   return ib(
@@ -682,26 +1893,217 @@ function sentence(k) {
   const after = example[0].slice(match.index + match[0].length)
   return { before, after, original: match[0], target, offset: match.index }
 }
-function exampleText(k, hint = false) {
+function exampleText(k, hint = false, listening = '') {
   const [, chinese, credit] = word(k).ex
   const { before, original, after } = sentence(k)
   const via = credit.includes('Attribution:') ? ' · ManyThings' : ''
   const conversion = credit.includes('tatoeba.org') ? ' · 简体转换' : ''
-  return `<div class="example">
-    <div class="proseLabel">例句</div>
-    <span lang="en">${esc(before)}<strong class="plain">${esc(original)}</strong>${esc(after)}</span>
+  const transcript = `<span lang="en">${esc(before)}<strong class="plain">${esc(original)}</strong>${esc(after)}</span>`
+  const source = `<details><summary>例句署名</summary>${esc(credit)}${via}${conversion}</details>`
+  const ear = listening === 'blind' || listening === 'read'
+  const rehearsal = !!listening && s.session?.mode !== 'stage'
+  return `<div class="example${ear ? ' earPrompt' : ''}${rehearsal ? ' canEcho' : ''}">
+    ${ear ? '' : '<div class="proseLabel">例句</div>' + transcript}
     <div class="listenRow">
       ${btn('line ' + k, icon('volume-2', 18) + '<span>听整句</span>', 'listenLine')}
-      ${btn('rate ' + k, slowLine ? '0.8×' : '1.0×', 'rate', '切换整句语速')}
+      <button type="button" class="rate" data-act="rate ${esc(k)}" aria-expanded="false"
+        aria-label="整句 ${slowLine || '1.0'} 倍速，切换并展开语速">${slowLine || '1.0'}×</button>
+      ${rehearsal ? `<button type="button" class="echoToggle" data-act="echoLine" aria-pressed="false"
+        aria-label="跟读三遍，每遍后留时间开口" title="跟读三遍，每遍后留时间开口">${icon('repeat',16)}<span>跟读</span></button>` : ''}
       ${btn('stop', '停止', 'stop')}
+      ${ear ? ib('closeEar', 'x', '关闭听句', 'closeEar') : ''}
       ${hint ? '' : '<button data-act="translate" class="translate" aria-expanded="false">' + icon('languages', 16) + '译文</button>'}
     </div>
-    <progress aria-label="整句播放进度" max="1" value="0"></progress>
-    <div class="lineStatus" role="status">${accents[s.accent]}音 · 整句跟读</div>
+    <div class="linePaces" role="group" aria-label="整句语速" hidden></div>
+    <div class="sentenceMeter">
+      <progress aria-label="整句播放进度" max="1" value="0"></progress>
+      ${rehearsal ? '<div class="echoClock" aria-hidden="true" hidden><i></i><span></span></div>' : ''}
+      <div class="lineStatus" role="status">${accents[s.accent]}音 · 整句跟读</div>
+    </div>
     ${hint ? '' : `<small class="translation" hidden>${esc(chinese)}</small>`}
-    <details><summary>例句署名</summary>${esc(credit)}${via}${conversion}</details>
+    ${ear ? `<div id="earTranscript" ${listening === 'blind' ? 'hidden' : ''}>${transcript}${source}</div>` : source}
   </div>`
 }
+// Local, ungraded rehearsal AFTER the first reveal. Preserve the mounted
+// question, original first answer, stored draft and review schedule.
+function foldPuzzle(text, target, lemma) {
+  const gap = exampleMatch(text, target)
+  if (!gap) return null
+  const original = gap[0], start = gap.index
+  const before = text.slice(0, start), tail = text.slice(start + original.length)
+  // Repeated occurrences and the uninflected headword should not give it away.
+  function hideOthers(side) {
+    for (const key of new Set([original, lemma])) {
+      if (!key) continue
+      let match
+      while ((match = exampleMatch(side, key))) {
+        if (!match[0] || match[0] === '…') break
+        side = side.slice(0, match.index) + '…' + side.slice(match.index + match[0].length)
+      }
+    }
+    return side
+  }
+  const letters = original.toLowerCase().replace(/[^a-z]/g, '')
+  const playable = /^[a-z .’'-]+$/i.test(original) && new Set(letters).size > 1
+  return { before:hideOthers(before), after:hideOthers(tail), original, letters, playable }
+}
+function foldTiles(letters) {
+  const list = shuffle([...letters])
+  if (list.join('') === letters && new Set(list).size > 1) list.push(list.shift())
+  return list
+}
+function openFold(trigger) {
+  if (page !== 'study' || !s.session || historyIndex !== null || !answer ||
+      answer.grade !== undefined || modal.open || main.inert || !main.contains(trigger)) return
+  const item = current(), k = item.k, entry = word(k)
+  if (!entry.ex || !['card','back'].includes(item.type)) return
+  const puzzle = foldPuzzle(entry.ex[0], entry.ex[3] || k, k)
+  if (!puzzle) return
+  const { before, after, original, letters, playable } = puzzle
+  const accent = cardAccent() || s.accent
+  const gap = '<span class="foldGap" aria-label="待补词"><i></i><i></i><i></i></span>'
+  show('藏词回想', `<div class="foldPage">
+    <div class="foldSky" aria-hidden="true">${readingSky(4)}${YajiField.trail}</div>
+    <section class="foldWork">
+      <p class="foldLead" tabindex="-1">先在心里补全这句话</p>
+      <p class="foldVerse" lang="en">${esc(before)}${gap}${esc(after)}</p>
+      <button class="link foldHint" type="button" aria-expanded="false" aria-controls="foldZh">${icon('languages',17)}<span>看译文</span></button>
+      <p id="foldZh" hidden></p>
+      <div class="foldBox" hidden>
+        <div class="foldTools"><span role="status" class="foldMsg">按顺序点字母，也可用键盘</span>
+          <button class="link foldUndo" type="button" aria-label="退一格">${icon('arrow-left',16)}退格</button></div>
+        <div class="foldRack" role="group" aria-label="可选字母"></div>
+      </div>
+      <div class="foldActions">
+        ${playable ? '<button class="sub foldTry" type="button">' + icon('notebook-pen',17) + '拼一拼</button>' : ''}
+        <button type="button" class="primary foldRead">核对原句 ${icon('arrow-right',17)}</button>
+      </div>
+    </section>
+    <small class="foldNote">这里不计分，回到词卡后按第一次回想评分。</small>
+  </div>`, 'foldDialog')
+  const root = modal.querySelector('.foldPage')
+  afterDialogClose.push(() => {
+    if (trigger.isConnected && !modal.open) trigger.focus({preventScroll:true})
+  })
+  const ui = key => root.querySelector('.fold' + key)
+  const hint = ui('Hint'), zh = root.querySelector('#foldZh')
+  hint.onclick = () => {
+    zh.hidden = !zh.hidden
+    if (!zh.hidden) zh.textContent = entry.ex[1]
+    hint.setAttribute('aria-expanded', String(!zh.hidden))
+    hint.querySelector('span').textContent = zh.hidden ? '看译文' : '收起译文'
+  }
+  const picked = []
+  let pool, done = false, assisted = false
+  function finishFold(correct) {
+    if (!root.isConnected || done || !modal.open || modal.inert) return
+    done = true
+    ui('Work').innerHTML = '<p class="foldLead" tabindex="-1">' +
+      (correct ? icon('check',18) + (assisted ? ' 已补全，再读一遍' : ' 拼对了，再读一遍') : '原句这样说') + '</p>' +
+      exampleText(k) + '<div class="foldActions">' + btn('close', '回到词卡', 'primary wide') + '</div>'
+    const example = ui('Work').querySelector('.example')
+    example.dataset.accent = accent
+    example.querySelector('.lineStatus').textContent = accents[accent] + '音 · 整句跟读'
+    setTranslation(example.querySelector('.translate'), true)
+    root.classList.add('foldSolved')
+    modal.scrollTop = 0
+    ui('Lead').focus({preventScroll:true})
+  }
+  ui('Read').onclick = () => finishFold(false)
+  ui('Lead').focus({preventScroll:true})
+  if (!playable) return
+  const box = ui('Box'), rack = ui('Rack'), undo = ui('Undo'), msg = ui('Msg')
+  const field = ui('Gap'), tryIt = ui('Try')
+  const input = () => picked.map(i => pool[i]).join('')
+  const slots = []
+  function paint() {
+    const text = input(), full = text.length === letters.length
+    const first = full ? [...text].findIndex((ch,i) => letters[i] !== ch) : -1
+    if (full) assisted = true
+    slots.forEach((cell, i) => {
+      const value = text[i] || '·'
+      if (cell.textContent !== value) {
+        cell.textContent = value
+        cell.classList.toggle('landed', !!text[i])
+      }
+      cell.classList.toggle('foldMis', first === i)
+    })
+    field.setAttribute('aria-label', text || '待补词')
+    for (let i=0; i<pool.length; i++) {
+      const tile = rack.children[i]
+      const state = String(picked.includes(i))
+      if (tile.getAttribute('aria-disabled') !== state) tile.setAttribute('aria-disabled', state)
+    }
+    undo.setAttribute('aria-disabled', String(!picked.length))
+    msg.textContent = full ? '第 ' + (first + 1) + ' 个字母起，再想想' :
+      text ? '已拼 ' + text.length + ' / ' + letters.length : '点字母或直接用键盘拼写'
+    undo.lastChild.textContent = full ? '改错' : '退格'
+    undo.setAttribute('aria-label',full ? '退到第一个错误字母' : '退一格')
+    if (full) undo.focus({preventScroll:true})
+  }
+  function pick(index) {
+    if (done || index < 0 || picked.includes(index) || picked.length === letters.length) return
+    picked.push(index)
+    if (input() === letters) return finishFold(true)
+    paint()
+  }
+  function removeLast() {
+    if (done || !picked.length) return
+    if (picked.length === letters.length)
+      picked.length = [...input()].findIndex((ch,i) => letters[i] !== ch)
+    else picked.pop()
+    paint()
+  }
+  undo.onclick = removeLast
+  function offer() {
+    if (done || !box.hidden) return
+    pool = foldTiles(letters)
+    // Balance the two rows, e.g. 4 + 3 instead of 6 + 1 on a phone.
+    const columns = Math.ceil(pool.length / Math.ceil(pool.length / 5))
+    rack.style.maxWidth = (columns * 51 - 7) + 'px'
+    field.classList.add('foldTyping')
+    field.replaceChildren()
+    for (const ch of original) {
+      if (!/[a-z]/i.test(ch)) { field.append(ch); continue }
+      const tile = document.createElement('span')
+      tile.className = 'foldSlot'
+      slots.push(tile)
+      field.append(tile)
+    }
+    box.hidden = false
+    tryIt.hidden = true
+    ui('Lead').textContent = '补出原句里的词形'
+    for (const [i,ch] of pool.entries()) {
+      const tile = document.createElement('button')
+      tile.type = 'button'
+      tile.textContent = ch
+      tile.lang = 'en'
+      tile.onclick = () => pick(i)
+      rack.append(tile)
+    }
+    paint()
+    rack.firstElementChild.focus({preventScroll:true})
+    if (rack.getBoundingClientRect().bottom > modal.getBoundingClientRect().bottom)
+      rack.scrollIntoView({block:'nearest'})
+  }
+  tryIt.onclick = offer
+  root.addEventListener('keydown', e => {
+    if (done || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return
+    if (e.key === 'Backspace' && !box.hidden) { e.preventDefault(); removeLast(); return }
+    if (!/^[a-z]$/i.test(e.key)) return
+    e.preventDefault()
+    offer()
+    const index = pool.findIndex((ch,i) => ch === e.key.toLowerCase() && !picked.includes(i))
+    if (index < 0) {
+      assisted = true
+      msg.textContent = '没有可用的 ' + e.key.toLowerCase() + '，请换个字母'
+      return
+    }
+    pick(index)
+  })
+}
+
+
 function setTranslation(button, expanded) {
   const text = button.closest('.example').querySelector('.translation')
   text.hidden = !expanded
@@ -743,7 +2145,14 @@ function updateNote(input) {
 }
 
 function info(k) {
+  return wordInfo(k)
+}
+function wordInfo(k, rehearsal = false) {
   const w = word(k)
+  // Imported hints can include another quiz answer. Keep them off an unfinished test.
+  const personal = Object.hasOwn(s.custom, k) && s.custom[k].zh
+  const showGloss = personal && personal !== w.zh &&
+    !(s.session && s.session.index + (s.session.feedback ? 1 : 0) < s.session.items.length)
   const forms = {
     p: '过去式',
     d: '过去分词',
@@ -774,42 +2183,86 @@ function info(k) {
     ['近义', wordLinks(w.syn)],
     ['反义', wordLinks(w.ant)],
   ].filter(([, value]) => value)
-  const detailTitle = more.map(([title]) => title).join(' · ')
-  return `<div class="detail">
-    <div class="meaning">${esc(w.zh).replace(/(\s|^)([a-z]{1,6}\.)\s+/g, '$1<span class="part">$2</span> ')}</div>
-    ${w.ex ? exampleText(k) : ''}
-    ${listeningHint(k)}
-    ${w.usage || w.pair || collocations.length || w.hint ? '<details class="usageFold"><summary>用法与助记</summary>' : ''}
+  const daily = rehearsal && s.session?.mode === 'learn'
+  const hasUsage = w.usage || w.pair || collocations.length || w.hint
+  const usage = hasUsage ? `
     ${w.usage ? `<div class="usage"><strong>${esc(w.usage[0])}</strong><br>${esc(w.usage[1])}</div>` : ''}
     ${w.pair ? `<p><b>辨析</b>${wordLinks([w.pair[0]])} ${esc(w.pair[1])}</p>` : ''}
     ${collocations.length ? `<p><b>搭配</b>${collocations.map(esc).join('　')}</p>` : ''}
-    ${w.hint ? `<p><b>助记</b>${esc(w.hint)}</p>` : ''}
-    ${w.usage || w.pair || collocations.length || w.hint ? '</details>' : ''}
-    ${noteEditor(k)}
-    ${
-      more.length
-        ? `<details class="details" ${page === 'study' && current().type !== 'definition' ? '' : 'open'}>
-      <summary>${detailTitle}</summary>
+    ${w.hint ? `<p><b>助记</b>${esc(w.hint)}</p>` : ''}` : ''
+  const terms = more.length ? `
       <div>${more.map(([title, content]) => `<div class="termRow"><small>${title}</small>${content}</div>`).join('')}
         ${w.syn || w.ant ? '<small>近反义词对应部分义项，点按可查看释义。</small>' : ''}
-      </div></details>`
-        : ''
-    }
+      </div>` : ''
+  let reference = ''
+  if (daily && (usage || terms)) {
+    const label = usage && terms ? '用法与词义' : usage ? '用法与助记' : '更多词义'
+    reference = `<details class="details studyMore">
+      <summary>${icon('book-open', 16)}${label}${icon('chevron-down', 16)}</summary>
+      ${usage}${terms}</details>`
+  } else if (usage) {
+    reference = `<details class="usageFold"><summary>用法与助记</summary>${usage}</details>`
+  }
+  let dictionary = ''
+  if (!daily && terms) {
+    const title = more.map(([title]) => title).join(' · ')
+    const expanded = page === 'study' && current().type !== 'definition' ? '' : 'open'
+    dictionary = `<details class="details" ${expanded}><summary>${title}</summary>${terms}</details>`
+  }
+  return `<div class="detail">
+    ${w.ex && daily ? '<button class="exampleJump" data-act="jumpExample" hidden>看例句' + icon('chevron-down', 15) + '</button>' : ''}
+    <div class="meaning">${esc(w.zh).replace(/(\s|^)([a-z]{1,6}\.)\s+/g, '$1<span class="part">$2</span> ')}</div>
+    ${showGloss ? `<p class="personalGloss"><b>我的释义</b><span dir="auto">${esc(personal)}</span></p>` : ''}
+    ${w.ex ? exampleText(k, false, rehearsal ? 'repeat' : '') : ''}
+    ${listeningHint(k)}
+    ${reference}
+    ${noteEditor(k)}
+    ${dictionary}
   </div>`
 }
-let listScroll = 0, listQuery = ''
+let listScroll = 0, listQuery = '', listPosition = ''
 let detailFromList = false
 let detailKey = null
 let detailTrail = []
+// An explicit lookup of the active or queued answer during an unfinished
+// test counts as help. Don't expose the initial letter or interrupt the draft.
+function noteHelp(k) {
+  const item = pendingAnswer(k)
+  if (!item) return
+  const flag = item.type === 'back' ? 'opened' : 'assisted'
+  if (item[flag]) return
+  item[flag] = true
+  persist()
+}
 function detail(k) {
+  noteHelp(k)
+  // Keep reading positions on this dialog only, parallel to the related-word trail.
+  const previous = modal.open && modal.querySelector('.wordDialog .detail')
+  const views = previous?.readingTrail || []
+  const returning = views.length > detailTrail.length ? views.pop() : null
   detailKey = k
   const c = s.cards[k]
+  const custom = Object.hasOwn(s.custom, k)
+  const headword = word(k).w
+  const progress = !c ? icon('sprout', 16) + '未学' : c.skipped ? icon('check', 16) + '已标熟词'
+    : icon('clock-3', 16) + '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')
   show(
     '单词详情',
-    `<div class="row wordTitle"><h1 lang="en">${esc(word(k).w)}</h1>${star(k)}</div>${pronunciation(k)}${info(k)}
-    <div class="row section wordActions"><small>${!c ? '未学' : c.skipped ? '已标熟词' : '下次复习 ' + new Date(c.due).toLocaleString('zh-CN')}</small>
-    ${c?.skipped ? btn('restore ' + k, '重新学习', 'sub') : ''}
-    ${!Object.hasOwn(s.custom, k) ? btn('collect ' + k, '加入自定义本', 'sub') : ''}</div>
+    `<div class="wordEntry">
+      <div class="row wordTitle">
+        <h1 lang="en" class="${headword.length > 10 ? 'longWord' : ''}">${esc(headword)}</h1>${star(k)}
+      </div>
+      <div class="wordProgress">
+        <small>${progress}</small>
+        ${custom ? `<small>${icon('library', 16)}已加入自定义本</small>` : ''}
+      </div>
+      ${pronunciation(k)}
+    </div>
+    ${info(k)}
+    <div class="row wordActions">
+      ${c?.skipped ? btn('restore ' + k, icon('refresh-cw', 18) + '重新学习', 'sub') : ''}
+      ${!custom ? btn('collect ' + k, icon('plus', 18) + '加入自定义本', 'sub') : ''}
+    </div>
     ${!detailTrail.length && !detailFromList ? btn('close', '返回练习', 'link wide') : ''}`,
     'wordDialog',
   )
@@ -819,10 +2272,46 @@ function detail(k) {
     modal.querySelector('.modalTitle').insertAdjacentHTML('afterbegin',
       btn(back, icon('arrow-left', 18) + '返回', 'link returnWord', label))
   }
+  // Let each alternate pronunciation wrap as a unit, including its slashes.
+  for (const button of modal.querySelectorAll('.pron button')) {
+    const label = button.firstChild
+    if (!label?.data?.includes(', ')) continue
+    const readings = document.createElement('span')
+    const [accent, ...variants] = label.data.split(' ')
+    readings.append(accent)
+    for (const variant of variants) {
+      const part = document.createElement('span')
+      part.textContent = variant
+      readings.append(' ', part)
+    }
+    label.replaceWith(readings)
+  }
+  const entry = modal.querySelector('.detail')
+  entry.readingTrail = views
+  const links = [...modal.querySelectorAll('.wordLink')]
+  // The same word can appear in both the usage notes and the synonym list.
+  entry.onclick = event => {
+    const link = event.target.closest('.wordLink')
+    if (!link) return
+    views[detailTrail.length] = {
+      scroll: modal.scrollTop,
+      folds: [...entry.querySelectorAll('details')].map(el => el.open),
+      translated: !!entry.querySelector('.translate[aria-expanded=true]'),
+      index: links.indexOf(link),
+    }
+  }
+  if (returning) {
+    entry.querySelectorAll('details').forEach((el, i) => el.open = returning.folds[i])
+    if (returning.translated) setTranslation(entry.querySelector('.translate'), true)
+    modal.scrollTop = returning.scroll
+    const link = links[returning.index]
+    link?.focus({ preventScroll: true })
+    link?.scrollIntoView({ block: 'nearest' })
+  }
 }
 function cardCaption(mode) {
   if (mode === 'review') {
-    const due = dueList(s).length
+    const due = countDue()
     return due ? fmt(due) + ' 词到期' : '暂无到期词'
   }
   if (mode === 'stars') return s.stars.length ? '已收藏 ' + fmt(s.stars.length) + ' 词' : '点亮星标后可练习'
@@ -833,16 +2322,1337 @@ function cardCaption(mode) {
   return labels[mode]
 }
 
+// Chinese cues for each dictionary collocation. No changes to the study queue.
+const pairCues = {
+  adapt:'适应变化', adopt:'采用一项政策',
+  later:'回头见', latter:'后半部分',
+  raise:'提高价格', rise:'急剧上升',
+  late:'迟到', lately:'你最近见过她吗',
+  hard:'努力工作', hardly:'几乎从不',
+  economic:'经济增长', economical:'一辆省油的车',
+  recent:'最近的一项研究', resent:'对批评感到不满',
+  personal:'个人信息', personnel:'医务人员',
+  board:'董事会', broad:'广泛的范围',
+  scene:'开场的一幕', scenery:'美丽的风景',
+  career:'法律职业生涯', carrier:'航空公司',
+  quality:'空气质量', quantity:'大量',
+  accept:'接受提议', except:'除了',
+  resource:'一种自然资源', source:'一项收入来源',
+  lay:'摆好餐具', lie:'躺下',
+  respond:'回应请求', response:'作为对……的回应',
+  affect:'影响睡眠', effect:'生效',
+  assume:'承担责任', consume:'消耗能量',
+  eventually:'最终成功', possibly:'有可能发生',
+  access:'接受教育的机会', assess:'评估风险',
+  effective:'有效的治疗', efficient:'高效利用',
+  facility:'研究设施', faculty:'教员',
+  quiet:'保持安静', quite:'很不一样',
+  moral:'道德义务', morale:'鼓舞士气',
+  supply:'供水', suppose:'假设……',
+  device:'移动设备', devise:'制订计划',
+  domestic:'国内需求', dominant:'主导作用',
+  expand:'扩大业务', extend:'延长截止期限',
+  weather:'天气预报', whether:'是否',
+  breath:'深吸一口气', breathe:'深呼吸',
+  sight:'乍一看', site:'建筑工地',
+  advice:'一条建议', advise:'建议某人做某事',
+  internal:'内部事务', international:'国际贸易',
+  ensure:'确保安全', insure:'给汽车投保',
+  industrial:'工业生产', industrious:'一名勤奋的学生',
+  cite:'引证证据', quote:'引用一段原文',
+  beside:'在河边', besides:'除了英语之外还……',
+  decline:'婉拒邀请', decrease:'成本下降',
+  acquire:'获得知识', require:'需要关注',
+  climate:'气候变化', climax:'达到高潮',
+  desert:'荒岛', dessert:'吃甜点',
+  preserve:'保留传统', reserve:'预订座位',
+  formal:'正规教育', former:'以前的学生',
+  intense:'巨大的压力', intensive:'强化训练',
+  secure:'获得一份工作', security:'工作保障',
+  historic:'有历史意义的事件', historical:'历史研究',
+  award:'获奖', reward:'现金奖励',
+  arise:'问题出现', arouse:'激起好奇心',
+  classic:'典型例子', classical:'古典音乐',
+  vacation:'暑假', vocation:'找到志向所在的职业',
+  draft:'初稿', drift:'渐渐漂走',
+  imply:'暗示同意', infer:'从证据推断',
+  crash:'撞车事故', crush:'把冰弄碎',
+  loose:'宽松的衣服', lose:'减重',
+  admission:'大学录取', permission:'请求许可',
+  principal:'校长', principle:'原则上',
+  wander:'闲逛', wonder:'难怪',
+  anticipate:'预见问题', expect:'期待答复',
+  borrow:'从……借入', lend:'帮个忙',
+  distinct:'两个不同的群体', distinctive:'独特的风格',
+  statue:'一座铜像', status:'社会地位',
+  cooperate:'与他人合作', coordinate:'协调各方努力',
+  costume:'传统服饰', custom:'当地习俗',
+  eligible:'符合领取补助的条件', illegible:'难以辨认的笔迹',
+  conscience:'问心无愧', conscious:'有意识的决定',
+  precede:'发生在会议之前', proceed:'继续推进项目',
+  dairy:'乳制品', diary:'写日记',
+  thorough:'彻底检查', through:'穿过',
+  sensible:'明智的选择', sensitive:'对光敏感',
+  complement:'完美的补充', compliment:'称赞',
+  literal:'直译', literary:'一部文学作品',
+  simulate:'模拟飞行', stimulate:'刺激增长',
+  respectful:'恭敬的语气', respective:'他们各自的角色',
+  stationary:'保持静止', stationery:'办公文具',
+  continual:'频繁打断', continuous:'持续改进',
+  invaluable:'极其宝贵的支持', valuable:'宝贵的经验',
+  emigrate:'从……移居国外', immigrate:'移居到……',
+  eminent:'杰出的科学家', imminent:'迫在眉睫的威胁',
+  deduce:'根据事实推断', reduce:'减少浪费',
+  farther:'走得更远', further:'进一步研究',
+}
+function pairRows(dictionary, blocked) {
+  const rows = []
+  for (const [key, cue] of Object.entries(pairCues)) {
+    const alt = dictionary[key]?.pair?.[0]
+    if (!alt || key >= alt || dictionary[alt]?.pair?.[0] !== key) continue
+    const keys = [key,alt]
+    if (keys.some(k => !Object.hasOwn(pairCues,k) || blocked(k,dictionary[k].pair.join(' ')) ||
+        (dictionary[k].pair.join(' ').toLowerCase().match(/[a-z]+/g)||[]).some(token=>blocked(token)))) continue
+    rows.push({keys,match:[key,alt,cue,pairCues[alt],dictionary[key].pair[1],
+      ...keys.map(k=>dictionary[k].pair[2])].join('\n').toLowerCase()})
+  }
+  return rows
+}
+function pairLetters(k, other) {
+  const letters = spellingDiff(k,other).map(([a,b]) =>
+    a===b ? esc(a) : a ? '<mark>'+esc(a)+'</mark>' : '').join('')
+  return '<span lang="en" class="pairWord">'+letters+'</span>'
+}
+function openPairBook() {
+  if (!sameDraftOwner()) return notify('账号已变化，请刷新页面')
+  const owner=s, session=s.session, all=pairRows(dict,reviewAnswerGuard()), pageSize=6
+  let rows=all, query='', offset=0, selectedPair=-1
+  let queue=[], misses=[], cursor=0, answered=false, composing=false
+  show('易混词对照本','<div class="pairBody"></div>', 'pairBook')
+  const box=modal.querySelector('.pairBody')
+  const get=q=>box.querySelector(q)
+  const control=(cmd,label,cls='sub',disabled=false)=>
+    '<button type="button" data-twin="'+cmd+'" class="'+cls+'"'+(disabled?' disabled':'')+'>'+label+'</button>'
+  const home=()=>control('index',icon('arrow-left',16)+' 返回目录','link')
+  function reason(k) {
+    const other=dict[k].pair[0]
+    if (k==='assume'||other==='assume') return 'assume 在这里是承担，consume 是消耗。'
+    if (k==='desert'||other==='desert') return 'desert 在这里指荒无人烟的，dessert 是餐后甜点。'
+    return dict[k].pair[1]
+  }
+  const active=()=>{
+    if (!modal.open || modal.inert || failed || !box.isConnected) return false
+    if (owner===s && s.session===session && sameDraftOwner()) return true
+    silence()
+    box.textContent='学习状态已更新，请重新打开对照本。'
+    return false
+  }
+  const paint=(body,focus)=>{
+    silence()
+    composing=false
+    box.innerHTML='<div class="pairScene">'+body+'</div>'
+    modal.scrollTop=0
+    if (focus) get(focus)?.focus({preventScroll:true})
+    else focusReadingStart(get('.pairScene'))
+  }
+  function renderRows() {
+    const end=Math.min(rows.length,offset+pageSize)
+    const groupCount=Math.min(5,rows.length)
+    get('.pairCount').textContent=rows.length ? (offset+1)+'–'+end+' / '+rows.length+' 组' : '没有匹配的词组'
+    get('.pairIndex').innerHTML=(rows.length ?
+      rows.slice(offset,end).map(({keys:[a,b]},i) =>
+        control('row-'+(offset+i),pairLetters(a,b)+pairLetters(b,a)+icon('chevron-right',16),'pairRow')
+      ).join('') :
+      '<p class="pairEmpty">'+(all.length?'试试另一个英文单词或中文关键词。':'本组练习结束后，再回来看看。')+'</p>')+
+      (rows.length>pageSize?'<div class="pairPager">'+control('prev','上一页','sub',!offset)+
+      control('next','下一页','sub',end>=rows.length)+'</div>':'')+
+      (rows.length?control('batch',icon('notebook-pen',17)+' 默写'+(rows.length>groupCount?'随机':'这')+' '+groupCount+' 组搭配','primary wide'):'')
+  }
+  function directory(restore=false) {
+    paint('<label class="searchbar">'+icon('search')+
+      '<input class="pairFind" type="search" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="搜英文或中文" aria-label="筛选易混词"></label>'+
+      '<div class="row pairIntro"><small class="pairCount" role="status"></small><small>下划线标出拼写差异</small></div>'+
+      '<div class="pairIndex"></div><small class="pairFine">练习不改变复习计划。'+
+      (all.length<Object.keys(pairCues).length/2?'部分词组将在当前练习结束后显示。':'关闭后不保留本轮结果。')+'</small>')
+    get('.pairFind').value=query
+    renderRows()
+    if (restore) {
+      const row = get('[data-twin="row-'+(selectedPair>=0?selectedPair:offset)+'"]')
+      row?.focus({preventScroll:true})
+      row?.scrollIntoView({block:'nearest'})
+    }
+  }
+  function contrast(i) {
+    selectedPair=i
+    const [a,b]=rows[i].keys
+    const card=(k,other)=>'<section><div class="row">'+pairLetters(k,other)+
+      control('hear-'+k,icon('volume-2',17)+'<span>听 '+esc(k)+'</span>','pairSound')+'</div>'+
+      '<div lang="en">'+esc(dict[k].pair[2])+'</div><p>'+esc(pairCues[k])+'</p></section>'
+    paint('<div class="row pairTop">'+home()+'<small>第 '+(i+1)+' / '+rows.length+' 组</small></div>'+
+      '<div class="pairSplit">'+card(a,b)+card(b,a)+'</div>'+
+      '<div class="pairInfo">'+esc(reason(a))+'</div><small class="wordStatus" role="status"></small>'+
+      control('single','默写这两个搭配 '+icon('arrow-right',17),'primary wide')+
+      (rows.length>1?'<div class="pairPager">'+control('before','上一组','link',i===0)+
+        control('after','下一组','link',i===rows.length-1)+'</div>':''))
+  }
+  function beginRound(words) {
+    queue=shuffle(words)
+    cursor=0
+    misses=[]
+    promptPair()
+  }
+  function promptPair() {
+    answered=false
+    const k=queue[cursor]
+    const clue=dict[k].pair[2].split(' ').map(part=>part===k?'<b aria-label="空格">_____</b>':esc(part)).join(' ')
+    paint('<div class="row pairTop">'+home()+'<small>默写 · '+(cursor+1)+' / '+queue.length+'</small></div>'+
+      '<progress max="'+queue.length+'" value="'+cursor+'"></progress>'+
+      '<div class="pairQuestion"><h3>'+esc(pairCues[k])+'</h3><p lang="en">'+clue+'</p></div>'+
+      '<form class="pairWrite"><input maxlength="32" placeholder="补全搭配，填一个词" aria-label="填入易混词" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" enterkeyhint="done">'+
+      '<button class="primary" disabled>核对</button></form>'+control('skip','想不起来，看看答案','wide link')+
+      '<small class="pairFine">按词库中的搭配核对，仅练习拼写。</small>', '.pairWrite input')
+  }
+  function checkPair(typed) {
+    if (answered || !get('.pairWrite')) return
+    const k=queue[cursor], [alt,,phrase]=dict[k].pair
+    answered=true
+    const ok=typed.toLowerCase()===k || (k==='farther' && typed.toLowerCase()==='further')
+    if (!ok) misses.push(k)
+    paint('<div class="row pairTop">'+home()+'<small>默写 · '+(cursor+1)+' / '+queue.length+'</small></div>'+
+      '<progress max="'+queue.length+'" value="'+(cursor+1)+'"></progress>'+
+      '<div class="pairFeedback" role="status"><strong>'+(ok?(k==='farther'&&typed.toLowerCase()==='further'?'也可以，原搭配用 farther':'写对了'):typed?'你写的是 '+esc(typed):'再记一次')+'</strong>'+
+      '<h3 lang="en">'+esc(phrase)+'</h3>'+esc(pairCues[k])+'</div>'+
+      (queue.slice(cursor+1).includes(alt) ? '<div class="pairInfo">完成这一对后，再对照两种用法。</div>' :
+        '<div class="pairInfo">'+esc(reason(k))+'<p lang="en">'+esc(dict[alt].pair[2])+' · '+esc(pairCues[alt])+'</p></div>')+
+      control('forward',cursor+1===queue.length?'看结果':'下一个','primary wide'))
+  }
+  function summary() {
+    paint('<div class="pairSummary"><small>本轮默写</small><h3>写对 '+(queue.length-misses.length)+' / '+queue.length+' 个搭配</h3>'+
+      (misses.length?misses.map(k=>'<div><b lang="en">'+esc(dict[k].pair[2])+'</b><span>'+esc(pairCues[k])+'</span></div>').join(''):'<p>这一轮的搭配都写对了。</p>')+'</div>'+
+      (misses.length?control('retry','只重练这 '+misses.length+' 个','primary wide'):'')+
+      control('again','整轮再来一次','sub wide')+control('index','返回目录','link wide'))
+  }
+  function onEdit(e) {
+    if (!active() || composing || e.isComposing) return
+    if (e.target.matches('.pairFind')) {
+      query=e.target.value
+      const term=query.trim().toLowerCase()
+      rows=all.filter(row=>row.match.includes(term))
+      offset=0
+      selectedPair=-1
+      renderRows()
+    } else if (e.target.closest('.pairWrite')) {
+      get('.pairWrite button').disabled=!e.target.value.trim()
+    }
+  }
+  box.addEventListener('input',onEdit)
+  box.addEventListener('compositionstart',()=>{composing=true})
+  box.addEventListener('compositionend',e=>{composing=false;onEdit(e)})
+  box.addEventListener('keydown',e=>{
+    if ((e.key==='Enter'||e.key==='Escape') && (composing||e.isComposing||e.keyCode===229||e.repeat)) e.preventDefault()
+  })
+  box.addEventListener('submit',e=>{
+    e.preventDefault()
+    if (!active()||composing||e.target!==get('.pairWrite')) return
+    const value=get('.pairWrite input').value.trim()
+    if (value) checkPair(value)
+  })
+  box.addEventListener('click',e=>{
+    const button=e.target.closest('[data-twin]')
+    if (!button || button.disabled || !box.contains(button) || !active()) return
+    const [cmd,arg]=button.dataset.twin.split('-')
+    if (cmd==='index') directory(true)
+    if (cmd==='row') contrast(Number(arg))
+    if (cmd==='before'||cmd==='after') {
+      const i=selectedPair+(cmd==='before'?-1:1)
+      offset=Math.floor(i/pageSize)*pageSize
+      contrast(i)
+    }
+    if (cmd==='next'||cmd==='prev') {
+      offset+=cmd==='next'?pageSize:-pageSize
+      selectedPair=-1
+      renderRows()
+      get('.pairRow')?.focus()
+    }
+    if (cmd==='hear') play(arg)
+    if (cmd==='batch') beginRound(shuffle(rows).slice(0,5).flatMap(row=>row.keys))
+    if (cmd==='single') beginRound(rows[selectedPair].keys)
+    if (cmd==='skip') checkPair('')
+    if (cmd==='forward' && answered) {
+      if (++cursor===queue.length) summary()
+      else promptPair()
+    }
+    if (cmd==='again') beginRound(queue)
+    if (cmd==='retry') beginRound(misses)
+  })
+  modal.addEventListener('close',()=>box.replaceChildren(),{once:true})
+  directory()
+}
+
+// One local round. Only a sentence's identifier and our own teaching note
+// are listed here; the sentence, translation and attribution stay in words.json.
+const orderCues = {
+  favorite: '形容词 favorite 放在 season 前，my 表明是谁最喜欢的。',
+  simplify: 'like 后接动词的 -ing 形式，表示喜欢做某件事。',
+  trace: 'without a trace 是固定搭配，表示不留痕迹。',
+  encouraging: '这里的 news 不可数，用 some 表示一些。',
+  revolve: '主语是单数，否定用 doesn’t，后面的 revolve 保持原形。',
+  helicopter: '被动语态用 were rescued，by helicopter 表示交通方式。',
+  boot: 'was wearing 表示过去某个时刻的穿着状态。',
+  crucial: 'a 放在形容词 crucial 和名词 point 组成的短语前。',
+  towards: '频率副词 always 放在实义动词 point 前。',
+  credibility: 'will 后面用动词原形 erode，表示逐渐削弱。',
+  wooden: '主语的中心词是单数 chair，所以用 costs。',
+  drip: 'is dripping 表示动作正在发生，from 表示水滴的来源。',
+  underestimate: '否定祈使句用 Don’t 加动词原形。',
+  landscape: '表示某物对某人来说陌生，用 unfamiliar to。',
+  trim: '过去时疑问句用 Did 开头，trim 保持原形。',
+  broken: 'cannot be repaired 表示无法被修好。',
+  deceptive: '这里 Looks 是名词，表示外表。can be 后接形容词。',
+  please: 'difficult to please 表示难以取悦。',
+  anonymous: 'want to 后接动词原形，remain 后接形容词。',
+  gracious: 'be gracious to someone 表示对某人亲切。',
+  opportunity: 'make good use of 表示充分利用，后面接机会。',
+  sound: '最高级 most beautiful 前加 the，in the world 限定范围。',
+  remind: 'remind 后先说提醒谁，再用 to 引出要做的事。',
+  actual: 'be based on 表示以某事为依据，actual 修饰 events。',
+  worried: 'that 后接担心的内容，might 表示可能发生。',
+  ladder: '用 and 连接两个过去的动作 lost 和 fell。',
+  finance: 'claim to be 表示自称是，in 引出专业领域。',
+  detect: '一般疑问句把 Can 放在主语前，detect 保持原形。',
+  historical: 'of 加名词短语，说明这座城市具有怎样的价值。',
+  poet: 'where 引出修饰 village 的从句，was born 表示出生。',
+  draw: 'Let’s 后接动词原形，to decide 说明抽签的目的。',
+  afternoon: 'had intended to 表示过去原本的打算。',
+  week: 'plan to 表示计划做某事，leave for 后接目的地。',
+  earthquake: 'when 引出宾语从句，主语放在 will 前面。',
+  passage: '用 There’s 引出单数事物，on the left 说明位置。',
+  planning: 'have been planning 表示从过去持续至今的筹划。',
+  month: 'How many times 询问次数，have 放到主语前。',
+  animal: 'almost nothing 表示几乎什么都不，about 引出话题。',
+  win: 'to win over yourself 作表语，说明胜利的具体内容。',
+  desert: 'one third of 表示某事物的三分之一。',
+}
+function orderDeck(dictionary,blocked) {
+  const pools=[[],[]]
+  for (const [k,note] of Object.entries(orderCues)) {
+    const ex=dictionary[k]?.ex
+    if (!ex || !ex[1] || !ex[2] || !/^[a-z']+(?: [a-z']+){3,8}[.?!]$/i.test(ex[0])) continue
+    const words=ex[0].slice(0,-1).split(' ')
+    // Cover short words, contractions and every piece of text shown on reveal.
+    const text=[...ex.slice(0,3),note,'ManyThings'].join(' ').normalize('NFKC').replace(/[‘’]/g,"'")
+    if (blocked(k,text) || (text.toLowerCase().match(/[a-z]+(?:'[a-z]+)*/g)||[])
+        .some(v=>blocked(v) || (v.includes("'") && v.split("'").some(x=>blocked(x))))) continue
+    pools[Number(words.length>6)].push({k,words,mark:ex[0].slice(-1),zh:ex[1],note})
+  }
+  return pools
+}
+function orderTiles(words) {
+  const tiles=shuffle(words)
+  if (tiles.join(' ')===words.join(' ')) tiles.push(tiles.shift())
+  return tiles
+}
+function openOrderRound(trigger) {
+  if (!sameDraftOwner()) return notify('账号已变化，请刷新页面')
+  const owner=s, session=s.session, at=session?.index, feedback=session?.feedback
+  const pools=orderDeck(dict,shelfGuard())
+  let deck=[], errors=[], index=0, level=0, tiles=[], picked=[]
+  show('连词成句','<div class="orderBoard"></div>','orderDialog')
+  const box=modal.querySelector('.orderBoard')
+  const get=q=>box.querySelector(q)
+  const button=(cmd,label,cls='sub')=>'<button type="button" class="'+cls+'" data-order="'+cmd+'">'+label+'</button>'
+  const meter=n=>'<div class="row orderMeter"><small>'+(level?'进阶':'基础')+' · 第 '+(index+1)+' / '+deck.length+' 句</small>'+
+    '<span aria-hidden="true">'+deck.map((_,i)=>'<i class="'+(i<n?'filled':i===index?'now':'')+'"></i>').join('')+'</span></div>'
+  afterDialogClose.push(()=>{ if(trigger?.isConnected&&!modal.open) trigger.focus({preventScroll:true}) })
+  function active() {
+    if (!modal.open || modal.inert || failed || !box.isConnected) return false
+    if (owner===s && s.session===session && at===session?.index && feedback===session?.feedback && sameDraftOwner()) return true
+    silence()
+    box.textContent='学习状态已更新，请重新打开连词成句。'
+    return false
+  }
+  function paint(markup) {
+    silence()
+    box.innerHTML='<div class="orderScene" tabindex="-1">'+markup+'</div>'
+    modal.scrollTop=0
+    get('.orderScene').focus({preventScroll:true})
+  }
+  function choose() {
+    paint('<div class="orderLead"><span aria-hidden="true"><i>选词</i><i>组句</i><i>跟读</i></span>'+
+      '<h3>把译文拼回英文原句</h3><p>依次点词，核对后看用法。</p></div>'+
+      pools.map((pool,j)=>pool.length ? button('level-'+j,'<b>'+(j?'进阶':'基础')+'</b><span>'+(j?'7–9':'4–6')+' 词</span>'+
+        '<small>练 '+Math.min(5,pool.length)+' 句</small>'+icon('arrow-right',17),'orderLevel'):'').join('')+
+      '<small class="orderFine">'+(pools[0].length+pools[1].length<Object.keys(orderCues).length?'跳过待答词关联的例句。':'')+
+      (pools.some(p=>p.length)?'关闭不保留结果，不影响复习计划。':'完成本组练习后再试。')+'</small>')
+  }
+  function startOrderSet(pool) {
+    deck=shuffle(pool).slice(0,5)
+    index=0
+    errors=[]
+    prompt()
+  }
+  function prompt() {
+    const question=deck[index]
+    tiles=orderTiles(question.words)
+    picked=[]
+    paint(meter(index)+'<h3 class="orderZh">'+esc(question.zh)+'</h3>'+
+      '<div class="orderTray" role="group" aria-label="已选词，点词撤回"></div>'+
+      '<div class="row orderTools"><small role="status"></small>'+button('undo',icon('arrow-left',16)+' 撤回','link')+button('reset','重排','link')+'</div>'+
+      '<div class="orderBank" role="group" aria-label="点选英文单词">'+tiles.map((w,i)=>
+        '<button type="button" data-order="add-'+i+'" lang="en"><small aria-hidden="true">'+(i+1)+'</small>'+esc(w)+'</button>').join('')+'</div>'+
+      '<small class="orderKeys">数字键选词，退格键撤回</small>'+
+      '<div class="orderActions">'+button('skip','看原句','link')+button('check','核对原句','primary')+'</div>')
+    get('.orderTray').classList.toggle('orderLong',question.words.length>6)
+    update()
+  }
+  function update(added=false) {
+    const bank=[...box.querySelectorAll('.orderBank button')]
+    bank.forEach((b,i)=>{b.disabled=picked.includes(i)})
+    get('.orderTray').innerHTML=(picked.length ? picked.map((i,pos)=>
+      '<button type="button" data-order="remove-'+pos+'" lang="en" aria-label="撤回第 '+(pos+1)+' 个词 '+esc(tiles[i])+'">'+esc(tiles[i])+'</button>').join('') :
+      '<span>点下方单词开始</span>')+'<b>'+esc(deck[index].mark)+'</b>'
+    if (added) get('.orderTray button:last-of-type').classList.add('orderIn')
+    get('.orderTools small').textContent='已选 '+picked.length+' / '+tiles.length+' 词'
+    get('[data-order=undo]').disabled=get('[data-order=reset]').disabled=!picked.length
+    get('[data-order=check]').disabled=picked.length!==tiles.length
+    get('[data-order=skip]').disabled=picked.length===tiles.length
+  }
+  function check(skipped) {
+    const q=deck[index]
+    const answer=picked.map(i=>tiles[i])
+    const first=q.words.findIndex((w,j)=>answer[j]!==w)
+    const match=!skipped && first<0
+    if (!match) errors.push(q)
+    const attempt=!skipped && !match ? '<p class="orderGiven">你的排列 · 第 '+(first+1)+' 词起不同<span lang="en">'+
+      answer.map((w,j)=>j===first?'<mark>'+esc(w)+'</mark>':esc(w)).join(' ')+q.mark+'</span></p>':''
+    paint(meter(index+1)+'<h3 class="orderOutcome">'+(match?icon('check',19)+' 和原句一致':skipped?'读一读原句':'和原句顺序不同')+'</h3>'+
+      attempt+exampleText(q.k,true)+'<p class="orderMeaning">'+esc(q.zh)+'</p>'+
+      '<p class="orderNote">'+esc(q.note)+'</p>'+
+      button('next',index+1===deck.length?'看结果':'下一句 '+icon('arrow-right',17),'primary wide'))
+  }
+  function finishOrderSet() {
+    paint('<div class="orderLead"><small>这一轮和原句一致</small><h3>'+ (deck.length-errors.length)+' / '+deck.length+' 句</h3></div>'+
+      (errors.length?'<ol class="orderMiss">'+errors.map(q=>'<li>'+esc(q.zh)+'</li>').join('')+'</ol>'+
+        button('retry','只重练这 '+errors.length+' 句','primary wide'):'')+
+      button('again','再来一组',(errors.length?'sub':'primary')+' wide')+button('menu','更换难度','link wide'))
+  }
+  box.addEventListener('click',e=>{
+    if (!active()) { e.stopPropagation(); return }
+    const b=e.target.closest('[data-order]')
+    if (!b || b.disabled || !box.contains(b)) return
+    const [cmd,arg]=b.dataset.order.split('-'), i=Number(arg)
+    if (cmd==='level') { level=i; startOrderSet(pools[level]) }
+    if (cmd==='menu') choose()
+    if (cmd==='retry') startOrderSet(errors)
+    if (cmd==='again') startOrderSet(pools[level])
+    if (cmd==='next') {
+      if (++index===deck.length) finishOrderSet()
+      else prompt()
+      return
+    }
+    if (!get('.orderBank')) return
+    if (cmd==='skip'||cmd==='check') return check(cmd==='skip')
+    if (!['add','remove','undo','reset'].includes(cmd)) return
+    if (cmd==='add') picked.push(i)
+    if (cmd==='remove') picked.splice(i,1)
+    if (cmd==='undo') picked.pop()
+    if (cmd==='reset') picked=[]
+    update(cmd==='add')
+    const next=get('.orderBank button:not(:disabled)')||get('[data-order=check]')
+    if (!e.detail) next.focus()
+    else get('.orderScene').focus({preventScroll:true})
+  })
+  box.addEventListener('keydown',e=>{
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || !get('.orderBank')) return
+    const cmd=e.key==='Backspace'?'undo':/^[1-9]$/.test(e.key)?'add-'+(Number(e.key)-1):null
+    if (!cmd) return
+    e.preventDefault()
+    if (!e.repeat) get('[data-order="'+cmd+'"]')?.click()
+  })
+  modal.addEventListener('close',()=>{ if(!modal.open) box.replaceChildren() },{once:true})
+  choose()
+}
+
+// Both accents have a bundled neural recording and an independent basic track.
+const dictationKeys = [
+  'against challenge government include international line national perfect point recent schedule security',
+  'accept achieve adapt and be beautiful board business career community continue develop discover effort encourage '+
+  'expect experience focus former happen hard have he improve increase influence knowledge late later law learned least '+
+  'lie might opportunity part personal program provide quite raise record reduce respond response scene she site source '+
+  'strength success support system that the through university whether with wonder',
+].join(' ').split(' ')
+
+function dictationPools(dictionary, blocked, cards, stars) {
+  const pools=[[],[]], marked=new Set(stars), used=new Set()
+  for (const k of dictationKeys) {
+    const ex=dictionary[k]?.ex
+    if (!ex || !ex[0] || !ex[1] || !ex[2] || used.has(ex[0])) continue
+    const [text,zh,credit]=ex
+    const count=text.split(' ').length
+    if (count<4 || count>10) continue
+    // Include credit lines, short words and the two halves of contractions.
+    const all=[text,zh,credit,'ManyThings'].join(' ').normalize('NFKC').toLowerCase().replace(/[’‘ʼ]/g,"'")
+    if (blocked(k,all) || (all.match(/[a-z]+(?:'[a-z]+)*/g)||[]).some(w=>
+        blocked(w) || (w.includes("'") && w.split("'").some(t=>blocked(t))))) continue
+    const priority=cards[k]?.error ? 2 : marked.has(k) ? 1 : 0
+    used.add(text)
+    pools[Number(count>6)].push({k,text,zh,credit,count,priority})
+  }
+  return pools
+}
+
+// One queue per open dialog and level. No exposure is written to the profile.
+const dictationQueues=new WeakMap()
+function dictationRound(pool,previous=[]) {
+  if (!pool.length) return []
+  let left=dictationQueues.get(pool)||[]
+  const deck=[], last=new Set(previous.map(x=>x.k))
+  const size=Math.min(3,pool.length)
+  while (deck.length<size) {
+    if (!left.length) {
+      left=shuffle(pool).sort((a,b)=>b.priority-a.priority)
+      dictationQueues.set(pool,left)
+    }
+    const fresh=x=>!deck.some(d=>d.k===x.k)
+    let position=left.findIndex(x=>fresh(x)&&!last.has(x.k))
+    if (position<0) position=left.findIndex(fresh)
+    if (position<0) break
+    deck.push(left.splice(position,1)[0])
+  }
+  return deck
+}
+
+function dictationTokens(text) {
+  // Keep internal apostrophes, digits and non-English additions.
+  return text.normalize('NFKC').replace(/[‘’ʼ]/g,"'").trim().split(/[\s.,!?;:，。！？、…“”"()]+/u)
+    .map(t=>t.replace(/^'+|'+$/g,'')).filter(Boolean)
+}
+function dictationCheck(typed,text) {
+  const want=dictationTokens(text)
+  const got=dictationTokens(typed.slice(0,240))
+  // Accept UK/US spelling pairs that sound the same.
+  const equivalent=new Map([['metres','meters'],['programme','program'],['realise','realize'],
+    ['civilised','civilized']])
+  const key=token=>equivalent.get(token.toLowerCase())||token.toLowerCase()
+  const a=want.map(key), b=got.map(key)
+  // Minimum word edits including adjacent transpositions. Prefer more exact
+  // matches when tied so a single omission doesn't shift the entire answer.
+  const rows=[]
+  for (let i=0;i<=a.length;i++) {
+    const row=rows[i]=[]
+    for (let j=0;j<=b.length;j++) {
+      if (!i&&!j) { row[j]={cost:0,hits:0}; continue }
+      function option(kind,di,dj) {
+        const prev=rows[i-di][j-dj]
+        const cost=prev.cost+Number(kind!=='same'), hits=prev.hits+Number(kind==='same')
+        const best=row[j]
+        if (!best || cost<best.cost || (cost===best.cost && hits>best.hits))
+          row[j]={cost,hits,kind,di,dj}
+      }
+      if (i&&j&&a[i-1]===b[j-1]) option('same',1,1)
+      if (i>1 && j>1 && a[i-2]===b[j-1] && a[i-1]===b[j-2]) option('swap',2,2)
+      if (i&&j) option('replace',1,1)
+      if (i) option('missing',1,0)
+      if (j) option('extra',0,1)
+    }
+  }
+  let i=a.length,j=b.length
+  const mistakes=rows[i][j].cost, edits=[]
+  while (i||j) {
+    const {kind,di,dj}=rows[i][j]
+    edits.push({kind,want:want.slice(i-di,i).join(' '),got:got.slice(j-dj,j).join(' ')})
+    i-=di
+    j-=dj
+  }
+  return {ok:mistakes===0&&a.length>0,mistakes,edits:edits.reverse()}
+}
+
+
+// Positions belong to the expected sentence. Never carry typed words into the drill.
+function dictationGaps(edits) {
+  const words=[], mask=new Set(), extras=[]
+  for (const {kind,want} of edits) {
+    if (kind==='extra') { extras.push(words.length); continue }
+    for (const word of want.split(' ')) {
+      if (kind!=='same') mask.add(words.length)
+      words.push(word)
+    }
+  }
+  // With no expected word to hide, listen again at the nearest boundary.
+  for (const pos of extras)
+    if (!mask.has(pos-1) && words.length) mask.add(Math.min(pos,words.length-1))
+  if (mask.size===words.length) return [] // No context left. Use whole-sentence retry.
+  const gaps=[]
+  for (let i=0;i<words.length;) {
+    if (!mask.has(i)) { i++; continue }
+    const start=i
+    while (mask.has(i)) i++
+    gaps.push({start,size:i-start,want:words.slice(start,i).join(' ')})
+  }
+  return gaps
+}
+
+// Short, ungraded rounds. No drafts or audio preferences enter the profile.
+function openDictation(trigger) {
+  if (!sameDraftOwner()) return notify('账号已变化，请刷新页面')
+  const owner=s, session=s.session, at=session?.index, feedback=session?.feedback
+  const pools=dictationPools(dict,shelfGuard(),s.cards,s.stars)
+  const levels=['基础','进阶'], rates=[1,.75,1.25]
+  let deck=[], previous=[], missed=[], index, level, retrying, first
+  let drills=[], drillIndex=0, scores=[], lastGapScore=null
+  let accent=s.accent, speed=0, phase, composing=false, stop, gapTimer=null, token=0, recent
+  show('听写整句','<div class="dictBoard"></div>','dictationDialog')
+  const board=modal.querySelector('.dictBoard')
+  const get=q=>board.querySelector(q)
+  const control=id=>get('[data-dict="'+id+'"]')
+  const button=(id,label,cls='sub',attrs='')=>
+    '<button type="button" data-dict="'+id+'" class="'+cls+'" '+attrs+'>'+label+'</button>'
+  const wave='<span class="dictWave" aria-hidden="true">'+
+    [13,20,35,24,11,18,28,47,38,20,15,24,38,21,12,22,36,43,30,12,18,33,26,17,11,19,27,15,9]
+      .map((h,i)=>'<i style="--h:'+h+'px;--offset:-'+i%9*87+'ms"></i>').join('')+'</span>'
+  const events=new AbortController()
+  const {signal}=events
+  function active() {
+    if (signal.aborted || !modal.open || modal.inert || !board.isConnected) return false
+    if (!failed && s===owner && sameDraftOwner() && s.session===session &&
+        session?.index===at && session?.feedback===feedback) return true
+    dispose()
+    board.textContent='学习状态已更新，请重新打开听写整句。'
+    return false
+  }
+  function dispose() {
+    halt()
+    observer.disconnect()
+    events.abort()
+    board.replaceChildren()
+  }
+  const observer=new MutationObserver(()=>{
+    if (!board.isConnected || !modal.open || modal.inert) dispose()
+  })
+  observer.observe(modal,{attributes:true,attributeFilter:['open','inert'],childList:true})
+  afterDialogClose.push(()=>{ if(trigger?.isConnected&&!modal.open) trigger.focus({preventScroll:true}) })
+  window.addEventListener('blur',()=>halt(true),{signal})
+  window.addEventListener('pagehide',()=>halt(true),{signal})
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) halt(true) },{signal})
+  function halt(reset=false) {
+    token++
+    const cancel=stop, waiting=gapTimer!==null
+    stop=null
+    if (waiting) clearTimeout(gapTimer)
+    gapTimer=null
+    cancel?.()
+    if (reset && (cancel || waiting) && get('.dictPlayer')) updatePlayer('idle')
+  }
+  const seriesHint='连听三遍，原速、慢速、原速，每遍之间留时间跟读'
+  const passRate=pass=>pass===2 ? .75 : 1
+  const speedHint=()=> '单听语速 '+rates[speed]+'×，切换为 '+rates[(speed+1)%rates.length]+'× 单听'
+  let resumePass=0, paintedWave, paintedPercent
+  function updatePlayer(state,pass=0,actual) {
+    const status={idle:'听原句',loading:'加载中',playing:'播放中',buffering:'声音准备中',interrupted:'重听一句',gap:'轮到你读',ended:'再听一遍',error:'重试播放',gesture:'点一下继续'}
+    const busy=['loading','playing','buffering','gap'].includes(state)
+    const b=control('play'), series=control('series')
+    // A failed pass can resume from its beginning. The main button and
+    // Shift+Enter default to single play. The blocked Play button instead
+    // resumes its own pass on user activation. No timer can retry it.
+    resumePass=(state==='error'||state==='interrupted'||state==='gesture')?pass:0
+    if (resumePass) status.interrupted='单听一句'
+    if (resumePass) status.error='单听一句'
+    if (resumePass && state==='gesture') status.gesture='续听第 '+pass+' 遍'
+    b.dataset.audio=state
+    b.setAttribute('aria-label',busy?'停止播放':status[state])
+    const glyph=get('.dictPlayIcon')
+    if (busy!==!!glyph.querySelector('i')) glyph.innerHTML=busy?'<i></i>':icon('play',19)
+    const running=!!pass && busy
+    const rate=actual??(pass?passRate(pass):rates[speed])
+    series.dataset.pass=running?String(pass):''
+    series.dataset.rate=running && state!=='gap'?rate+'×':''
+    series.textContent=running?'停止 '+pass+'/3':resumePass?'续听 '+pass+'/3':'连听三遍'
+    series.title=running?'停止连听，第 '+pass+' 遍'+(state==='gap'?'已播完':'，'+rate+'×'):
+      resumePass?'从第 '+pass+' 遍重新播放，'+passRate(pass)+'×，接着听完本组':seriesHint
+    series.setAttribute('aria-label',series.title)
+    series.setAttribute('aria-pressed',String(running))
+    if (pass) {
+      status.playing=(rate===1?'原速':rate<1?'慢速':'加速')+' '+rate+'×'
+      status.ended='已听三遍'
+    }
+    get('.dictStatus').textContent=status[state]
+    const note=get('.dictError')
+    note.textContent=state==='gesture'?
+      (resumePass?'点一下继续第 '+pass+' 遍 · '+passRate(pass)+'×':'请轻点播放按钮继续。'):state==='interrupted'?
+      (resumePass?'第 '+pass+' 遍中断，点「续听」重听本遍。':'播放中断，点「重听一句」再试。'):resumePass?'第 '+pass+' 遍播放失败，点「续听」重试 '+passRate(pass)+'×。':
+      state==='error'?'未能播放，请重试或检查离线包。':''
+    if (state!=='gap') get('.dictCount').textContent=''
+    if (state==='buffering') return
+    if (state!=='playing') progress(state==='ended'?1:0)
+    else if (rate!==(pass?passRate(pass):rates[speed])) {
+      if (!pass && rate===1) {
+        speed=0
+        const single=control('speed')
+        single.textContent='1×'
+        single.title=speedHint()
+        single.setAttribute('aria-label',single.title)
+      }
+      note.textContent='当前浏览器不支持所选语速，已用'+(rate===1?'原速':rate+'×')+'播放。'
+    }
+  }
+  function progress(fraction) {
+    if (!Number.isFinite(fraction)) return
+    const wave=get('.dictWave')
+    if (!wave) return
+    const percent=Math.round(Math.max(0,Math.min(1,fraction))*100)
+    // One position can arrive through timeupdate and a frame callback.
+    if (wave===paintedWave && percent===paintedPercent) return
+    paintedWave=wave
+    paintedPercent=percent
+    wave.style.setProperty('--played',percent+'%')
+  }
+  // Each pass and each silence owns a different ticket. Even a late end or
+  // progress event from the same sentence cannot advance the next pass.
+  function listen(pass=0, sequence=pass?{}:null) {
+    halt()
+    if (document.hidden || !active()) return
+    const ticket=token
+    const q=(phase==='gaps'||phase==='gapReview')?drills[drillIndex].q:deck[index]
+    const rate=pass ? passRate(pass) : rates[speed]
+    const live=()=>ticket===token && !document.hidden && active()
+    updatePlayer('loading',pass)
+    const cancel=playDictation(q.k,accent,rate,(state,actual)=>{
+      if (!live()) return
+      if (state==='playing' || state==='buffering') return updatePlayer(state,pass,actual)
+      stop=null
+      token++
+      if (state==='ended' && (pass===1 || pass===2)) {
+        updatePlayer('gap',pass)
+        betweenPasses(token,pass,q.count>6?5:3,sequence)
+      } else updatePlayer(state,pass)
+    },fraction=>{ if (live()) progress(fraction) },sequence)
+    // Invalid clips can report an error before returning a cancel function.
+    if (ticket===token) stop=cancel
+  }
+  function betweenPasses(ticket,pass,seconds,sequence) {
+    const until=performance.now()+seconds*1000
+    function tick() {
+      if (ticket!==token || document.hidden || !active()) return
+      const left=until-performance.now()
+      if (left<=0) return listen(pass+1,sequence)
+      get('.dictCount').textContent=Math.ceil(left/1000)+' 秒'
+      progress(left/(seconds*1000))
+      gapTimer=setTimeout(tick,left%1000||1000)
+    }
+    tick()
+  }
+  // Only move the controls between adjacent scenes. No player or typed text
+  // is cached outside the open question. halt invalidates callbacks first.
+  const playerSlot='<span data-player-slot></span>'
+  function paint(next,markup,focus) {
+    halt()
+    composing=false
+    const controls=markup.includes(playerSlot)?get('.dictPlayer'):null
+    phase=next
+    board.innerHTML='<div class="dictScene" tabindex="-1">'+markup+'</div>'
+    if (controls) {
+      get('[data-player-slot]').replaceWith(controls)
+      if (control('play').dataset.audio!=='idle') updatePlayer('idle')
+    }
+    modal.scrollTop=0
+    // A new question starts on Play. An explicit retry goes straight to
+    // the empty editor in this gesture, so typing needs no second tap.
+    if (focus==='rewrite') {
+      const editor=next==='gaps'?fields()[0]:get('textarea')
+      editor.focus()
+      return
+    }
+    const target=control(focus)||get('.dictScene')
+    target.focus({preventScroll:true})
+  }
+  function choose() {
+    paint('choose','<div class="dictIntro listenIntro">'+
+      '<div class="listenEmblem" aria-hidden="true">'+wave+'<b>'+icon('volume-2',24)+'</b>'+wave+'</div>'+
+      '<h3>先听，再写</h3><p>单听一句，或连听三遍，留出时间跟读。</p>'+
+      '<svg class="listenLake" viewBox="0 0 360 46" aria-hidden="true" focusable="false">'+
+        '<path fill="currentColor" opacity=".12" d="M0 31Q21 19 36 22T70 23Q102 14 155 32M221 31Q249 27 275 16T311 16Q328 12 360 4V33H0Z"/>'+
+        '<g fill="none" stroke="currentColor" stroke-linecap="round" opacity=".52">'+
+          '<path d="M4 31H125m7 0h18m61 0h82m6 0h56M41 37h44m8 0h12m146 4h26m-20-5h43"/>'+
+          '<path d="M99 11q5-2 8 2q2-5 7-6m-22 8 4 1 3-3M265 6l2 2 4-2"/></g>'+
+        '<g class="listenBoat"><path d="M157 21l21-18 12 18z" fill="var(--sail)"/>'+
+          '<path d="M178 3l-2 18h14z" fill="var(--fold)"/>'+
+          '<path fill="var(--sail)" d="M150 18l28 5 28-5-12 12h-32z"/>'+
+          '<path fill="var(--fold)" d="M150 18l28 5 16 7h-32z"/>'+
+          '<path fill="none" stroke="currentColor" stroke-linecap="round" opacity=".75" d="M148 33h37m5 0h12m-39 5h37m-23 4h9"/></g>'+
+      '</svg>'+
+      '</div>'+
+      pools.map((pool,i)=>pool.length ? button('level'+i,
+        '<i class="listenBars" aria-hidden="true"><i></i><i></i><i></i></i><b>'+levels[i]+'</b><span>'+
+        (i?'7–10':'4–6')+' 词</span><small>练 '+Math.min(3,pool.length)+' 句</small>'+
+        icon('arrow-right',16),'dictLevel'):'').join('')+
+      '<small class="dictFine">'+(pools.some(p=>p.length)?
+        '优先练错词和收藏词，避开待答词。听写不计入每日进度，关闭后清空。':'目前没有合适的例句，完成待答练习后再试。')+'</small>')
+  }
+  function beginRound(retry=false) {
+    firstMarks.clear()
+    deck=retry?missed:dictationRound(pools[level],previous)
+    if (!deck.length) return choose()
+    if (!retry) previous=deck
+    retrying=retry
+    index=0
+    missed=[]
+    drills=[]
+    scores=[]
+    lastGapScore=null
+    prompt()
+  }
+  function meter() {
+    return '<div class="row dictMeter"><small>'+(retrying?'错句重练':levels[level])+' · 第 '+(index+1)+' / '+deck.length+
+      ' 句</small><span aria-hidden="true">'+deck.map((q,i)=>'<i class="'+(i===index?'current':i<index?
+        missed.includes(q)?'miss':'hit':'')+'"></i>').join('')+'</span></div>'
+  }
+  function player() {
+    if (['listen','review','gaps','gapReview'].includes(phase) && get('.dictPlayer'))
+      return playerSlot
+    return '<div class="dictPlayer">'+
+      button('play','<span class="dictPlayIcon">'+icon('play',19)+'</span>'+wave+
+        '<span class="dictReadout"><span class="dictStatus" role="status">听原句</span>'+
+        '<span class="dictCount" aria-hidden="true"></span></span>','dictAudio','data-audio="idle"')+
+      '<div class="row dictTuning">'+
+      '<div role="group" aria-label="选择口音">'+['us','gb'].map(a=>button(a,accents[a]+'音','dictAccent',
+        'aria-pressed="'+(a===accent)+'"')).join('')+'</div>'+
+      button('speed',rates[speed]+'×','dictSpeed','aria-label="'+speedHint()+'" title="'+speedHint()+'"')+
+      button('series','连听三遍','dictSeries','aria-pressed="false" aria-label="'+seriesHint+'" title="'+seriesHint+'"')+
+      '</div><small class="dictError" role="alert"></small></div>'
+  }
+  function prompt(rewrite=false) {
+    if (!rewrite) first=true
+    paint('listen',meter()+player()+
+      '<textarea dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" '+
+        'enterkeyhint="done" rows="3" maxlength="240" placeholder="写下你听到的英文…" aria-label="写下听到的英文" aria-describedby="dictHelp"></textarea>'+
+      '<small id="dictHelp">不计大小写和常见标点，保留词内撇号。</small>'+
+      '<div class="dictActions">'+button('skip','看原句','link')+button('check','核对原句','primary','disabled')+'</div>'+
+      '<small class="dictKeys">输入框中按回车核对，Shift + 回车重播</small>',rewrite?'rewrite':'play')
+  }
+  function describe(edit) {
+    if (edit.kind==='missing') return '漏写了 '+edit.want
+    if (edit.kind==='extra') return '多写了 '+edit.got
+    if (edit.kind==='swap') return '顺序应为 '+edit.want
+    return edit.got+' 应为 '+edit.want
+  }
+  function original(q,english=esc(q.text)) {
+    const via=q.credit.includes('Attribution:')?' · ManyThings':''
+    const conversion=q.credit.includes('tatoeba.org')?' · 简体转换':''
+    return '<div class="dictText"><p lang="en">'+english+'</p><p>'+esc(q.zh)+'</p>'+
+      '<details><summary>例句署名</summary>'+esc(q.credit)+via+conversion+'</details></div>'
+  }
+  // Only retain the edit type and its position. Never retain a learner's draft.
+  const firstMarks = new Map()
+  function rememberEdits(q,edits) {
+    const kinds=new Set(), at=[]
+    for (const e of edits||[]) {
+      if (e.kind!=='same') kinds.add(e.kind)
+      if (e.kind!=='extra') for (const word of e.want.split(' ')) at.push(e.kind)
+    }
+    firstMarks.set(q,{kinds:[...kinds],at})
+  }
+  function reviewLine(q) {
+    const {kinds,at}=firstMarks.get(q)
+    const types={missing:'漏词',extra:'多词',swap:'词序',replace:'用词'}
+    const label=kinds.length?kinds.map(k=>types[k]).join(' · '):'看过答案'
+    const sentence=q.text.split(' ').map((word,i)=>at[i] && at[i]!=='same'?
+      '<mark>'+esc(word)+'</mark>':esc(word)).join(' ')
+    const extra=kinds.includes('extra')?'<small>首答中多写了词，按原句再读一次。</small>':''
+    return '<li><details class="listenSlip"><summary><span class="slipHead">'+
+      '<span>第 '+(deck.indexOf(q)+1)+' 句</span><b>'+label+'</b></span>'+
+      '<span class="slipClue">'+esc(q.zh)+'</span>'+icon('chevron-down',17)+'</summary>'+
+      '<div class="slipLine"><p lang="en">'+sentence+'</p>'+extra+'</div></details></li>'
+  }
+  function reveal(skipped) {
+    const typed=get('textarea').value.trim().slice(0,240)
+    const q=deck[index]
+    if (!skipped && !typed) return
+    const result=skipped?null:dictationCheck(typed,q.text)
+    const pass=!!result?.ok
+    let drill
+    if (first && !pass) {
+      missed.push(q)
+      rememberEdits(q,result?.edits)
+      const gaps=result?dictationGaps(result.edits):[]
+      if (gaps.length) {
+        drill={q,gaps,extra:result.edits.some(e=>e.kind==='extra')}
+        drills.push(drill)
+      }
+    }
+    first=false
+
+    const differences=result?.edits.filter(edit=>edit.kind!=='same')||[]
+    const firstDiff=differences[0]
+    const explanation=differences.length>1?
+      '<details class="dictCorrections"><summary>'+esc(describe(firstDiff))+' · 共 '+result.mistakes+' 处</summary>'+
+      '<ol>'+differences.map(edit=>'<li>'+esc(describe(edit))+'</li>').join('')+'</ol></details>':
+      firstDiff?'<p class="dictExplain">'+esc(describe(firstDiff))+'</p>':''
+    const attempt=firstDiff?'<div class="dictTyped"><small>你的听写</small><span lang="en">'+
+      result.edits.map(edit=>edit.kind==='same'?esc(edit.got):
+        '<mark>'+esc(edit.got || '___')+'</mark>').join(' ')+'</span></div>':''
+    const headline=pass?'和原句一致':skipped?'一起读原句':'对照原句再听一遍'
+    paint('review',meter()+player()+
+      '<h3 class="dictOutcome" role="status">'+(pass?icon('check',18):'')+headline+'</h3>'+attempt+
+      original(q)+explanation+
+      (drill?'<small class="dictGapNote">本组结束后，可以单练这 '+drill.gaps.length+' 个空。</small>':'')+
+      '<div class="dictActions">'+(pass?'':button('retry','再写一次','link'))+
+      button('next',index+1===deck.length?'看结果':'下一句 '+icon('arrow-right',16),'primary')+'</div>')
+  }
+  function gapLaunch() {
+    if (!drills.length) return ''
+    const total=drills.reduce((sum,d)=>sum+d.gaps.length,0)
+    if (lastGapScore!==null) {
+      const ratio=lastGapScore+' / '+total+' 空'
+      return button('gaps','<small>上轮首次补对 </small><strong>'+ratio+'</strong>'+
+        '<b>再练错处'+icon('arrow-right',15)+'</b>','dictGapLaunch gapReceipt',
+        'aria-label="再练错处，上轮填空首次补对 '+ratio+'"')
+    }
+    return button('gaps','<b>只练错处</b><small>'+drills.length+' 句 · '+total+' 空</small>'+
+      icon('arrow-right',16),'dictGapLaunch sub wide')
+  }
+  const fields=()=>Array.from(board.querySelectorAll('.dictGapField'))
+  function gapLine({q,gaps},checked) {
+    // The listening deck uses one token per space. Keep commas and sentence endings.
+    const words=q.text.split(' ').map(esc)
+    for (let i=gaps.length-1;i>=0;i--) {
+      const {start,size}=gaps[i]
+      const end=words[start+size-1].match(/[,.?!]+$/)?.[0]||''
+      const label='第 '+(i+1)+' 空，共 '+gaps.length+' 空，填 '+size+' 个词'
+      const slot=checked?
+        '<strong class="dictGapFix '+(checked[i]?'hit':'miss')+'">'+(checked[i]?'✓ ':'× ')+
+          words.slice(start,start+size).join(' ')+'</strong>':
+        '<input class="dictGapField" type="text" dir="ltr" lang="en" spellcheck="false" autocapitalize="off" '+
+          'autocomplete="off" autocorrect="off" maxlength="240" aria-label="'+label+'" aria-describedby="dictGapHelp" '+
+          'placeholder="'+size+' 词" enterkeyhint="'+(i+1===gaps.length?'done':'next')+'" data-long="'+(size>1)+'">'
+      words.splice(start,size,slot+(checked?'':end))
+    }
+    return words.join(' ')
+  }
+  function gapMeter() {
+    return '<div class="row dictGapMeter"><small>错处填空 · 第 '+(drillIndex+1)+' / '+drills.length+
+      ' 句</small>'+button('results','返回结果','link')+'</div>'
+  }
+  function gapPrompt(rewrite=false) {
+    const drill=drills[drillIndex]
+    paint('gaps',gapMeter()+player()+
+      '<small id="dictGapHelp">'+(drill.extra?'多写处会遮住相邻的词。':'')+'听原句，按提示词数填空。</small>'+
+      '<p class="dictGapLine" lang="en">'+gapLine(drill)+'</p>'+
+      '<div class="dictActions">'+button('gapSkip','看原句','link')+button('gapCheck','核对填空','primary','disabled')+'</div>'+
+      '<small class="dictKeys">回车跳到下一空或核对，Shift + 回车重播</small>',rewrite?'rewrite':'play')
+  }
+  function gapReview(skipped) {
+    const drill=drills[drillIndex], inputs=fields()
+    if (!skipped && inputs.some(input=>!input.value.trim())) return
+    const checked=drill.gaps.map(({want},i)=>!skipped && dictationCheck(inputs[i].value,want).ok)
+    const hits=checked.filter(Boolean).length
+    // Count the first try (including a reveal) once. A retry teaches the
+    // correct answer without silently turning the first score into a hit.
+    if (scores.length===drillIndex) scores.push(hits)
+    // Commit first attempts only after the last sentence. An abandoned replay
+    // must leave the previous complete score visible, including zero.
+    if (scores.length===drills.length) lastGapScore=scores.reduce((a,b)=>a+b,0)
+    const message=skipped?'对照原句':hits===checked.length?'全部补对了':'补对 '+hits+' / '+checked.length+' 空'
+    paint('gapReview',gapMeter()+player()+
+      '<h3 class="dictOutcome" role="status">'+message+'</h3>'+original(drill.q,skipped?undefined:gapLine(drill,checked))+
+      '<div class="dictActions">'+(hits===checked.length?'':button('gapRetry','再补一次','link'))+
+      button('gapNext',drillIndex+1===drills.length?'看结果':'下一句 '+icon('arrow-right',16),'primary')+'</div>')
+  }
+  function finishRound() {
+    const score=deck.length-missed.length
+    const leaves=deck.map((q,i)=>{
+      const hit=!missed.includes(q)
+      return '<i style="--order:'+i+'" class="'+(hit?'hit':'miss')+'" aria-label="第 '+(i+1)+' 句'+
+        (hit?'答对':'待订正')+'" role="img">'+(hit?icon('check',16):String(i+1))+'</i>'
+    }).join('')
+    const paired=lastGapScore!==null
+    const branch='<div class="listenBranch">'+leaves+'</div>'
+    paint('summary','<div class="dictIntro listenHarvest'+(paired?' paired':'')+'"><div><small>整句首答正确</small><h3>'+
+      score+' / '+deck.length+' 句</h3>'+(paired?branch:'')+'</div>'+(paired?gapLaunch():branch)+'</div>'+
+      (missed.length?'<small class="slipPrompt">展开错句，回看原文</small><ol class="dictMiss">'+missed.map(reviewLine).join('')+'</ol>'+
+      (paired?'':gapLaunch())+button('missed','只重练这 '+missed.length+' 句','primary wide'):'')+
+      button('again','再来一组',(missed.length?'sub':'primary')+' wide')+
+      '<div class="dictActions">'+button('menu','更换难度','link')+button('done','结束听写','link')+'</div>',paired?'gaps':undefined)
+  }
+  // Keep the current caret, selection and soft keyboard while starting or
+  // stopping a series. Keyboard users can still tab to the button as usual.
+  board.addEventListener('pointerdown',e=>{
+    const field=document.activeElement
+    if (field && (e.target.closest('[data-dict="series"]') ||
+        (control('play')?.dataset.audio==='gesture' && e.target.closest('[data-dict="play"]'))) && board.contains(field) &&
+        field.matches('textarea,.dictGapField')) e.preventDefault()
+  },{signal})
+  board.addEventListener('click',e=>{
+    const b=e.target.closest('[data-dict]')
+    if (!b || b.disabled || !board.contains(b) || !active()) return
+    const id=b.dataset.dict
+    // Reject a second tap landing on a different action after a scene swap.
+    if (e.detail && recent && recent.phase!==phase &&
+        e.timeStamp-recent.time<(e.detail>1?500:260) &&
+        Math.hypot(e.clientX-recent.x,e.clientY-recent.y)<22) {
+      e.preventDefault()
+      return
+    }
+    recent=e.detail?{phase,time:e.timeStamp,x:e.clientX,y:e.clientY}:null
+    if (id==='level0'||id==='level1') {
+      level=Number(id.slice(-1))
+      return beginRound()
+    }
+    if (id==='done') return tide.closeDialog(modal)
+    if (id==='menu') {
+      deck=[]; missed=[]; drills=[]; scores=[]; lastGapScore=null
+      return choose()
+    }
+    if (id==='missed'||id==='again') return beginRound(id==='missed')
+    if (id==='next') return ++index===deck.length ? finishRound() : prompt()
+    if (id==='retry') return prompt(true)
+    if (id==='gaps') {
+      drillIndex=0
+      scores=[]
+      return gapPrompt()
+    }
+    if (id==='results') return finishRound()
+    if (id==='gapRetry') return gapPrompt(true)
+    if (id==='gapNext') return ++drillIndex===drills.length ? finishRound() : gapPrompt()
+    if (id==='gapSkip'||id==='gapCheck') {
+      if (!composing) gapReview(id==='gapSkip')
+      return
+    }
+    if (id==='skip'||id==='check') {
+      if (!composing) reveal(id==='skip')
+      return
+    }
+    if (id==='series') return b.getAttribute('aria-pressed')==='true'?halt(true):listen(resumePass||1)
+    if (id==='play') {
+      if (b.dataset.audio==='gesture') return listen(resumePass)
+      if (['playing','loading','buffering','gap'].includes(b.dataset.audio)) return halt(true)
+      listen()
+      if (!e.detail && phase==='listen') get('textarea').focus()
+      if (!e.detail && phase==='gaps') {
+        const inputs=fields()
+        const target=inputs.find(el=>!el.value.trim())||inputs[0]
+        target.focus()
+      }
+    } else if (id==='us'||id==='gb') {
+      accent=id
+      for (const a of ['us','gb']) control(a).setAttribute('aria-pressed',String(a===accent))
+      listen()
+    } else if (id==='speed') {
+      speed=(speed+1)%rates.length
+      b.textContent=rates[speed]+'×'
+      b.title=speedHint()
+      b.setAttribute('aria-label',b.title)
+      if (control('play').dataset.audio==='loading' && control('series').getAttribute('aria-pressed')!=='true' &&
+          stop?.setRate?.(rates[speed])) return
+      listen()
+    }
+  },{signal})
+  board.addEventListener('input',e=>{
+    if (e.target.matches('textarea') && active()) control('check').disabled=!e.target.value.trim()
+    if (e.target.matches('.dictGapField') && active())
+      control('gapCheck').disabled=fields().some(el=>!el.value.trim())
+  },{signal})
+  board.addEventListener('compositionstart',()=>{composing=true},{signal})
+  board.addEventListener('compositionend',()=>{composing=false},{signal})
+  board.addEventListener('keydown',e=>{
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+    if (composing || e.isComposing || e.keyCode===229) {
+      if (e.key==='Escape') e.preventDefault()
+      return
+    }
+    if (e.key!=='Enter') return
+    if (e.repeat) return e.preventDefault()
+    if (e.target.matches('.dictGapField') && active()) {
+      e.preventDefault()
+      if (e.shiftKey) return listen()
+      const inputs=fields(), next=inputs[inputs.indexOf(e.target)+1]||inputs.find(el=>!el.value.trim())
+      if (next) next.focus()
+      else gapReview(false)
+      return
+    }
+    if (!e.target.matches('textarea') || !active()) return
+    e.preventDefault()
+    if (e.shiftKey) listen()
+    else if (!control('check').disabled) reveal(false)
+  },{signal})
+  choose()
+}
+
+
+function contextDeck(state, dictionary, blocked, now) {
+  // Skip the approaching recall window too. This practice never writes a
+  // drill timestamp, changes a draft, or credits a scheduled answer.
+  const reserved = new Set(), lines = new Set(), learned = []
+  let expires = Infinity
+  const norm = t => t.normalize('NFKC').toLowerCase().replace(/[‘’ʼ]/g,"'").replace(/[\u200b-\u200d\ufeff]/g,'')
+  function cover(k) {
+    const row = dictionary[k]
+    if (row?.ex?.[0]) lines.add(norm(row.ex[0]))
+    for (const f of answerForms(k,row?.ex?.[3] || k)) reserved.add(norm(f))
+    for (const field of (row?.forms || '').toLowerCase().split('/'))
+      if (/^[03dipsrt]:[a-z]+$/.test(field)) reserved.add(field.slice(2))
+  }
+  for (const item of state.session?.items || []) {
+    cover(item.k)
+    for (const key of item.choices || []) cover(key)
+  }
+  for (const [key,c] of Object.entries(state.cards)) {
+    if (c.skipped) continue
+    if (!(c.due > now + 1800000)) cover(key)
+    else {
+      expires = Math.min(expires, c.due - 1800000)
+      learned.push(key)
+    }
+  }
+  function pick(keys) {
+    const deck = [], shown = new Set()
+    for (const k of shuffle(keys)) {
+      const entry = dictionary[k], ex = entry?.ex
+      if (!ex?.[0] || !ex[1] || !ex[2] || lines.has(norm(ex[0]))) continue
+      const [text,zh,credit] = ex, target = ex[3] || k
+      if (!/^[a-z]{3,22}$/i.test(target) || text.length > 125 || zh.length > 66) continue
+      const gloss = (entry.zh || '').split('\n').map(line=>line.replace(/^[^一-鿿]+/,'').trim())
+        .find(line=>line && !/[a-z]/i.test(norm(line)))?.slice(0,32)
+      if (!gloss || /[a-z]/.test(norm(zh))) continue
+      const all = norm([text,zh,credit,'ManyThings',gloss].join(' '))
+      const words = new Set([k,norm(target),...(all.match(/[a-z]+(?:['-][a-z]+)*/g) || [])])
+      for (const w of words) if (/['-]/.test(w)) for (const part of w.split(/['-]/)) words.add(part)
+      if (blocked(k,all) || [...words].some(w=>reserved.has(w) || blocked(w))) continue
+      const family = new Set(answerForms(k,target).map(norm))
+      if ([...family].some(f=>shown.has(f) || reserved.has(f) || blocked(f))) continue
+      const gap = foldPuzzle(text,target,k)
+      if (!gap?.playable) continue
+      const cue = norm(gap.before+' '+gap.after)
+      if ([...family].some(f=>f && cue.includes(f))) continue
+      deck.push({k,zh,gloss,gap})
+      for (const w of words) shown.add(w)
+      for (const f of family) reserved.add(f)
+      lines.add(norm(text))
+      if (deck.length === 3) break
+    }
+    return deck
+  }
+  let deck = pick(learned)
+  const demo = !deck.length
+  if (demo) deck = pick(dictationKeys.filter(k=>!Object.hasOwn(state.cards,k)))
+  return {deck,demo,expires}
+}
+
+function contextGrade(question, input, hint, skip) {
+  const typed = input.normalize('NFKC').trim().toLowerCase()
+  if (!skip && !typed) return ''
+  return skip ? 'shown' : typed !== question.gap.original.toLowerCase() ? 'miss' : hint ? 'help' : 'solo'
+}
+
+function openContextRecall(trigger) {
+  if (!sameDraftOwner()) return notify('账号已变化，请刷新页面')
+  const owner = s, session = s.session, at = session?.index, feedback = session?.feedback
+  const batch = contextDeck(s,dict,shelfGuard(),Date.now())
+  let deck = batch.deck, pos = 0, hints = 0, retry = [], first = null, results = [], composing = false
+  show('语境拾词','<div class="contextBoard"></div>','contextDialog')
+  const root = modal.querySelector('.contextBoard')
+  const find = q=>root.querySelector(q)
+  afterDialogClose.push(()=>{ if(trigger?.isConnected && !modal.open) trigger.focus({preventScroll:true}) })
+  function active() {
+    if (!root.isConnected || !modal.open || modal.inert || failed) return false
+    if (owner===s && sameDraftOwner() && session===s.session && at===session?.index &&
+        feedback===session?.feedback && Date.now()<batch.expires) return true
+    silence()
+    root.textContent = '复习状态已变化，重新打开即可换一组。'
+    return false
+  }
+  const btnStep = (step,label,cls='sub')=>`<button type="button" class="${cls}" data-context="${step}">${label}</button>`
+  let contact, recent, focusSelector
+  function focusControl(selector) {
+    focusSelector=selector
+    const node=find(selector)
+    if (!node) return
+    node.focus({preventScroll:true})
+    const row=node.closest?.('.ctxEntry,.ctxContinue') || node
+    row.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'instant'})
+  }
+  function paint(html, focus) {
+    silence()
+    composing = false
+    root.innerHTML = `<div class="ctxScene">${html}</div>`
+    modal.scrollTop = 0
+    focusControl(focus)
+  }
+  let redo=false
+  function meter() {
+    const steps=deck.map((_,i)=>'<i class="'+(results[i]||(i===pos?'active':''))+'"></i>').join('')
+    return `<div class="ctxMeter"><b>${redo?'遮住再拼':first?'重练':batch.demo?'入门示例':'已学词'} · ${pos+1} / ${deck.length}</b><small>不计入复习</small></div><div class="ctxSteps" aria-hidden="true">${steps}</div>`
+  }
+  function ask(again=false) {
+    redo=again
+    hints = 0
+    const q = deck[pos]
+    paint(meter()+`<section class="ctxPage">
+      <small>回想句中表示「${esc(q.gloss)}」的词</small>
+      <h3 id="ctxZh">${esc(q.zh)}</h3>
+      <div id="ctxCue" role="status">按原句词形拼写，大小写不限</div></section>
+      <div class="ctxEntry"><input type="text" maxlength="48" aria-label="拼写原句中的词" aria-describedby="ctxZh ctxCue" placeholder="写下一个英文词" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" enterkeyhint="done">
+      ${btnStep('check','核对','primary')}</div>
+      <div class="ctxTools">${btnStep('hint','看留空原句')}${btnStep('skip','直接揭晓','link')}</div>
+      <small class="ctxFine">${redo?'再拼不改变首次成绩。':'用提示后另计。关闭即结束本轮。'}</small>`, 'input')
+  }
+  function hint() {
+    if (hints >= 2) return
+    const {before,original,after} = deck[pos].gap
+    hints++
+    find('#ctxCue').innerHTML = `<span lang="en">${esc(before)}<b class="ctxGap">${hints===2?esc(original[0]):''}…</b>${esc(after)}</span>`+
+      (hints===2?`<small>共 ${original.length} 个字母</small>`:'')
+    const button = find('[data-context=hint]')
+    button.textContent = hints===1 ? '看首字母和长度' : '已用两级提示'
+    button.disabled = hints===2
+    focusControl('input')
+  }
+  function submit(skip) {
+    const q = deck[pos], typed = find('input').value.trim()
+    const mark = contextGrade(q,typed,hints,skip)
+    if (!mark) { focusControl('input'); return }
+    if (!redo) {
+      results.push(mark)
+      if (mark!=='solo') retry.push(q)
+    }
+    const label = {solo:redo?'这次拼对了':first?'重练答对':'独立答对',help:'提示后答对',miss:'和原句不同',shown:'已看原句'}[mark]
+    const correction=mark==='miss' ? '<div class="ctxCompare">'+
+      spellingReview({k:q.k,type:'blank'},typed.normalize('NFKC'))+'</div>' : ''
+    const again=mark==='solo'?'':btnStep('redo','遮住再拼')
+    paint(meter()+`<section class="ctxPage ctxAnswer" data-result="${mark}"><b role="status">${label}</b>
+      <h3 lang="en">${esc(q.gap.original)}</h3><p>${esc(q.zh)}</p>`+
+      correction+'</section><div class="ctxContinue">'+again+
+      btnStep('next',pos+1===deck.length?'看结果':'下一句','primary')+'</div>'+
+      exampleText(q.k,true),'[data-context=next]')
+  }
+  function finish() {
+    const score = marks=>marks.filter(x=>x==='solo').length
+    const summary = first || results
+    const helped = summary.filter(x=>x==='help').length
+    paint(`<section class="ctxPage" tabindex="-1"><small>${batch.demo?'入门示例 · ':''}首次独立答对</small>
+       <h3>${score(summary)} / ${summary.length}</h3>
+       <p>提示后答对 ${helped} · 待巩固 ${summary.length-score(summary)-helped}</p>
+       ${first?`<b>本轮重练未用提示答对 ${score(results)} / ${results.length}</b>`:''}</section>`+
+      (retry.length?btnStep('retry','重练错题和用过提示的词 · '+retry.length,'primary wide'):'')+
+      '<button type="button" data-act="close" class="sub wide">完成</button>', '.ctxPage')
+  }
+  // When the scene changes under a finger, measure the next tap from
+  // contact, even if its click is retargeted or the finger lifts late.
+  root.addEventListener('pointerdown',e=>{
+    contact=e.isPrimary===false?null:e
+  },true)
+  root.addEventListener('pointercancel',()=>{contact=null})
+  root.addEventListener('compositionstart',()=>{ composing=true })
+  root.addEventListener('compositionend',()=>{ composing=false })
+  root.addEventListener('click',e=>{
+    if (!active()) { e.stopPropagation(); return }
+    const at=contact && (e.pointerId==null || e.pointerId===contact.pointerId) ? contact : e
+    contact=null
+    const mouse=(at.pointerType || e.pointerType)==='mouse'
+    if (recent && e.detail && recent.mouse===mouse && e.target.closest('button')) {
+      const dt=at.timeStamp-recent.time
+      const distance=Math.hypot(at.clientX-recent.x,at.clientY-recent.y)
+      if (dt>=0 && dt<(mouse && e.detail>1?500:260) && distance<=(mouse?16:28)) {
+        recent.time=e.timeStamp
+        e.preventDefault()
+        e.stopPropagation()
+        focusControl(focusSelector)
+        return
+      }
+    }
+    recent=null
+    const button = e.target.closest('[data-context]')
+    if (!button || !root.contains(button) || button.disabled || composing) return
+    const cmd = button.dataset.context
+    if (e.detail && (cmd!=='check'||find('input')?.value.trim()))
+      recent={mouse,x:at.clientX,y:at.clientY,time:e.timeStamp}
+    if (cmd==='redo' && results.length===pos+1 && !find('input')) return ask(true)
+    if (cmd==='hint' && find('input')) hint()
+    if ((cmd==='check'||cmd==='skip') && find('input')) submit(cmd==='skip')
+    if (cmd==='next' && results.length===pos+1 && !find('input')) { if (++pos===deck.length) finish(); else ask() }
+    if (cmd==='retry' && pos===deck.length && retry.length) {
+      first ||= results
+      deck = retry
+      retry = []
+      results = []
+      pos = 0
+      ask()
+    }
+  })
+  root.addEventListener('keydown',e=>{
+    if (e.defaultPrevented || e.key!=='Enter' || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey ||
+        e.isComposing || composing || e.keyCode===229) return
+    if (e.repeat) { e.preventDefault(); return }
+    if (e.target!==find('input')) return
+    e.preventDefault()
+    recent=contact=null
+    if (active()) submit(false)
+  })
+  if (deck.length) ask()
+  else paint('<p tabindex="-1">已跳过待复习和练习中的词。完成复习或学习一组新词后再来吧。</p>','p')
+}
+
+
 function practice() {
-  return `<div class="row title"><h1>专项练习</h1>${btn('switch', name(s.book) + icon('chevron-down', 16), 'sub')}</div>
-    ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide') : ''}
-    <div class="section row"><h2>巩固与测验</h2>${btn('plan', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
-    <div class="drills">${shortcuts.map(shortcut).join('')}</div>
-    <div class="two challenges">
+  // The selected reading companion keeps its own palette and ear shape.
+  // The headset is drawn on the same viewBox, independently of the portrait.
+  const phones = `<svg class="studioPhones" aria-hidden="true" viewBox="-136 24 272 341">
+    <path d="M-96 198C-102 44 102 44 96 198" stroke="#293f43" stroke-width="24"/>
+    <path d="M-96 191C-100 43 100 43 96 191" stroke="#ffbc4d" stroke-width="15"/>
+    <path d="M-83 126Q-60 82-6 81" stroke="#ffec9b" stroke-width="5"/>
+    ${[-1,1].map(sign=>`<g transform="scale(${sign} 1) rotate(8 95 203)">
+      <rect x="80" y="163" width="32" height="75" rx="16" fill="#305453" stroke="#293f43" stroke-width="5"/>
+      <rect x="93" y="169" width="32" height="61" rx="15" fill="#fab03d" stroke="#5d432b" stroke-width="4"/>
+      <path d="M103 187q0-7 7-7" stroke="#fff4ba" stroke-width="6"/>
+      <path d="M106 216q11 0 11-10" stroke="#de7533" stroke-width="4"/>
+    </g>`).join('')}
+  </svg>`
+  const peaks = [5,10,7,21,32,12,8,26,44,61,37,17,10,21,9,13,28,49,23,15,6,17,9,6,14,6]
+  const wave = `<span class="studioMeter">${peaks.map((size,i)=>
+    '<i style="height:'+size+'%;--t:-'+(i*137%890)+'ms"></i>').join('')}</span>`
+  // The stage is decorative. The rabbit and headphones share one coordinate
+  // system, while the horizon can stretch independently at either breakpoint.
+  const horizon = `<span class="studioHorizon" aria-hidden="true">
+    <span class="studioSun"></span>
+    <svg viewBox="0 0 640 160" preserveAspectRatio="none" focusable="false">
+      <path fill="var(--far-hill)" d="M0 131Q80 61 177 104T327 86Q415 34 498 83T640 52V160H0Z"/>
+      <path fill="var(--lake)" d="M0 146Q144 110 255 116C325 120 371 95 451 93S563 102 640 71V160H0Z"/>
+      <g fill="none" stroke="var(--glow)" stroke-linecap="round" stroke-width="1.5" opacity=".45">
+        <path d="M270 124h45m7 0h9m-22 5h40m-24 6h12m183-31h53m6 0h6m-68 7h44m-18 6h18"/>
+      </g>
+      <path fill="var(--near-hill)" d="M0 126Q58 76 156 122C230 156 267 128 336 149Q395 165 476 145C528 132 573 149 640 101V160H0Z"/>
+    </svg>
+    <span class="studioStars">${[12,26,43,72,87,94].map((x,i)=>'<i style="left:'+x+'%;top:'+([24,42,12,19,38,9][i])+'%;--drift:'+(-i*.43)+'s"></i>').join('')}</span>
+  </span>`
+  const studio = btn('dictation',`
+    ${horizon}
+    <span class="studioText">
+      <b>听写整句</b>
+      <span>每组 3 句 · 英音 / 美音</span>
+      <span>连听跟读，逐词订正</span>
+      <strong>开始听写${icon('arrow-right',17)}</strong>
+    </span>
+    <span class="studioScene" aria-hidden="true">
+      <span class="studioSky"></span>
+      ${wave}
+      <span class="studioReader">${YajiBuddy.draw('still')}${phones}</span>
+      ${wave}
+    </span>`,'studioLaunch')
+  return `<div class="row title studioTitle"><h1>专项练习</h1>${btn('switch', name(s.book) + icon('chevron-down', 16), 'sub')}</div>
+    ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide studioResume') : ''}
+    ${studio}
+    ${btn('contextRecall','<span aria-hidden="true">Aa</span><span><b>语境拾词</b><small>先看中文想英文，卡住了再看提示</small></span>'+icon('chevron-right',18),'ctxLaunch')}
+    <div class="section row studioHeading"><h2>巩固与测验</h2>${btn('plan', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
+    <div class="drills studioShortcuts">${shortcuts.map(shortcut).join('')}</div>
+    <h2 class="section studioHeading">搭配与语境</h2>
+    <div class="studioPair">
+    ${btn('pairBook','<i aria-hidden="true"><b>a</b><b>o</b></i><span><b>易混词对照本</b><small>'+keys('mix').length/2+' 组词 · 默写搭配</small></span>'+icon('chevron-right',18),'pairLaunch')}
+    ${btn('orderRound','<i aria-hidden="true"><b></b><b></b><b></b></i><span><b>连词成句</b><small>排好语序，再听原句</small></span>'+icon('chevron-right',18),'orderLaunch')}
+    </div>
+    <div class="two challenges studioPair">
       ${btn('start contrast', `<span class="compareSample" lang="en">affect <i>/</i> effect</span><div>易混辨析<small>${keys('mix').length / 2} 组搭配二选一</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
       ${btn('start definition', `<span class="compareSample" lang="en">English <i>→</i> EN</span><div>英英释义<small>读英文解释，选单词</small></div>${icon('arrow-right', 19)}`, 'panel contrastStart')}
     </div>
-    <h2 class="section">单词卡片</h2><div class="books cardModes">${[
+    <h2 class="section studioHeading">单词卡片</h2><div class="books cardModes">${[
       ['learn', 'sprout'],
       ['review', 'repeat'],
       ['recall', 'book-open'],
@@ -860,31 +3670,132 @@ function practice() {
       .join('')}</div>`
 }
 
-function answerChoices(key, type, book) {
+
+// Compare individual senses, not substrings. "聪明的，精明的" overlaps
+// "聪明的，漂亮的", while "火车" and "车" remain distinct.
+function senses(zh) {
+  return zh.replace(/^[a-z]+\.\s*/gim, '')
+    .replace(/[（(][^）)\n]*[）)]/g, '')
+    .split(/[,，、;；\n]/).map(text => text.trim()).filter(Boolean)
+}
+function canDistract(key, k, type) {
   const target = word(key)
+  const candidate = word(k)
+  if (target.syn?.includes(k) || candidate.syn?.includes(key)) return false
+  if (type === 'listen') return listeningDistractor(key, k, dict, uk)
+  if (target.en && candidate.en?.[1] === target.en[1]) return false
+  if (type === 'definition' &&
+      (candidate.en?.[0] !== target.en[0] || target.en[1].toLowerCase().includes(k))) return false
+  const meanings = new Set(senses(type === 'choose' ? short(key) : target.zh))
+  return !senses(type === 'meaning' ? short(k) : candidate.zh).some(text => meanings.has(text))
+}
+// In a mixed stage test, an earlier choice must not show a spelling answer.
+// Apply this to the whole batch, including fallback choices from other books.
+// A longer option can print an entire answer (achieve / achievement).
+// For short keys like "in", keep exact matching instead of tagging "inside".
+function spellsOut(option, target) {
+  return option === target || (target.length >= 5 && option.startsWith(target)) ||
+    (target.length >= 3 && /[- ]/.test(option) && option.split(/[- ]/).includes(target))
+}
+// Do not offer an alternate spelling or a recorded inflection as a free
+// preview of a later answer. Ignore metadata like 1:i and short homographs.
+function answerForms(k, target = k) {
+  const forms = target === k ? [k] : [k, target]
+  for (const key of forms.slice()) {
+    const alternate = spellingVariants.get(key)
+    if (alternate) forms.push(alternate)
+  }
+  const records = word(k)?.forms
+  if (target.length >= 5 && typeof records === 'string') {
+    for (const field of records.toLowerCase().split('/'))
+      if (/^[03dipsrt]:[a-z]{4,}$/.test(field)) forms.push(field.slice(2))
+  }
+  return forms
+}
+function stageSpellings(items) {
+  const targets = items.filter(it => it.type === 'spell' || it.type === 'blank').map(it => it.k)
+  const forms = new Set(targets.flatMap(k => answerForms(k)))
+  return { has: option => forms.has(option) || targets.some(target => spellsOut(option, target)) }
+}
+function visibleStageHint(item, choices) {
+  if (!choices || item.assisted || !['spell','blank'].includes(item.type) ||
+      !choices.some(stageSpellings([item]).has)) return false
+  item.assisted = true
+  return true
+}
+// Some entries share a sentence, so the first blank can print the next
+// answer. Also count an exact longer word in a different visible example.
+// Ignore common short words there, as well as the covered blank itself.
+function exampleHints(pending, k, masked = false) {
+  const text = word(k)?.ex?.[0]
+  if (!text || !pending.length) return false
+  const blank = masked && sentence(k)
+  const shown = blank ? blank.before + ' ' + blank.after : text
+  const words = new Set(shown.toLowerCase().match(/[a-z]+/g))
+  let changed = false
+  for (const item of pending) {
+    if (item.assisted || !['spell', 'blank'].includes(item.type)) continue
+    const entry = word(item.k)
+    const ex = entry?.ex
+    const target = item.type === 'blank' ? ex?.[3] || item.k : item.k
+    // A revealed heading also shows the spelling, even if its sentence
+    // uses a different form. A masked prompt has no heading yet.
+    const forms = answerForms(item.k, target)
+    const family = (!masked && forms.includes(k)) ||
+      (target.length >= 5 && forms.some(form => words.has(form)))
+    if ((item.k !== k && ex?.[0] === text) || family) {
+      item.assisted = true
+      changed = true
+    }
+  }
+  return changed
+}
+function needsNewChoices({ k, type, choices }, reserved) {
+  return ['listen', 'choose', 'meaning', 'definition'].includes(type) &&
+    choices.some(other => other !== k && (reserved?.has(other) || !canDistract(k, other, type)))
+}
+// Draw a prefix of a uniform shuffle without copying or rearranging the book.
+// Only displaced positions in the unvisited suffix need to be remembered.
+function* choiceCandidates(book) {
+  const moved = new Map()
+  for (let i = 0; i < book.length; i++) {
+    const j = i + Math.floor(Math.random() * (book.length - i))
+    const key = moved.get(j) ?? book[j]
+    if (j !== i) moved.set(j, moved.get(i) ?? book[i])
+    moved.delete(i)
+    yield key
+  }
+}
+function answerChoices(key, type, book, reserved) {
   const options = [key]
   const meanings = new Set([short(key)])
   function collect(candidates) {
-    for (const k of shuffle(candidates)) {
-      if (options.length === 4) break
-      if (meanings.has(short(k))) continue
-      const candidate = word(k)
-      if (target.syn?.includes(k) || candidate.syn?.includes(key)) continue
-      if (
-        type === 'definition' &&
-        (candidate.en?.[0] !== target.en[0] ||
-          candidate.en[1] === target.en[1] ||
-          target.en[1].toLowerCase().includes(k))
-      )
-        continue
-      if (type === 'listen' && !listeningDistractor(key, k, dict, uk)) continue
+    for (const k of choiceCandidates(candidates)) {
+      if (reserved?.has(k)) continue
+      const label = short(k)
+      if (meanings.has(label) || !canDistract(key, k, type)) continue
       options.push(k)
-      meanings.add(short(k))
+      if (options.length === 4) break
+      meanings.add(label)
     }
   }
   collect(book)
-  if (options.length < 4) collect(Object.keys(dict))
+  if (options.length < 4) collect(headwords)
   return shuffle(options)
+}
+
+// A different inflection can give away the word, e.g. "baked ... ____".
+// Field 1 is metadata about the base form, not a spelling.
+function clozeLeak(k, target, text) {
+  const entry = word(k)
+  const forms = (entry.forms || '').split('/')
+    .filter(part => part && !part.startsWith('1:'))
+    .map(part => part.slice(2).toLowerCase())
+  const lower = text.toLowerCase()
+  // A visible relative can give the answer away too, e.g. build in
+  // buildings, or design in designed when the answer is designer.
+  return [k, target, ...forms, ...(entry.related || [])].some(v => v && lower.includes(v) &&
+    (exampleMatch(text, v) || (v.length >= 4 && lower.split(/[^a-z]+/).some(t => t.startsWith(v)))))
 }
 
 function retrieval(k, prior) {
@@ -892,11 +3803,23 @@ function retrieval(k, prior) {
   if (ex && prior !== 'blank') {
     const { before, after, target } = sentence(k)
     const rest = before + ' ' + after
-    if (![k, target].some((v) => exampleMatch(rest, v))) return { k, type: 'blank' }
+    if (!clozeLeak(k, target, rest)) return { k, type: 'blank' }
   }
   return { k, type: 'spell' }
 }
 
+// The default order is a prefix of the unread entries. Do not allocate
+// several thousand items on each tap when the learner needs just one group.
+function learningBatch(book, size) {
+  if (!size) return []
+  if (s.order !== 'book') return newWords(s, book, starter?.index || dict).slice(0, size)
+  const batch = []
+  for (const k of book) {
+    if (!Object.hasOwn(s.cards, k)) batch.push(k)
+    if (batch.length >= size) break
+  }
+  return batch
+}
 function start(mode, replace = false) {
   if (s.session && !replace) {
     show(
@@ -910,7 +3833,7 @@ function start(mode, replace = false) {
     size = s.batch
   if (mode === 'learn') {
     size = Math.min(plan(), size)
-    pool = newWords(s, book, starter?.index || dict)
+    pool = learningBatch(book, size)
   }
   if (mode === 'review') pool = dueList(s)
   if (mode === 'retry') pool = weakWords()
@@ -969,18 +3892,41 @@ function start(mode, replace = false) {
     definition: 'definition',
   }
   const items = pool.slice(0, size).map((k, i) => {
-    if (mode === 'retry' || mode === 'review') return retrieval(k)
+    // Alternate the sentence with unaided spelling on established cards.
+    // Only choose when creating a new session, so drafts never switch form.
+    if (mode === 'review') {
+      const streak = s.cards[k].streak
+      return streak >= 2 && streak % 2 === 0 ? { k, type: 'spell' } : retrieval(k)
+    }
+    if (mode === 'retry') return retrieval(k)
     const type = mode === 'stage' && i % 2 ? 'spell' : types[mode] || 'card'
     const item = { k, type }
     if (type === 'contrast') item.choices = shuffle([k, word(k).pair[0]])
-    if (['listen', 'choose', 'meaning', 'definition'].includes(type))
-      item.choices = answerChoices(k, type, book)
     return item
   })
+  const reserved = mode === 'stage' ? stageSpellings(items) : null
+  for (const item of items) {
+    if (['listen', 'choose', 'meaning', 'definition'].includes(item.type))
+      item.choices = answerChoices(item.k, item.type, book, reserved)
+  }
   begin(mode, items)
 }
 function begin(mode, items) {
   if (!allowFirstEdit()) return
+  const a = s.session
+  if (a) {
+    const now = Date.now()
+    for (let i = a.index + (a.feedback?.grade === undefined ? 0 : 1); i < a.items.length; ++i) {
+      const prev = a.items[i]
+      const exposed = prev.hint || prev.assisted || prev.opened ||
+        (i === a.index && (a.draft || a.feedback || ['card','listen','choose','meaning','definition','contrast'].includes(prev.type)))
+      if (!exposed) continue
+      const c = s.cards[prev.k]
+      if (c && !c.skipped) c.drillAt = Math.max(c.drillAt || 0, now)
+      const replacement = items.find(it => it.k === prev.k && ['spell','blank'].includes(it.type))
+      if (replacement && !c) replacement.assisted = true
+    }
+  }
   s.session = { mode, items, index: 0, results: [], book: s.book }
   persist()
   resume()
@@ -988,17 +3934,43 @@ function begin(mode, items) {
 function resume() {
   // Older backups can contain ambiguous choices. Preserve all graded items.
   const { items, index, feedback, book } = s.session
+  const start = feedback ? index + 1 : index
+  const pending = items.slice(start)
+  const reserved = s.session.mode === 'stage' ? stageSpellings(pending) : null
+  // A legacy distractor was already visible if that question was answered.
+  // Repair unseen options below without giving their replacements a penalty.
+  const shown = reserved && items.slice(0, start).flatMap(it => it.type === 'choose' ? it.choices : [])
   let repaired = false
-  for (const item of items.slice(feedback ? index + 1 : index)) {
+  // Reopening graded feedback displays the answer again. Keep the original
+  // score and deadline, but date this exposure when the learner resumes.
+  if (feedback?.grade !== undefined) {
+    const card = s.cards[items[index].k]
+    const now = Date.now()
+    if (card && !card.skipped && (card.interval > 0 || card.due <= now) &&
+        now > Math.max(card.gradedAt || 0, card.drillAt || 0)) {
+      card.drillAt = now
+      repaired = true
+    }
+  }
+  for (const item of pending) {
+    if (visibleStageHint(item, shown)) repaired = true
+    // Do not switch the expected form while the learner has a draft.
     if (item.type === 'blank' && retrieval(item.k).type === 'spell') {
-      item.type = 'spell'
+      if (item === items[index] && s.session.draft) {
+        if (!item.assisted) item.assisted = repaired = true
+      } else {
+        item.type = 'spell'
+        repaired = true
+      }
+    }
+    if (needsNewChoices(item, reserved)) {
+      item.choices = answerChoices(item.k, item.type, keys(book || s.book), reserved)
       repaired = true
     }
-    if (item.type !== 'listen') continue
-    if (item.choices.some((k) => k !== item.k && !listeningDistractor(item.k, k, dict, uk))) {
-      item.choices = answerChoices(item.k, 'listen', keys(book || s.book))
-      repaired = true
-    }
+  }
+  for (const [position, item] of items.slice(0, start).entries()) {
+    if (s.session.results?.[position] === 'skip') continue
+    if (exampleHints(pending, item.k)) repaired = true
   }
   if (repaired) persist()
   if (page === 'home' || page === 'practice' || page === 'stats') resumePage = page
@@ -1052,6 +4024,7 @@ function browseWord(step) {
   if (historyIndex === null) {
     const response = main.querySelector('.response')
     savedReading = {
+      accent: cardAccent(),
       scroll:response.scrollTop, paperScroll:main.querySelector('.paper').scrollTop, pageY:scrollY,
       details:[...response.querySelectorAll('details')].map(n=>n.open),
       context:!answer && response.querySelector('.example'),
@@ -1067,7 +4040,17 @@ function browseWord(step) {
     if (panel) pendingCorrections.set(answer, panel)
   }
   historyIndex = index === a.index ? null : index
-  main.innerHTML = study()
+  // Unsolved exercises have a different hierarchy and must never reuse a
+  // visible headword, sound control or example from the preceding card.
+  const visible = historyIndex !== null || answer || current().type === 'card'
+  if (visible && main.querySelector('.flash.wordSide .wordFace .fd-path')?.isConnected)
+    nextReadingCard(true)
+  else main.innerHTML = study()
+  // A future flashcard shows the English word even before revealing its meaning.
+  if (index > a.index && !a.items[index].opened) {
+    a.items[index].opened = true
+    persist()
+  }
   if (historyIndex === null) {
     const panel = pendingCorrections.get(answer)
     if (panel) {
@@ -1086,6 +4069,7 @@ function browseWord(step) {
       }
     }
     if (saved) {
+      setCardAccent(main, current().k, saved.accent)
       response.querySelectorAll('details').forEach((el,i)=>el.open=!!saved.details[i])
       const translate = response.querySelector('.translate')
       if (saved.translation && translate) setTranslation(translate, true)
@@ -1100,18 +4084,67 @@ function browseWord(step) {
     focusReadingStart($('.flash'))
     window.scrollTo(0,0)
   }
-  tide.land(left, Math.sign(step))
+  landReading(left, Math.sign(step))
 }
-function spellingPrompt(k) {
-  return word(k).zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______')
+function spellingPrompt(k, zh = word(k).zh) {
+  // Keep cross-references such as "亦作 cigarette" on the answer side.
+  // A word boundary alone misses answers embedded in the other spelling.
+  if (Object.hasOwn(dict, k)) zh = zh
+    .replace(/（(?:亦作|等于)\s*[a-z]+）/g, '（另一种拼法）')
+    .replace(/（(古语|旧拼法)，(?:今常用|现多写)\s*[a-z]+）/g, '（$1）')
+  return zh.replaceAll(new RegExp('\\b' + k.replaceAll('.', '\\.') + '\\b', 'gi'), '______')
 }
-// Check just the question being shown. Plain prefix/suffix comparisons avoid
-// constructing thousands of regular expressions on startup or at review time.
+// Both spellings can fit even when their dictionary definitions or example
+// sentences differ. List actual answer forms, including inflected blanks.
+const spellingVariants = new Map()
+for (const [a, b] of [
+  ['center', 'centre'], ['theater', 'theatre'], ['fiber', 'fibre'],
+  ['liter', 'litre'], ['meter', 'metre'], ['millimeter', 'millimetre'],
+  ['kilometer', 'kilometre'], ['kilometers', 'kilometres'],
+  ['gray', 'grey'], ['defense', 'defence'], ['offense', 'offence'],
+  ['license', 'licence'], ['tire', 'tyre'], ['jail', 'gaol'],
+  ['skeptical', 'sceptical'], ['cozy', 'cosy'], ['inquire', 'enquire'],
+  ['realize', 'realise'], ['analyze', 'analyse'], ['apologize', 'apologise'],
+  ['paralyze', 'paralyse'], ['paralyzed', 'paralysed'],
+  ['dispatch', 'despatch'], ['dispatched', 'despatched'],
+  ['disk', 'disc'], ['practice', 'practise'], ['reflection', 'reflexion'],
+  ['judgment', 'judgement'], ['catalog', 'catalogue'], ['dialog', 'dialogue'],
+  ['labor', 'labour'], ['neighbor', 'neighbour'], ['neighborhood', 'neighbourhood'],
+  ['favor', 'favour'], ['favorable', 'favourable'], ['flavor', 'flavour'],
+  ['honor', 'honour'], ['honorable', 'honourable'], ['humor', 'humour'],
+  ['odor', 'odour'], ['rumor', 'rumour'], ['tumor', 'tumour'],
+  ['vigor', 'vigour'], ['harbor', 'harbour'], ['endeavor', 'endeavour'],
+  ['aluminum', 'aluminium'], ['maneuver', 'manoeuvre'], ['jewelry', 'jewellery'],
+  ['sulfur', 'sulphur'], ['aesthetic', 'esthetic'], ['specialty', 'speciality'],
+  ['wagon', 'waggon'], ['marvelous', 'marvellous'], ['distil', 'distill'],
+  ['ax', 'axe'], ['appal', 'appall'],
+  ['cigaret', 'cigarette'], ['vitamine', 'vitamin'], ['goodby', 'goodbye'],
+  ['gramme', 'gram'], ['attent', 'attentive'], ['world-wide', 'worldwide'],
+]) {
+  spellingVariants.set(a, b)
+  spellingVariants.set(b, a)
+}
+// Index only the full, immutable vocabulary, on first use of each prompt type.
+// A matching blank has the same length after removing its own answer.
+// Keep the exact text checks and handle editable custom words separately.
+let spellingLengths, blankLengths
+function promptLengths(blank) {
+  const groups = []
+  for (const key of headwords) {
+    const entry = dict[key]
+    if (blank && !entry.ex) continue
+    const length = blank ? entry.ex[0].length - (entry.ex[3] || key).length : entry.zh.length
+    const group = groups[length] ??= []
+    group.push(key)
+  }
+  return groups
+}
 function alternativeAnswers(k, cloze, prompt) {
   if (!cloze) {
+    if (!starter) spellingLengths ??= promptLengths(false)
     const same = starter
       ? [...starter.peers[k].spell]
-      : headwords.filter((key) => key !== k && dict[key].zh === prompt)
+      : (spellingLengths[prompt.length] || []).filter((key) => key !== k && dict[key].zh === prompt)
     for (const key of keys('custom')) {
       if (key === k || Object.hasOwn(dict, key)) continue
       if (s.custom[key].zh === prompt || (prompt.includes('______') && spellingPrompt(key) === prompt))
@@ -1124,11 +4157,11 @@ function alternativeAnswers(k, cloze, prompt) {
   const text = word(k).ex[0]
   const before = text.slice(0, offset), after = text.slice(offset + target.length)
   const same = []
-  for (const key of headwords) {
+  blankLengths ??= promptLengths(true)
+  for (const key of blankLengths[offset + after.length] || []) {
     const ex = dict[key].ex
-    if (!ex) continue
     const other = ex[3] || key
-    if (other === target || ex[0].length !== offset + other.length + after.length) continue
+    if (other === target) continue
     if (ex[0].startsWith(before) && ex[0].endsWith(after) &&
         ex[0].slice(offset, offset + other.length).toLowerCase() === other)
       same.push(other)
@@ -1152,13 +4185,138 @@ function distinguish(target, others) {
     initial ||= pos === 0
     peers = left
   }
-  return { text: parts.join(' · '), initial: initial || parts.length >= target.length }
+  const hideInitial = initial || parts.length >= target.length
+  for (const [mark, label] of [['-', '连字符'], ['.', '英文句点']]) {
+    const count = target.split(mark).length - 1
+    if (count) parts.push('含 ' + count + ' 个' + label + ' ' + mark)
+  }
+  return { text: parts.join(' · '), initial: hideInitial }
+}
+function clozeContext(k, { before, after, target }, ambiguous) {
+  // Very short prompts like "I like ____" need a meaning even when no
+  // other dictionary example happens to use that exact wording.
+  const words = (before + ' ' + after).match(/[a-z]+(?:['’-][a-z]+)*|\d+/gi)
+  if (!ambiguous && words?.length > 3) return ''
+  const translation = word(k).ex[1]
+  // Chinese adjacent to a Latin word should still delimit its spelling.
+  if (!translation || clozeLeak(k, target, translation.replace(/[^\x00-\x7f]/g, ' '))) return ''
+  return `<div class="questionContext">${esc(translation)}</div>`
+}
+// A cue is optional. Render only before + a fixed gap + after until reveal.
+// Keep the sentence intact, including the original case of the word.
+function contextCue(entry, spellings) {
+  if (typeof entry?.w !== 'string' || !/^[a-z]{3,30}$/i.test(entry.w) ||
+      typeof entry.zh !== 'string' || !Array.isArray(entry.ex)) return null
+  const [text, zh, credit, surface = entry.w] = entry.ex
+  if (typeof text !== 'string' || text.length > 88 ||
+      !/^[A-Z][A-Za-z'’]*(?:,? [A-Za-z'’]+){4,14}[.!?]$/.test(text) ||
+      typeof zh !== 'string' || !/^[一-龥0-9，、；：《》“”「」 ,]{2,59}[。！？.!?]$/.test(zh) ||
+      typeof credit !== 'string' || !credit.trim() ||
+      typeof surface !== 'string' || !/^[a-z]{3,30}$/i.test(surface)) return null
+
+  // Avoid obvious sense mismatches (e.g. run into trouble). Require a
+  // multi-character gloss in the translation, allowing 的/地 to drop.
+  const senses = entry.zh.replace(/^[a-z.]+\s*|[（(][^（）()\n]*[）)]/gim, '').split(/[，,、；;\n]/)
+  if (!senses.some(s => {
+    const gloss = s.trim().replace(/^([一-龥]{2,})[的地]$/, '$1')
+    return /^[一-龥]{2,}$/.test(gloss) && zh.includes(gloss)
+  })) return null
+
+  const key = entry.w.toLowerCase()
+  const target = surface.toLowerCase()
+  // 1:i and similar flags describe the relationship to a lemma, not a word.
+  const forms = typeof entry.forms === 'string' ? entry.forms.toLowerCase().split('/') : []
+  if (target !== key && !forms.some(f => /^[3dipsrt]:/.test(f) && f.slice(2) === target)) return null
+  const hit = [...text.matchAll(/[a-z'’]+/gi)].find(m => m[0].toLowerCase() === target)
+  if (!hit) return null
+  const before = text.slice(0, hit.index)
+  const after = text.slice(hit.index + hit[0].length)
+  const rest = (before + ' ' + after).toLowerCase()
+  const tokens = rest.split(/[^a-z]+/)
+  const joined = tokens.join('')
+
+  // Reject repeated spellings, alternate forms, compounds, and likely
+  // derivatives. A shared prefix can reject an innocent sentence too.
+  const family = [key, spellings?.get?.(key), spellings?.get?.(target)]
+  for (const f of forms) if (/^[03dipsrt]:[a-z]+$/.test(f)) family.push(f.slice(2))
+  if (Array.isArray(entry.related)) family.push(...entry.related)
+  for (const word of family) {
+    if (typeof word !== 'string' || !word) continue
+    const form = word.toLowerCase()
+    const stem = form.length === 4 && /[ey]$/.test(form) ? form.slice(0, 3) : form.slice(0, 4)
+    if (form.length < 3 ? tokens.includes(form) : joined.includes(form) || rest.includes(stem)) return null
+  }
+  if (tokens.some(w => w.length >= 4 && key.includes(w))) return null
+  return { before, form: hit[0], after, zh }
+}
+// Keep the built-in Chinese senses and parts of speech on the question.
+// Base forms and alternative spellings stay in the unedited answer.
+function contextMeaning(entry, original) {
+  if (!Array.isArray(entry?.ex) || typeof original !== 'string') return original
+  const lines = original.split('\n').map(line => {
+    const pos = line.match(/^(?:[a-z]{1,6}\.)+\s*/)?.[0] || ''
+    const body = line.slice(pos.length)
+    if (!/[a-z]/i.test(body)) return line
+    const clean = body
+      .replace(/[（(][^（）()]*[a-z][^（）()]*[）)]/gi, '')
+      .split(/[,，、;；]/)
+      .filter(sense => /[一-龥]/.test(sense) && !/[a-z]/i.test(sense))
+      .join('，')
+    return clean ? pos + clean : ''
+  })
+  return lines.filter(Boolean).join('\n') || original
+}
+// A collapsed clue still counts. Never reveal the first letter implicitly.
+const extraLetters = new WeakSet()
+const openCues = new WeakSet()
+function hintSentence(cue) {
+  return '<span lang="en">' + esc(cue.before) + '<span class="recallGap" aria-label="空格">' + esc(s.session.draft || '') + '</span>' + esc(cue.after) + '</span>'
+}
+function cueBox(item, entry, cue) {
+  if (!cue) return ''
+  const opened = openCues.has(item)
+  const hint = cue.form.toLowerCase() === entry.w.toLowerCase() ? '例句提示' : '例句提示 · 写单词原形'
+  return `<div class="recallCue">
+    <button type="button" class="cueToggle" data-act="cue" aria-controls="hintSentence" aria-expanded="${opened}">
+     <span>${hint}</span><small>${opened ? '收起' : item.hint ? '再看提示' : '点开算提示'}</small>
+    </button>
+    <div id="hintSentence" ${opened ? '' : 'hidden'}>${opened ? hintSentence(cue) : ''}</div>
+  </div>`
+}
+function toggleCue(button) {
+  if (answer || historyIndex !== null || !button.isConnected || !s.session) return
+  const item = current()
+  if (item.type !== 'spell') return
+  const cue = contextCue(word(item.k), spellingVariants)
+  if (!cue) return
+  const box = button.nextElementSibling
+  const opening = box.hidden
+  if (opening) {
+    openCues.add(item)
+    const changed = !item.hint || !item.assisted
+    item.hint = item.assisted = true
+    if (exampleHints(s.session.items.slice(s.session.index + 1), item.k, true) || changed) persist()
+    box.innerHTML = hintSentence(cue)
+  } else {
+    openCues.delete(item)
+    box.textContent = ''
+  }
+  box.hidden = !opening
+  button.setAttribute('aria-expanded', String(opening))
+  button.querySelector('small').textContent = opening ? '收起' : '再看提示'
+  if (opening) tide.animate(box,[{opacity:.25,translate:'0 -5px'},{opacity:1,translate:'none'}],190)
+  const input = $('#spelling')
+  if (input) {
+    input.setAttribute('aria-describedby', opening ? 'questionPrompt hintSentence' : 'questionPrompt')
+    input.focus({preventScroll:true})
+    input.scrollIntoView({block:'nearest'})
+  }
 }
 function front(item) {
   const { k, type, choices } = item,
     w = word(k)
   const heading = `<h1 lang="en">${esc(w.w)}</h1>${pronunciation(k)}`
-  if (type === 'back') return `<div class="question"><h2>${esc(w.zh)}</h2></div>`
+  if (type === 'back') return `<div class="question"><h2>${esc(spellingPrompt(k, contextMeaning(w,w.zh)))}</h2></div>`
   if (choices) {
     const content =
       type === 'definition'
@@ -1168,36 +4326,46 @@ function front(item) {
           : type === 'listen'
             ? btn('play', icon('volume-2', 42), 'speaker', '播放发音') + '<div role="status" class="wordStatus"></div>'
             : type === 'choose'
-              ? `<h2>${esc(short(k))}</h2>`
+              ? `<h2>${esc(contextMeaning(w, spellingPrompt(k, short(k))))}</h2>`
               : heading
-    return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? short(v) : word(v).w)}`, 'choice')).join('')}</div>`
+    return `<div class="question">${content}</div><div class="choices">${choices.map((v, i) => btn('choice ' + i, `<kbd>${i + 1}</kbd> ${esc(type === 'meaning' ? contextMeaning(word(v), spellingPrompt(v, short(v))) : word(v).w)}`, 'choice')).join('')}</div>`
   }
   const cloze = type === 'blank' ? sentence(k) : null
-  const meaning = cloze ? null : spellingPrompt(k)
+  const meaning = cloze ? null : contextMeaning(w, spellingPrompt(k))
+  const support = type === 'spell' && Object.hasOwn(dict,k) ? contextCue(w, spellingVariants) : null
   const others = alternativeAnswers(k, cloze, meaning)
-  const note = others.length ? distinguish(cloze?.target || k, others) : null
+  const target = cloze?.target || k
+  const variant = Object.hasOwn(dict, k) && spellingVariants.get(target)
+  const note = others.length || variant || /[-.]/.test(target)
+    ? distinguish(target, variant ? [...others, variant] : others)
+    : null
   const prompt = cloze
     ? `<h2 lang="en">${esc(cloze.before)}<span class="plain">______</span>${esc(cloze.after)}</h2>
-       ${note ? `<div class="questionContext">${esc(w.ex[1])}</div>` : ''}
+       ${clozeContext(k, cloze, others.length > 0)}
        <small>还原原句 · ${note?.text || cloze.target.length + ' 个字符'}${w.ex[3] ? ' · 注意词形变化' : ''}</small>`
     : `<h2>${esc(meaning)}</h2>${note ? `<small>${note.text}</small>` : ''}`
-  return `<div class="question" id="questionPrompt">${prompt}</div>
-    <form id="test" class="inline"><input id="spelling" aria-describedby="questionPrompt" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
+  return `<div class="question" id="questionPrompt">${type==='spell' ? '<small class="spellLead">' + icon('notebook-pen',16) + ' 写出英文</small>' : ''}${prompt}</div>
+    ${cueBox(item, w, support)}
+    <form id="test" class="inline"><input id="spelling" aria-describedby="questionPrompt${support && openCues.has(item) ? ' hintSentence' : ''}" value="${esc(s.session.draft || '')}" enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="输入英文单词" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="拼写答案" required>
     <button class="primary">提交</button></form>
-    <div class="clues">${note?.initial ? '' : btn('clue', item.hint ? '首字母 · ' + esc(expectedAnswer(item)[0]) : '提示首字母', 'link')}
+    <div class="clues">${target.length === 1 || note?.initial ? '' : btn('clue', item.hint && (!item.assisted || extraLetters.has(item)) ? '首字母 · ' + esc(target[0]) : '提示首字母', 'link')}
     ${btn('unknown', '想不起来，查看答案', 'link')}</div>`
 }
-function gradeButtons(k) {
+function gradeButtons(k, daily = false) {
   return `<div class="actions">${['不认识', '模糊', '认识']
     .map((v, i) => {
       const old = s.cards[k]
       const now = Date.now()
-      const next = nextCard(old, i, now)
-      const early = old && next.due === old.due && old.due > now
+      const next = nextCard(old, i, now, current(), s.session.mode)
+      const held = old && next.due === old.due
       const delay = Math.ceil((next.due - now) / 60000)
+      const interval = next.skipped ? '保持熟词'
+        : held ? (old.due > now ? '保持原计划' : '仍需复习')
+        : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'
+      const rating = daily ? ' data-rating="' + v + '"' : ''
       return btn(
         'grade ' + i,
-        `<span><kbd>${i + 1}</kbd>${v}</span><small>${next.skipped ? '保持熟词' : early ? '保持原计划' : next.interval ? next.interval + ' 天后' : delay + ' 分钟后'}</small>`,
+        `<span>${daily ? growthMark(i) : ''}<kbd>${i + 1}</kbd>${v}</span><small${rating}>${interval}</small>`,
         'grade grade' + i,
       )
     })
@@ -1210,48 +4378,255 @@ function feedbackText(item) {
   if (answer?.grade === undefined) return ''
   if (answer.grade === 2) {
     const next = s.cards[item.k].due
-    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.hint ? '提示后答对' : '回答正确'}${next ? ' · ' + when(next) + ' 再见' : ''}</div>`
+    const plan = !next ? '' : next <= Date.now() ? ' · 仍需复习' : ' · ' + when(next) + ' 再见'
+    return `<div role="status" class="feedback ok">${icon('check', 18)} ${item.carried ? '草稿续答正确' : item.hint ? '提示后答对' : '回答正确'}${plan}</div>`
   }
   if (!['spell', 'blank'].includes(item.type)) {
     return `<div role="status" class="feedback bad">再记一次${answer.given ? ' · 你选了 ' + esc(answer.given) : ''}</div>`
   }
-  const expected = expectedAnswer(item)
-  const parts = spellingDiff(answer.given, expected)
-  const render = (side) =>
-    parts
-      .map((pair) => {
-        const ch = esc(pair[side] || '·')
-        return pair[0] === pair[1] ? ch : `<mark>${ch}</mark>`
-      })
-      .join('')
-  return `<div class="feedback correction bad" role="status">
-    <b>${answer.given ? '第 ' + (parts.findIndex(([a, b]) => a !== b) + 1) + ' 个字母处再看看' : '现在试着拼一次'}</b>
-    ${answer.given ? `<div>你的拼写 <code>${render(0)}</code></div>` : ''}
-    <div>正确拼写 <code>${render(1)}</code></div>
-    <form id="retype"><input enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="再拼一次" aria-label="再拼一次" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+  return `<div class="feedback correction bad">
+    <div id="spellReview" role="status">${spellingReview(item, answer.given)}</div>
+    <form id="retype"><input enterkeyhint="done" autocorrect="off" maxlength="80" placeholder="再拼一次" aria-label="再拼一次" aria-describedby="spellReview retypeStatus" autocomplete="off" autocapitalize="off" spellcheck="false" required>
     <button class="sub">核对</button></form><small id="retypeStatus" role="status">纠错练习不重复计分</small>
   </div>`
 }
 
-function companion(item) {
+// Present the exact form tested, including the inflection in a sentence.
+// The comparison is for the answer side only. It never determines a grade.
+function spellingReview(item, given) {
+  const expected = expectedAnswer(item)
+  if (!given) return `<b>现在试着拼一次</b><div>正确拼写 <code lang="en">${esc(expected)}</code></div>`
+  const typed = given.slice(0, 80)
+  const lower = typed.toLowerCase()
+  const variant = Object.hasOwn(dict, item.k) && spellingVariants.get(expected) === lower
+  const pairs = spellingDiff(typed, expected)
+  // Keep the first copy of a double letter in place (hapy → happy).
+  for (let i = 1; i < pairs.length; i++) {
+    const [a, b] = pairs[i - 1]
+    const [c, d] = pairs[i]
+    if ((!a || !b) && c === d && (a || b) === c) {
+      pairs[i - 1] = pairs[i]
+      pairs[i] = [a, b]
+    }
+  }
+
+  const names = { ' ': '空格', '-': '连字符', '.': '英文句点', "'": '英文撇号', '’': '弯撇号', '‘': '左单引号' }
+  const name = ch => names[ch] || ch
+  const spell = text => esc([...text].map(name).join(' '))
+  const cell = text => `<span>${esc(text.replaceAll(' ', '␣'))}</span>`
+  const original = [...typed]
+  let cursor = 0, changes = 0, first = '', columns = ''
+  for (let i = 0; i < pairs.length; i++) {
+    const [a, b] = pairs[i]
+    const [nextA, nextB] = pairs[i + 1] || []
+    const swapped = a && b && a !== b && a === nextB && b === nextA
+    const from = swapped ? a + nextA : a
+    const to = swapped ? b + nextB : b
+    // Preserve the learner's capitalization without flagging it as an error.
+    const length = [...from].length
+    const raw = original.slice(cursor, cursor + length).join('')
+    cursor += length
+    if (from !== to) {
+      changes++
+      if (!first) {
+        const pos = `第 ${i + 1} 位`
+        first = swapped ? `第 ${i + 1}、${i + 2} 位写反了`
+          : !a ? `${pos}漏写了 ${name(b)}`
+          : !b ? `${pos}多写了 ${name(a)}`
+          : `${pos}的 ${name(a)} 应为 ${name(b)}`
+      }
+    }
+    const state = swapped ? ' changed swapped' : a !== b ? ' changed' : ''
+    columns += `<span class="spellPair${state}">${cell(raw.toLowerCase() === from ? raw : from)}${cell(to)}</span>`
+    if (swapped) i++
+  }
+  const ending = expected.startsWith(lower) ? expected.slice(lower.length) : ''
+  const title = variant ? '这是另一种拼法，本题写 ' + expected
+    : /^[a-z]{2,4}$/.test(ending) ? '词尾漏写了 ' + ending
+    : changes > 4 ? '对照下排，再拼一次'
+    : (first || '再试一次') + (changes > 1 ? ` · 共 ${changes} 处` : '')
+  const label = variant ? '本题' : '正确'
+  // Read each word in order, without interleaving the two rows or announcing gaps.
+  return `<b>${esc(title)}</b>
+    <span class="spellReading">你的拼写，${spell(typed)}。${label}拼写，${spell(expected)}。</span>
+    <div class="spellCompare" aria-hidden="true">
+      <span class="spellLabels"><span>你的</span><span>${label}</span></span>
+      <span class="spellColumns" lang="en" dir="ltr">${columns}</span>
+    </div>`
+}
+
+function contextButton(mode) {
+  const open = mode === 'read' || mode === 'context'
+  const text = mode === 'blind' ? '看原句' : mode === 'read' ? '隐藏原句' : open ? '收起语境' : '看看语境'
+  return `<button class="link" data-act="context" aria-expanded="${open}"${mode === 'blind' || mode === 'read' ? ' aria-controls="earTranscript"' : ''}>${icon('book-open',16)}${text}</button>`
+}
+function growthMark(grade) {
+  const stages = [
+    '<path d="M6 15C4 9 11 6 18 5c2 8-4 14-10 12M5 19l8-8"/>',
+    '<path d="M12 21v-7C11 6 16 3 22 3c0 6-3 10-10 10M12 16C6 16 2 13 2 8c6 0 10 2 10 8Z"/>',
+    '<path d="M12 21v-9m0 8c-5 0-8-2-9-6 5 0 8 2 9 6Zm0-2c5 0 8-2 9-6-5 0-8 2-9 6ZM9 5a3 3 0 0 1 6 0 3 3 0 1 1-3 5 3 3 0 1 1-3-5Z"/><circle cx="12" cy="7" r="1" fill="currentColor"/>',
+  ]
+  return `<svg class="growthMark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${stages[grade]}</svg>`
+}
+function readingGrove() {
+  return `<svg class="readingGrove" viewBox="0 0 170 142" aria-hidden="true" stroke="none">
+    <circle cx="85" cy="78" r="59" fill="var(--fd-skybase)"/>
+    <path d="M21 78a64 64 0 0 1 128 0" fill="none" stroke="var(--honey)" stroke-dasharray="1 6" stroke-linecap="round"/>
+    <ellipse cx="85" cy="134" rx="71" ry="6" fill="var(--tint)" opacity=".34"/>
+    <path fill="var(--fd-leaf)" d="M49 134Q16 134 7 112Q26 110 35 126Q14 101 24 82Q41 94 40 122Q41 107 57 99Z
+      M117 135Q109 111 133 92Q140 105 129 124Q139 111 162 113Q151 133 117 135Z"/>
+    <path fill="var(--fd-near)" d="M130 133Q129 94 154 82Q157 112 130 133M36 135Q17 135 16 121Q32 120 36 135"/>
+    <path fill="none" stroke="var(--fd-stem)" stroke-width="1.5" stroke-linecap="round" d="M144 102l-15 31M41 133l-12-31M26 131l-10-31"/>
+    <path fill="var(--honey)" d="M25 42q1 9 8 10-7 1-8 10-1-9-8-10 7-1 8-10M147 58q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9"/>
+    <g fill="#fffaf0" stroke="#e6ab51" stroke-width=".8">
+      <path d="M12 95a4 4 0 1 1 8 0 4 4 0 1 1-4 7 4 4 0 1 1-4-7"/>
+      <path d="M144 121a3 3 0 1 1 6 0 3 3 0 1 1-3 5 3 3 0 1 1-3-5"/>
+    </g>
+    <g fill="#eeac47"><circle cx="16" cy="98" r="2.6"/><circle cx="147" cy="123" r="2"/></g>
+  </svg>`
+}
+function companion(item, daily = false) {
+  const mode = studyContext.get(item)
   const last = s.session.results.at(-1)
   const mood = last === 2 ? 'grow' : last === 0 || last === 1 ? 'again' : 'think'
   const tag = word(item.k).zh.match(/^[a-z]+\./i)?.[0]
   return `<div class="thinking ${mood}">
-    <b>它是什么意思？</b>
+    <b class="flipCloud"><button type="button" data-act="flipCloud" aria-label="想好了吗？点这里揭晓"><span class="flipQuestion">它是什么意思？</span><span>点我揭晓 ${icon('chevron-right',13)}</span></button></b>
+    ${listenPrompt(word(item.k))}
     <div class="recallHints">
-      ${tag ? btn('clue', item.hint ? '词性 · ' + esc(tag) : '看看词性', 'link') : ''}
-      ${word(item.k).ex ? '<button class="link" data-act="context" aria-expanded="false">' + icon('book-open', 16) + '看看语境</button>' : ''}
+      ${tag ? btn('clue', shownParts.has(item) ? '词性 · ' + esc(tag) : (daily ? icon('notebook-pen',16) : '') + '看看词性', 'link') : ''}
+      ${word(item.k).ex ? contextButton(mode) : ''}
     </div>
-    <button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
-      ${YajiBuddy.draw('word')}
+    ${(YajiBuddy.tucked || YajiBuddy.focus) ? ib('play', 'volume-2', '听单词', 'companion quietPlay') : `<button class="companion" data-act="play" aria-label="和小兔一起听单词" title="和小兔一起听单词">
+      ${daily ? readingGrove() : ''}${YajiBuddy.draw('word')}
       <i class="yj-tone" aria-hidden="true">${icon('volume-2',14)}</i>
-    </button>
+    </button>`}
     ${!s.session.index && !Object.keys(s.cards).length ? '<small class="gestureTip" aria-hidden="true">' + icon('arrow-left',14) + ' 滑词头换词 · 滑这里翻面 ' + icon('arrow-right',14) + '</small>' : ''}
-  </div>`
+  </div>${mode ? exampleText(item.k, true, mode) : ''}`
 }
 
-function study() {
+function readingSky(length) {
+  return `<svg class="readingSky${length >= 9 ? ' wideTitle' : ''}" viewBox="0 0 360 156" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+    <g class="skyDrift">
+      <g class="sunrise"><circle cx="305" cy="110" r="32" opacity=".22"/>
+        <circle class="dayStar" cx="305" cy="110" r="22"/>
+        <path class="nightStar" d="M308 88a22 22 0 1 0 18 32a23 23 0 0 1-18-32z"/>
+      </g>
+      <g fill="currentColor" class="skyPuffs"><path d="M9 86q6-8 16-5q9-17 27-4q10-5 17 5q9-1 14 4Z"/>
+        <path d="M244 121q8-7 15-5q10-14 26-7q8-2 12 6q10-3 18 6Z"/>
+      </g>
+      <g class="birds" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" fill="none">
+        <path d="M65 56q7-2 10 3q1-5 8-7M43 65q4-1 7 3q1-4 5-5M67 74q4-1 6 2q1-3 5-5"/>
+      </g>
+      <g class="stars" fill="currentColor"><path d="M65 52l2 7 6 2-6 2-2 7-2-7-6-2 6-2ZM39 73l1 4 4 1-4 1-1 4-4-1 4-1Z"/>
+        <circle cx="87" cy="78" r="1.4"/><circle cx="51" cy="49" r="1.5"/><circle cx="328" cy="80" r="1.25"/>
+      </g>
+    </g>
+  </svg>`
+}
+function listenPrompt(entry) {
+  if (!entry.ex) return ''
+  return `<button class="hearCue" data-act="hearCue" type="button">
+    <span class="cueDisc">${icon('play',17)}</span>
+    <span class="cueTitle">先听一句<small><span>猜词义 · </span>计为提示</small></span>
+    <span class="cueBars" aria-hidden="true">${[7,12,19,10,23,28,15,9,17,25,13,10,16,9,5].map(h=>'<i style="height:'+h+'px"></i>').join('')}</span>
+  </button>`
+}
+// The landscape and pager survive a turn. Motion belongs to the mounted
+// nodes, never to the session. Reversals can retarget a moving sky without
+// a style/layout read or a timer that might paint an earlier word.
+const readingMotion = new WeakMap()
+function landReading(previous, dir) {
+  if (!previous || reduceMotion.matches || document.hidden) return
+  // Translate inside the SVG viewport so a backward page cannot widen the scroll area.
+  const sky = main.querySelector('.wordFace .skyDrift')
+  if (!sky) return tide.land(previous, dir)
+  tide.clearLight()
+  const prior = readingMotion.get(sky)
+  const phase = prior?.drift?.effect?.getComputedTiming().progress
+  const rapid = phase != null && phase < .9
+  const start = rapid ? (phase < .45
+    ? prior.start + (prior.peak - prior.start) * phase / .45
+    : prior.peak * (1 - phase) / .55) : 0
+  prior?.drift?.cancel()
+  prior?.counter?.cancel()
+  const peak = -dir * (rapid ? 10 : 16)
+  const drift = tide.animate(sky, [
+    { translate: start + 'px 0' },
+    { translate: peak + 'px 0', offset: .45 },
+    { translate: 'none' },
+  ], rapid ? 200 : 310)
+  const counter = tide.animate(main.querySelector('.wordPager .browseAll span'), [
+    { translate: dir * (rapid ? 4 : 8) + 'px 0' }, { translate: 'none' },
+  ], rapid ? 110 : 170)
+  readingMotion.set(sky, { drift, counter, start, peak })
+  // Only non-interactive content slides. Text is readable immediately and
+  // a second tap can reach pronunciation or the sentence in its final spot.
+  const response = main.querySelector('.response')
+  response.classList.add('wordArrival')
+  const cue = response.querySelector('.meaning, .previewPrompt > svg, .cueBars')
+  if (cue) tide.animate(cue, [
+    { translate: dir * (rapid ? 6 : 14) + 'px 0' }, { translate: 'none' },
+  ], rapid ? 120 : 195)
+}
+function readingPosition(a, index) {
+  const count = a.items.length
+  return {
+    title: index > a.index ? '预览' : index < a.index ? '回看' : modes[a.mode],
+    label: '本组单词，第 ' + (index + 1) + ' 词，共 ' + count + ' 词',
+    number: (index + 1) + ' / ' + count,
+    first: index === 0, last: index >= lastBrowsable(a),
+  }
+}
+function readingHeader(a, index) {
+  const pos = readingPosition(a, index)
+  const pause = a.mode === 'learn' ? '<span>稍后继续</span>' : '稍后继续'
+  return `<div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + pause, 'link')}<b>${pos.title}</b><span class="wordPager">
+      <button data-act="browse -1" aria-label="上一词" title="上一词" ${pos.first ? 'disabled' : ''}>${icon('arrow-left',18)}</button>
+      <button data-act="wordDirectory" class="browseAll" title="本组单词" aria-label="${pos.label}" aria-haspopup="dialog"><span aria-live="polite">${pos.number}</span>${icon('chevron-down',14)}</button>
+      <button data-act="browse 1" aria-label="下一词" title="下一词" ${pos.last ? 'disabled' : ''}>${icon('arrow-right',18)}</button>
+    </span>
+    <button type="button" class="readingTools" aria-label="学习工具" aria-expanded="false" data-act="readingTools">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true"><circle cx="4" cy="11" r="1.6"/><circle cx="11" cy="11" r="1.6"/><circle cx="18" cy="11" r="1.6"/></svg>
+    </button></div>${bar(a.index, a.items.length)}`
+}
+// Build one detached fragment for the new word, both accents and response.
+// All swaps finish in the same task. The live region and tap targets stay put.
+function nextReadingCard(browsing = false) {
+  const lesson = main.querySelector('.lesson')
+  const paper = lesson.querySelector('.paper')
+  const face = lesson.querySelector('.wordFace')
+  const flash = lesson.querySelector('.flash')
+  const a = s.session
+  const pos = readingPosition(a, historyIndex ?? a.index)
+  const template = document.createElement('template')
+  template.innerHTML = study(false, true)
+  const next = template.content
+  // Read scroll offsets before writing. Both columns may scroll on desktop.
+  const paperTop = paper.scrollTop, faceTop = face.scrollTop
+  if (paperTop) paper.scrollTop = 0
+  if (faceTop) face.scrollTop = 0
+  focusReadingStart(flash)
+  face.querySelector('.readingSky').classList.toggle('wideTitle', word(viewedItem().k).w.length >= 9)
+  const path = face.querySelector('.fd-path')
+  while (path.nextSibling) path.nextSibling.remove()
+  face.append(...next.querySelector('.wordFace').childNodes)
+  lesson.dataset.view = next.querySelector('.lesson').dataset.view
+  flash.className = next.querySelector('.flash').className
+  const top = lesson.querySelector('.section')
+  top.querySelector('.gradeReceipt')?.remove()
+  const title = top.querySelector('b')
+  if (title.textContent !== pos.title) title.textContent = pos.title
+  top.querySelector('[data-act="browse -1"]').disabled = pos.first
+  top.querySelector('[data-act="browse 1"]').disabled = pos.last
+  const directory = top.querySelector('.browseAll')
+  directory.setAttribute('aria-label', pos.label)
+  directory.querySelector('span').textContent = pos.number
+  if (!browsing) lesson.querySelector('.bar i').style.width = (a.index * 100 / a.items.length) + '%'
+  for (const selector of ['.response', '.actions', '.keyHelp'])
+    lesson.querySelector(selector).replaceWith(next.querySelector(selector))
+}
+function study(keepFace = false, keepArt = keepFace) {
   const a = s.session,
     item = viewedItem(),
     k = item.k
@@ -1260,33 +4635,34 @@ function study() {
   const preview = index > a.index
   const shown = browsing || answer
   const recall = ['card', 'back'].includes(item.type)
+  const daily = a.mode === 'learn' && item.type === 'card'
   const visible = shown || item.type === 'card'
   const gradeLabel = {0:'不认识', 1:'模糊', 2:'认识', skip:'熟词'}[a.results[index]]
   const tag = preview ? '预览 · 不计分' : browsing ? '已学 · ' + gradeLabel
+    : a.mode === 'retry' ? '加练'
     : (answer?.wasReview ?? Object.hasOwn(s.cards, k)) ? '复习' : '新词'
   const previous = a.results.map((grade) => grade === 2 ? 'known' : grade === 'skip' ? 'skip' : 'again')
   const progress = a.items.length <= 30 ? `<div class="trail" aria-hidden="true">${a.items.map((_, i) => `<i class="${previous[i] || (i === a.index ? 'here' : '')}"></i>`).join('')}</div>` : ''
   const controls = browsing
     ? `<div class="actions">${btn('returnStudy', '回到第 ' + (a.index + 1) + ' 词 ' + icon('arrow-right'), 'primary wide')}</div>`
     : answer
-    ? answer.grade === undefined ? gradeButtons(k) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`
-    : recall ? `<div class="actions">${btn('reveal', '查看答案 <kbd>空格</kbd>', 'primary wide')}</div>` : ''
+    ? answer.grade === undefined ? gradeButtons(k, daily) : `<div class="actions">${btn('advance', a.index + 1 === a.items.length ? '查看结果' : '下一词 ' + icon('arrow-right'), 'primary wide')}</div>`
+    : recall ? `<div class="actions">${btn('reveal', (daily ? icon('book-open', 20) : '') + '查看答案 <kbd>空格</kbd>', 'primary wide')}</div>` : ''
   return `<div class="session lesson" data-view="${preview?'preview':browsing?'past':'live'}">
-    <div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + '稍后继续', 'link')}<b>${preview?'预览':browsing?'回看':modes[a.mode]}</b><span class="wordPager">
-      <button data-act="browse -1" aria-label="上一词" title="上一词" ${index === 0 ? 'disabled' : ''}>${icon('arrow-left',18)}</button>
-      <button data-act="wordDirectory" class="browseAll" title="本组单词" aria-label="本组单词，第 ${index+1} 词，共 ${a.items.length} 词" aria-haspopup="dialog"><span aria-live="polite">${index + 1} / ${a.items.length}</span>${icon('chevron-down',14)}</button>
-      <button data-act="browse 1" aria-label="下一词" title="下一词" ${index >= lastBrowsable(a) ? 'disabled' : ''}>${icon('arrow-right',18)}</button>
-    </span></div>${bar(a.index, a.items.length)}
-    <section class="panel flash ${shown ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}">
+    ${keepArt ? '' : readingHeader(a, index)}
+    <section class="panel flash ${shown ? 'revealed' : 'questionSide'} ${visible ? 'wordSide' : 'exercise'}${daily ? ' dailyCard' : ''}">
       <div class="paper" tabindex="0" aria-label="单词卡">
-        <div class="wordFace">${visible ? YajiField.trail : ''}
+        <div class="wordFace">${visible && !keepArt ? readingSky(word(k).w.length) + YajiField.trail : ''}
+          ${daily ? YajiField.boat : ''}
           <div class="row"><span class="tag">${icon('sprout', 16)} ${tag}</span>
           ${!shown && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : browsing ? '' : progress}
           ${visible ? star(k) : ''}</div>
-          ${visible ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
-          ${!browsing && answer && recall ? btn('conceal', '收起答案', 'link conceal') : ''}
+          ${visible && !keepFace ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
+          ${!browsing && answer && recall ? (word(k).ex
+            ? '<div class="conceal foldPair">' + btn('conceal', '收起答案', 'link') + btn('fold', icon('sprout',16) + '藏词回想', 'foldOpen') + '</div>'
+            : btn('conceal', '收起答案', 'link conceal')) : ''}
         </div>
-        <div class="response">${preview && !previewDefinition ? `<div class="previewPrompt">${icon('book-open',23)}<p>先想想它的意思</p>${btn('peekMeaning','查看释义','sub')}<small>学习进度保留在第 ${a.index+1} 词</small></div>` : browsing ? info(k) : answer ? feedbackText(item) + info(k) : item.type === 'card' ? companion(item) : front(item)}</div>
+        <div class="response">${preview && !previewDefinition ? `<div class="previewPrompt">${icon('book-open',23)}<p>先想想它的意思</p>${btn('peekMeaning','查看释义','sub')}<small>学习进度保留在第 ${a.index+1} 词</small></div>` : browsing ? info(k) : answer ? feedbackText(item) + wordInfo(k, recall && answer.grade === undefined) : item.type === 'card' ? companion(item, daily) : front(item)}</div>
       </div>
       ${controls}
     </section>
@@ -1304,10 +4680,39 @@ function study() {
       ${lastBrowsable(a) ? '<span><kbd>← / →</kbd>换词</span>' : ''}<span><kbd>Esc</kbd>${browsing?'返回':'暂停'}</span>
     </div></div>`
 }
+// A long definition can push the entire player below the fixed grades.
+// Use the rendered lines so font size and sentence length both count.
+function fitExampleJump() {
+  const jump = main.querySelector('.dailyCard .exampleJump')
+  if (!jump?.isConnected) return
+  const focused = document.activeElement === jump
+  jump.hidden = true
+  const meter = jump.parentElement.querySelector('.sentenceMeter')
+  const paper = jump.closest('.paper')
+  const response = jump.closest('.response')
+  const bottom = meter.getBoundingClientRect().bottom + paper.scrollTop + response.scrollTop
+  jump.hidden = bottom <= paper.getBoundingClientRect().bottom
+  if (focused) {
+    const target = jump.hidden ? jump.parentElement.querySelector('.listenLine') : jump
+    target?.focus({preventScroll:true})
+  }
+}
 function readyQuestion(returning = false, cursor) {
   const { index } = s.session
+  if (answer && s.session.mode === 'learn') fitExampleJump()
+  // A correct option can itself be a longer related word. Unlike a
+  // distractor, we cannot drop it. Count it only once, when it is visible.
+  if (s.session.mode === 'stage' && current().type === 'choose' && !answer) {
+    let changed = false
+    for (const item of s.session.items.slice(index + 1)) {
+      if (visibleStageHint(item, current().choices)) changed = true
+    }
+    if (changed) persist()
+  }
+  if (!answer && current().type === 'blank' &&
+      exampleHints(s.session.items.slice(index + 1), current().k, true)) persist()
   if (!index && !returning && !answer && !starter && Object.hasOwn(dict,current().k) &&
-      !navigator.connection?.saveData && navigator.onLine) voiceIndex(s.accent).catch(() => {})
+      !navigator.connection?.saveData && navigator.onLine && navigator.serviceWorker?.controller) voiceIndex(s.accent).catch(() => {})
   if (!returning && !answer && index && !reduceMotion.matches) {
     $('.session > .bar i').animate(
       [
@@ -1326,7 +4731,7 @@ function readyQuestion(returning = false, cursor) {
       input.setSelectionRange(position, position)
     }
     // Firefox closes the outgoing dialog after its fallback exit animation.
-    if (modal.open) modal.addEventListener('close', focusInput, { once:true })
+    if (modal.open) afterDialogClose.push(focusInput)
     else focusInput()
   } else focusReadingStart($('.flash'))
   if (!returning && !answer && (current().type === 'listen' || (s.autoplay && current().type === 'card')))
@@ -1337,37 +4742,75 @@ function reveal(grade, given = '') {
   const k = current().k
   silence()
   answer = { grade, given, wasReview: Object.hasOwn(s.cards, k) }
+  if (grade === undefined && current().type === 'back') current().opened = true
+  // Do not mutate old backups just because they were opened. A draft
+  // with no edit time needs conservative handling only on submission.
+  if (s.session.draft && current().draftAt === undefined) current().draftAt = 0
   delete s.session.draft
   s.session.feedback = answer
+  if (s.session.index + 1 < s.session.items.length)
+    exampleHints(s.session.items.slice(s.session.index + 1), k)
   if (grade !== undefined) record(s, k, grade)
   persist()
   refreshCard(true)
-  if (s.autoplay && current().type !== 'card') play(k)
-  window.scrollTo(0, 0)
+  if (current().type !== 'card') {
+    if (s.autoplay) play(k)
+    window.scrollTo(0, 0)
+  }
 }
 function refreshCard(revealed) {
+  const accent = cardAccent()
+  let interrupted
   if (current().type === 'card') {
     const content = document.createElement('template')
-    content.innerHTML = study()
+    content.innerHTML = study(true)
     const next = content.content
+    const incoming = next.querySelector('.response')
+    incoming.className = 'response cardTurn'
+    const outgoing = main.querySelector('.response.cardTurn')
+    // Reversing mid-turn should start at the visible pose, even when the
+    // previous animation hasn't painted its first frame yet.
+    if (outgoing?.getAnimations?.().length) {
+      const { opacity, transform, translate } = getComputedStyle(outgoing)
+      interrupted = { opacity, transform }
+      incoming.style.setProperty('--turn-lift', translate)
+    }
     // Keep the card, heading, pronunciation and illustration mounted while
     // changing sides. Their layout and focus targets already match this word.
     $('.flash').className = next.querySelector('.flash').className
+    $('.wordFace .wordStatus').textContent = ''
+    $('.wordFace .pron').dataset.playback = 'idle'
     for (const selector of ['.wordFace .row', '.response', '.actions', '.keyHelp'])
       main.querySelector(selector).replaceWith(next.querySelector(selector))
     $('.wordFace .conceal')?.remove()
     const conceal = next.querySelector('.conceal')
     if (conceal) $('.wordFace').append(conceal)
-  } else main.innerHTML = study()
+  } else {
+    main.innerHTML = study()
+  }
+  setCardAccent(main, current().k, accent)
   focusReadingStart($('.flash'))
-  tide.turn(revealed)
+  if (current().type === 'card') {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0)
+    for (const panel of [$('.paper'), $('.wordFace')])
+      if (panel.scrollTop) panel.scrollTop = 0
+  }
+  if (revealed && s.session.mode === 'learn') fitExampleJump()
+  if (interrupted) {
+    // Ease through a shallow tilt towards the new side before settling.
+    tide.animate(main.querySelector('.response'), [
+      interrupted,
+      { transform: 'perspective(1000px) rotateY(' + (revealed ? -3 : 3) + 'deg)', offset: .65 },
+      { opacity: 1, transform: 'none' },
+    ], 178)
+  } else tide.turn(revealed)
 }
 function advance(grade) {
   if (historyIndex !== null) return
-  const picked = main.querySelector('[data-act="grade ' + grade + '"] small')?.textContent
+  const picked = main.querySelector('[data-act="grade ' + grade + '"] small')
   const a = s.session,
     { k } = current()
-  tick()
+  tick(true)
   if (answer?.grade === undefined) record(s, k, grade)
   delete a.feedback
   a.results.push(grade)
@@ -1379,11 +4822,17 @@ function advance(grade) {
     go('finish')
   } else {
     persist()
-    go('study')
-    if (picked && [0, 1, 2].includes(grade)) {
+    go('study', {timeRecorded:true})
+    if (picked?.textContent && [0, 1, 2].includes(grade)) {
       const feedback = document.createElement('span')
       feedback.className = 'gradeReceipt receipt' + grade
-      feedback.textContent = picked
+      feedback.textContent = picked.textContent
+      if (picked.dataset.rating) {
+        const rating = document.createElement('strong')
+        rating.textContent = picked.dataset.rating
+        feedback.classList.add('dailyReceipt')
+        feedback.prepend(rating)
+      }
       feedback.setAttribute('role', 'status')
       main.querySelector('.lesson .section').append(feedback)
       setTimeout(() => feedback.remove(), 1280)
@@ -1391,8 +4840,8 @@ function advance(grade) {
   }
 }
 function nextStep(mode, retryCount) {
-  if (retryCount) return ['retry', '回练这 ' + retryCount + ' 词']
-  const due = dueList(s).length
+  if (retryCount && mode !== 'retry') return ['retry', '回练这 ' + retryCount + ' 词']
+  const due = countDue()
   if (due) return ['start review', '继续复习 ' + Math.min(s.batch, due) + ' 词']
   if (mode === 'learn' || mode === 'review' || mode === 'retry') {
     const remain = Math.min(fresh().length, plan(), s.batch)
@@ -1405,67 +4854,375 @@ function nextStep(mode, retryCount) {
 function reviewItems() {
   return report.items.filter((_, i) => [0, 1].includes(report.results[i]))
 }
+// A successful retype belongs to this visit. It cannot replace a first
+// answer, and a resumed session has no evidence of an earlier correction.
+const correctedInGroup = new WeakSet()
+const helpedInGroup = item => item.hint || item.assisted
+// Opening a reverse card is part of normal grading. Only an English
+// flashcard can have been opened by browsing ahead.
+const previewedInGroup = item => item.type === 'card' && item.opened
+function checkWords(group) {
+  if (s.session) return []
+  const words = new Map()
+  group.items.forEach((item, index) => {
+    const grade = group.results[index]
+    const card = s.cards[item.k]
+    if (![0, 1, 2].includes(grade) || !card || card.skipped || !word(item.k)) return
+    const self = item.type === 'card' || item.type === 'back'
+    const reason = grade === 0 ? (correctedInGroup.has(item) ? '已订正' : self ? '不认识' : '未答对')
+      : grade === 1 ? '模糊'
+      : item.carried ? '草稿续答'
+      : helpedInGroup(item) ? (self ? '提示后认识' : '提示后答对')
+      : previewedInGroup(item) ? '预览后认识'
+      : group.mode === 'retry' && (card.error || card.lastGrade === 1) ? '回练答对' : ''
+    if (!reason) return
+    // A migrated group may contain the same headword more than once.
+    if (!words.has(item.k) || grade < words.get(item.k).grade)
+      words.set(item.k, { item, grade, reason })
+  })
+  return [...words.values()].sort((a, b) => a.grade - b.grade)
+}
+function checkList(group) {
+  const count = checkWords(group).length
+  if (!count) return ''
+  return `<section class="groupCheck">
+    <button data-act="groupCheck" aria-controls="checkPanel" aria-expanded="false">
+      <b>${icon('book-open', 18)}再想一次 · ${count} 词</b><small>遮住答案自测</small>${icon('chevron-down', 17)}
+    </button>
+    <div id="checkPanel" hidden>
+      <div role="group" aria-label="自测方式" class="checkModes">${['想释义', '想英文', '看全部'].map((label, i) =>
+        `<button data-act="groupCheck ${i}" aria-pressed="false">${label}</button>`).join('')}</div>
+      <small>不计分，不改复习时间</small>
+      <div class="checkRows"></div>
+      ${btn('recallRound', '逐词回想' + icon('arrow-right', 16), 'recallLaunch sub')}
+    </div>
+  </section>`
+}
+function checkRow({ item, reason }, mode) {
+  const entry = word(item.k)
+  const english = `<b lang="en">${esc(entry.w)}</b>`
+  const meaning = `<span>${esc(entry.zh)}</span>`
+  const tag = `<small>${reason}</small>`
+  const arrow = icon('chevron-right', 16)
+  if (mode === 2)
+    return btn('related ' + item.k, `<span>${english}${meaning}</span>${tag}${arrow}`, 'checkFull')
+  const reverse = mode === 1
+  const question = reverse ? `<span>${esc(contextMeaning(entry, spellingPrompt(item.k)))}</span>` : english
+  const answer = reverse ? english : meaning
+  return `<details>
+    <summary>${question}${tag}${icon('chevron-down', 16)}</summary>
+    ${btn('related ' + item.k, answer + '<small>详情</small>' + arrow, 'checkAnswer')}
+  </details>`
+}
+function toggleGroupCheck(button, selection) {
+  if (page !== 'finish' || main.inert || !button?.isConnected || !report) return
+  const box = button.closest('.groupCheck')
+  const panel = box.querySelector('#checkPanel')
+  const toggle = box.querySelector('[aria-expanded]')
+  const rows = box.querySelector('.checkRows')
+  const words = checkWords(report)
+  if (!words.length || (!selection && !panel.hidden)) {
+    rows.textContent = ''
+    panel.hidden = true
+    toggle.setAttribute('aria-expanded', 'false')
+    toggle.querySelector('small').textContent = '遮住答案自测'
+    if (!words.length) notify(s.session ? '已有未完成练习，请回首页继续' : '这组单词已更新')
+    return
+  }
+  // Replacing native details on a repeated selection would hide revealed answers.
+  if (selection && !panel.hidden && button.getAttribute('aria-pressed') === 'true') return
+  const preferEnglish = ['spell', 'blank', 'back'].includes(words[0].item.type)
+  const mode = selection ? Number(selection) : preferEnglish ? 1 : 0
+  panel.querySelectorAll('button[aria-pressed]').forEach((option, index) =>
+    option.setAttribute('aria-pressed', String(index === mode)))
+  rows.innerHTML = words.map(row => checkRow(row, mode)).join('')
+  panel.hidden = false
+  toggle.setAttribute('aria-expanded', 'true')
+  toggle.querySelector('small').textContent = '收起'
+  // Leave a second prompt in view when space permits.
+  const first = rows.firstElementChild
+  if ((first.nextElementSibling || first).getBoundingClientRect().bottom > innerHeight - 100)
+    toggle.scrollIntoView({ block: 'start' })
+}
+// A burst can land on a replacement button. Measure adjacent clicks but
+// keep the original center so moving to another rating always works.
+function repeatsPointer(previous, e) {
+  const { x, y, time, type } = previous
+  // Mouse double-clicks can straddle slow layouts. Preserve separate clicks
+  // when the platform reports the second one as a fresh press.
+  const limit = type !== 'touch' && e.detail > 1 ? 500 : 250
+  if (type !== e.pointerType || e.timeStamp < time || e.timeStamp - time >= limit) return false
+  if (Math.hypot(e.clientX - x, e.clientY - y) > (type === 'touch' ? 22 : 16)) return false
+  previous.time = e.timeStamp
+  return true
+}
+// A short, ungraded retrieval round. Keep the queue local to this opening.
+function recallRound() {
+  if (page !== 'finish' || main.inert || !report || s.session || modal.open) return
+  const queue = checkWords(report).map(({item}) => ({key: item.k, again: false}))
+  if (!queue.length) return
+  const total = queue.length
+  if (queue[0].key === report.items.at(-1).k) queue.push(queue.shift())
+  const missed = []
+  let settled = 0
+  show(YajiField.boat + '逐词回想', '<section class="recallTurn"></section>', 'recallDialog')
+  const box = modal.querySelector('.recallTurn')
+  let lastPointer
+  function draw(revealed = false) {
+    const { key, again } = queue[0]
+    const entry = word(key)
+    if (!entry) return tide.closeDialog(modal)
+    const cue = contextCue(entry, spellingVariants)
+    let label = '想英文'
+    let prompt = `<p>${esc(contextMeaning(entry, spellingPrompt(key)))}</p>`
+    if (cue && !again) {
+      label = '补全例句'
+      prompt = `<p lang="en">${esc(cue.before)}<mark>${revealed ? esc(cue.form) : '____'}</mark>${esc(cue.after)}</p>
+        <div>${esc(cue.zh)}</div>`
+    } else if (again && !cue) {
+      label = '想释义'
+      prompt = `<p lang="en">${esc(entry.w)}</p>`
+    }
+    const answer = `<div class="recallSolution"><strong lang="en">${esc(entry.w)}</strong><div>${esc(entry.zh)}</div></div>`
+    const controls = revealed
+      ? `<button class="sub" data-recall="miss">${again ? '还没想起' : '再来一次'}</button>
+         <button class="primary" data-recall="got">想起来了</button>`
+      : '<button class="primary" data-recall="show">核对答案</button>'
+    box.innerHTML = `<div class="recallTrack"><b>${again ? '再想 · ' : ''}${label}</b>
+      <small>完成 ${settled} / ${total} 词</small></div>
+      ${bar(settled, total)}<div class="recallPrompt">${prompt}</div>
+      ${revealed ? answer : ''}
+      <div class="recallButtons">${controls}</div><small>不计分，不改复习时间</small>`
+    modal.scrollTop = 0
+    focusReadingStart(box)
+  }
+  box.addEventListener('click', event => {
+    const button = event.target.closest('button')
+    if (!button || !modal.open || !box.isConnected) return
+    // The final return button also replaces a rating and bubbles to document.
+    if (event.detail && lastPointer && repeatsPointer(lastPointer, event)) {
+      event.preventDefault()
+      event.stopPropagation()
+      focusReadingStart(box)
+      return
+    }
+    const action = button.dataset.recall
+    if (!action || !queue.length) return
+    if (s.session || !word(queue[0].key)) return tide.closeDialog(modal)
+    lastPointer = event.detail ? {
+      x: event.clientX, y: event.clientY, time: event.timeStamp, type: event.pointerType,
+    } : undefined
+    if (action === 'show') return draw(true)
+    const turn = queue.shift()
+    if (action === 'miss' && !turn.again) {
+      // Leave up to two intervening questions, with just one retry per word.
+      queue.splice(2, 0, {key: turn.key, again: true})
+    } else {
+      settled++
+      if (action === 'miss') missed.push(word(turn.key).w)
+    }
+    if (queue.length) return draw()
+    box.innerHTML = `<h3>回想完 ${total} 个词</h3>${bar(total, total)}
+      ${missed.length ? `<p>还没想起</p><p lang="en">${missed.map(esc).join(' · ')}</p>` : '<p>这一轮都想起来了</p>'}
+      <small>下次复习仍按原计划</small>${btn('close', '回到本组', 'primary wide')}`
+    modal.scrollTop = 0
+    focusReadingStart(box)
+  })
+  draw()
+}
+// Same-session spelling is an optional drill, never a new due test.
+function recapKeys(group, all = false) {
+  if (group.mode !== 'learn') return []
+  const buckets = [[],[],[]]
+  const seen = new Set()
+  group.items.forEach((it, i) => {
+    const result = group.results[i], key = it.k
+    if (![0,1,2].includes(result) || seen.has(key) ||
+        !(Object.hasOwn(dict, key) || Object.hasOwn(s.custom, key)) ||
+        !Object.hasOwn(s.cards, key) || s.cards[key].skipped || key.trim() !== key) return
+    seen.add(key)
+    buckets[result < 2 ? 0 : it.hint || it.assisted || it.opened ? 1 : 2].push(key)
+  })
+  const selected = all ? buckets.flat() : buckets.flat().slice(0,3)
+  if (selected.length > 1 && selected[0] === group.items.at(-1).k) selected.push(selected.shift())
+  return selected
+}
+function recapButton(group) {
+  const total = recapKeys(group, true).length
+  if (!total) return ''
+  const n = Math.min(total, 3)
+  const extra = total > n ? btn('recap all', '整组默写 ' + total + ' 词', 'recapAll') : ''
+  return '<div class="recapPractice">' +
+    '<div class="recapActions">' + btn('recap', icon('notebook-pen', 19) +
+      '<span>趁热拼 ' + n + ' 词</span>', 'recapEntry') + extra + '</div>' +
+    '<small>答对保留原计划，拼错会提前复习</small></div>'
+}
+// The twig tracks new words only. Drills and reviews keep their own counts.
+// Decorative milestones round down, while the printed numerator stays exact.
+function sprigArt(done, goal) {
+  const amount = Math.min(1, done / goal)
+  const milestones = [[31,26],[58,21],[84,22],[111,26]]
+  const leaves = milestones.map(([x,y],i) => {
+    const open = done * 5 >= goal * (i + 1)
+    return `<g transform="translate(${x} ${y}) scale(1 ${i % 2 ? -1 : 1})">
+      <g class="sprigPair${open ? ' sprigOn' : ''}" style="--step:${i}">
+        <path d="M0 0 Q-6 -14 -21 -13 Q-18 2 0 0 Z"/>
+        <path d="M0 0 Q-12 0 -13 12 Q-1 13 0 0 Z"/>
+        <path class="sprigVein" d="M-13 -8 Q-6 -6 0 0 L-8 7"/>
+      </g></g>`
+  }).join('')
+  const path='M4 24 Q24 29 44 24 T94 24 T141 22'
+  return `<svg class="sprigArt" viewBox="0 0 160 46" aria-hidden="true" focusable="false">
+    <path d="${path}" opacity=".24" stroke-width="4"/>
+    ${amount ? `<path d="${path}" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="${100 - amount * 100}" stroke-width="4" class="sprigStem"/>` : ''}
+    ${leaves}
+    <g transform="translate(139 21)">
+      <g class="sprigFlower${amount === 1 ? ' sprigOn' : ''}" style="--step:4">
+        <path d="M-6 -9 C-8 -22 8 -22 6 -9 C18 -15 23 0 11 3 C21 13 7 21 0 11 C-7 21 -21 13 -11 3 C-23 0 -18 -15 -6 -9Z"/>
+        <circle cx="0" cy="0" r="6"/>
+      </g>
+    </g></svg>`
+}
+function sprigBadge(done, goal, finishPage = false) {
+  const label = done >= goal ? '新词目标达成' : '今日新学'
+  const number = `<b>${done > 9999 ? '9999+' : done}<span> / ${goal}</span></b>`
+  return btn('sprig', (finishPage ? `<span>${label}</span>` : '') + sprigArt(done, goal) + number,
+    'sprigBadge' + (finishPage ? ' sprigResult' : ''), '今日新学 ' + done + ' 词，目标 ' + goal + ' 词，查看今日进度')
+}
+function sprigDetail() {
+  const now = Date.now(), date = day(0, now), today = s.days[date] || {}
+  const done = today.new || 0, goal = s.goal
+  const left = Math.max(0, goal - done)
+  const room = left ? fresh().length : 0
+  const due = countDue(now)
+  const later = Object.values(s.cards).filter(c => !c.skipped && c.due > now && day(0,c.due) === date).length
+  const gap = left ? Math.ceil((Math.floor(done * 5 / goal) + 1) * goal / 5) - done : 0
+  const tip = !left ? '今天的新词目标达成，花开啦！'
+    : !room ? '这本词书没有新词了，换一本或添加单词吧。'
+    : room < left ? '这本词书还可新学 ' + room + ' 词，之后可换书继续。'
+    : '再学 ' + gap + ' 个新词，' + (gap === left ? '花就开了。' : '点亮新叶。')
+  show('今日进度', `<section class="sprigCard">
+    <div>新学 <strong>${done}</strong> / ${goal} 词</div>
+    ${sprigArt(done, goal)}
+    <b>${tip}</b>
+    <small>只按今天新学的单词点亮，换书后继续累计。</small>
+    </section>
+    <div class="sprigReview"><b>到期复习</b><span>已复习 ${today.review || 0} 词</span>
+    <span>当前待复习 ${due} 词</span><span>今天稍后到期 ${later} 词</span></div>
+    ${btn('go stats', '查看学习统计' + icon('arrow-right',17), 'sub wide')}`, 'sprigDialog')
+}
 function finish() {
   const { mode, items, results } = report
   const wrong = results.filter((x) => x === 0).length
   const good = results.filter((x) => x === 2).length
   const skips = results.filter((x) => x === 'skip').length
-  const unclear = items.length - good - skips - wrong
+  const unclear = results.filter((x) => x === 1).length
   const retry = reviewItems()
+  const optionalRetry = mode === 'retry' && retry.length > 0
+  const message = optionalRetry ? '看一遍例句，等到期再试这 ' + retry.length + ' 个词'
+    : skips && skips < results.length ? '已答 ' + (results.length - skips) + ' 词，跳过不计分'
+    : mode === 'learn' && retry.length ? ''
+    : retry.length ? '先练' + (wrong && unclear ? '错词和模糊词' : wrong ? '错词' : '模糊词')
+    : '连续学习 ' + streak(s.days) + ' 天'
   const [action, label] = nextStep(mode, retry.length)
   const learned = s.days[day()]?.new || 0
   const goalMet = learned >= s.goal
   const first = mode === 'learn'
   const selfRated = (item) => ['card', 'back'].includes(item.type)
+  const typed = (item) => ['spell', 'blank'].includes(item.type)
+  const unaided = item => !helpedInGroup(item) && !item.carried && !previewedInGroup(item)
   const summary = (title, matches) => {
-    const indices = items.map((_, i) => i).filter((i) => results[i] !== 'skip' && matches(items[i]))
+    const indices = items.map((_, i) => i).filter((i) => [0, 1, 2].includes(results[i]) && matches(items[i]))
     if (!indices.length) return ''
     const count = indices.filter((i) => results[i] === 2).length
     return `<b>${title} <em>${count} / ${indices.length}</em></b>`
   }
   const headlines = [
-    summary(first ? '初次认识' : '自评认识', (i) => selfRated(i) && !i.hint),
-    summary(mode === 'retry' ? '当场回练' : '独立答对', (i) => !selfRated(i) && !i.hint && !i.dueTest),
-    summary('到期独立答对', (i) => i.dueTest && !i.hint),
-    summary('提示后认识或答对', (i) => i.hint),
+    summary(first ? '初次认识' : '自评认识', (i) => selfRated(i) && unaided(i)),
+    summary('预览后认识', (i) => previewedInGroup(i) && !helpedInGroup(i) && !i.carried),
+    summary(mode === 'retry' ? '当场回练' : '独立答对', (i) => typed(i) && unaided(i) && !i.dueTest),
+    summary('选择答对', (i) => !selfRated(i) && !typed(i) && unaided(i) && !i.dueTest),
+    summary('到期独立答对', (i) => i.dueTest && unaided(i)),
+    summary('提示后认识或答对', (i) => helpedInGroup(i) && !i.carried),
+    summary('草稿续答', (i) => i.carried),
   ].join('')
   const strip = [
-    ['known', items.every(selfRated) ? '认识' : '通过', good],
+    ['known', items.every(selfRated) ? '认识' : mode === 'retry' ? '回练答对' : '首答正确', good],
     ['unclear', '模糊', unclear],
-    ['wrong', '错词', wrong],
+    ['wrong', items.every(selfRated) ? '不认识' : mode === 'retry' ? '未答对' : '首答未对', wrong],
     ['skipped', '跳过', skips],
   ]
   return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
     <div class="finishScene">
-      <button class="trophy yj-finish" type="button" data-act="greet" aria-label="和小兔击掌" aria-expanded="false">
+      <svg class="finishSky" viewBox="0 0 134 62" aria-hidden="true">
+        <g class="yj-sun">
+          <circle cx="41" cy="30" r="23" fill="#fff9da" opacity=".42"/>
+          <circle cx="41" cy="30" r="16" fill="#ffe198"/>
+          <path fill="#fffdf1" d="M9 43Q10 37 18 38C20 27 36 28 38 39Q50 37 50 44Q28 46 9 43Z"/>
+          <path fill="none" stroke="#508d87" stroke-width="2" stroke-linecap="round" d="M81 26Q88 26 91 32Q93 24 102 23M110 15Q115 15 117 19Q119 14 124 14"/>
+        </g>
+        <g class="yj-moon" fill="var(--fd-glow)">
+          <path d="M43 13A17 17 0 1 0 58 35Q37 38 43 13Z"/>
+          <path d="M15 18l1 4 4 1-4 1-1 4-1-4-4-1 4-1ZM94 30l1 5 5 1-5 1-1 5-1-5-5-1 5-1Z"/>
+          <circle cx="75" cy="17" r="1.6"/><circle cx="119" cy="24" r="1"/>
+        </g>
+      </svg>
+      ${YajiField.voyage}
+      ${YajiBuddy.tucked ? '' : `<button class="trophy yj-finish" type="button" data-act="greet" aria-label="和小兔击掌" aria-expanded="false">
         ${YajiBuddy.draw('finish')}<span role="status" hidden>击掌！</span>
-      </button>
+      </button>`}
       <div>
         <h1>${first ? (goalMet ? '今日目标达成' : '这组学完了') : modes[mode] + '完成'}</h1>
         <div class="headlines">${headlines || '本组全部标为熟词'}</div>
       </div>
     </div>
-    <p>${retry.length ? '还有 ' + retry.length + ' 个词需要再试' : '连续学习 ' + streak(s.days) + ' 天'}${mode === 'retry' ? ' · 提前答对保留原复习时间' : ''}</p>
-    <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
-    ${results.length <= 30 ? `<div class="resultTrail" aria-hidden="true">${results.map((grade) => `<i class="result-${grade}"></i>`).join('')}</div>` : ''}
+    ${results.length <= 30 ? `<div class="resultTrail sprigTrail" aria-hidden="true">${results.map((grade, i) => `<i class="result-${grade}" style="--beat:${i}"></i>`).join('')}</div>` : ''}
     <div class="scoreStrip">${strip.filter(([, , value]) => value > 0).map(([style, name, value]) => `<div class="${style}"><b>${value}</b><small>${name}</small></div>`).join('')}</div>
-    <div class="row"><b>${goalMet ? '今日新词目标已达成' : '今日新学'}</b><span>${learned} / ${s.goal} 词</span></div>
-    ${bar(Math.min(s.goal, learned), s.goal)}
+    ${message ? `<p>${message}${mode === 'retry' ? ' · 提前答对保留原复习时间' : ''}</p>` : ''}
+    <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
+    ${optionalRetry ? btn('retry', '现在再练这 ' + retry.length + ' 个词', 'link') : ''}
+    ${checkList(report)}
+    ${recapButton(report)}
+    ${sprigBadge(learned, s.goal, true)}
     ${upcoming()}
-    ${retry.length ? `<details class="reviewList"><summary>展开本组薄弱词与释义</summary>${retry.map((i) =>
-      btn('related ' + i.k, `<span lang="en">${esc(word(i.k).w)}</span><small>${esc(short(i.k))}</small>${icon('chevron-right', 16)}`),
-    ).join('')}</details>` : ''}
   </section>`
 }
 let monthOffset = 0
 let trend = 'answers'
 
 function monthGrid() {
+  const { title, active, cells } = calendarMonth()
+  return `<div class="row"><h2>学习日历</h2>
+      <small class="monthCount">${icon('sprout', 17)}打卡 <b>${active}</b> 天</small></div>
+    <div class="monthNav">${ib('month -1', 'arrow-left', '上个月')}
+      <button data-act="month 0" title="返回本月" aria-label="返回本月" aria-describedby="monthTitle">
+        <span id="monthTitle" role="status">${title}</span>${icon('refresh-cw', 14)}</button>
+      ${ib('month 1', 'arrow-right', '下个月')}</div>
+    <div class="monthWeek" aria-hidden="true">${Array.from('一二三四五六日', label => '<small>' + label + '</small>').join('')}</div>
+    <div class="heat" role="group" aria-label="用方向键选日期，翻页键切月，回车查看明细">${cells}</div>
+    <small class="monthKey">
+      <span><i class="heat0"></i>0</span><span><i class="heat1"></i>1–9</span>
+      <span><i class="heat2"></i>10–29</span><span><i class="heat3"></i>30+ 次</span>
+      <span><i class="dueMark"></i>待复习</span>
+    </small>`
+}
+
+function calendarMonth() {
   const now = new Date()
   const first = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
-  const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+  const next = new Date(first.getFullYear(), first.getMonth() + 1, 1).getTime()
+  const length = new Date(next - 1).getDate()
   const offset = (first.getDay() + 6) % 7
-  const today = day()
+  const today = day(0, now)
+  const dueDates = new Set()
+  if (next > now) {
+    const start = first.getTime()
+    const cutoff = now.getTime()
+    for (const card of Object.values(s.cards)) {
+      if (!card.skipped && card.due > cutoff && card.due >= start && card.due < next)
+        dueDates.add(day(0, card.due))
+    }
+  }
   let active = 0
   const cells = Array.from({ length }, (_, i) => {
     const date = day(i, first)
@@ -1473,60 +5230,433 @@ function monthGrid() {
     const count = d?.answers || d?.new || 0
     if (count) active++
     const shade = !count ? 0 : count < 10 ? 1 : count < 30 ? 2 : 3
-    const selected = date === today ? ' currentDay' : ''
-    return btn(
-      'day ' + date,
-      i + 1,
-      (date > today ? 'future' : 'heat' + shade) + selected,
-      date + (date > today ? ' 查看到期复习' : ' · ' + count + ' 次'),
-    )
+    const current = date === today
+    const due = dueDates.has(date)
+    const activity = d?.new && !d.answers ? '新学 ' + count + ' 词' : '练习 ' + count + ' 次'
+    const label = date + ' 周' + '一二三四五六日'[(offset + i) % 7] +
+      (date > today ? '' : '，' + (d ? activity : '没有学习记录')) + (due ? '，有待复习的词' : '') +
+      (date > today ? '，查看到期复习' : '，查看当天明细')
+    return `<button class="${date > today ? 'future' : 'heat' + shade}${current ? ' currentDay' : ''}"
+      data-act="day ${date}" aria-label="${label}" title="${label}" aria-haspopup="dialog"
+      tabindex="${current || (monthOffset !== 0 && !i) ? 0 : -1}" ${current ? 'aria-current="date"' : ''}>
+      ${i + 1}${due ? '<i class="dueMark"></i>' : ''}</button>`
   }).join('')
-  return `<div class="row"><h2>学习日历</h2>
-    <div class="monthNav">${ib('month -1', 'arrow-left', '上个月')}
-    ${btn('month 0', first.getFullYear() + ' 年 ' + (first.getMonth() + 1) + ' 月', '', '返回本月')}
-    ${ib('month 1', 'arrow-right', '下个月')}</div></div>
-    <div class="heat">${Array.from('一二三四五六日', (label) => '<small>' + label + '</small>').join('')}${'<i></i>'.repeat(offset)}${cells}</div>
-    <div class="row"><small>当月打卡 ${active} 天</small><small class="scale">少 <i></i><i class="heat1"></i><i class="heat2"></i><i class="heat3"></i> 多</small></div>`
+  return {
+    title: first.getFullYear() + '年' + (first.getMonth() + 1) + '月',
+    active,
+    cells: '<i></i>'.repeat(offset) + cells,
+  }
 }
 
-function graph(dates, values, unit, ceiling = Math.max(1, ...values)) {
+function switchMonth(panel, offset) {
+  const direction = Math.sign(offset - monthOffset)
+  monthOffset = offset
+  const { title, active, cells } = calendarMonth()
+  panel.querySelector('.monthNav span').textContent = title
+  panel.querySelector('.monthCount b').textContent = active
+  const grid = panel.querySelector('.heat')
+  grid.innerHTML = cells
+  if (direction) tide.animate(grid, [
+    { opacity: .48, translate: direction * 12 + 'px 0' },
+    { opacity: 1, translate: 'none' },
+  ], 220)
+}
+
+function calendarCursor(button) {
+  const grid = button.parentElement
+  grid.querySelector('[tabindex="0"]').tabIndex = -1
+  button.tabIndex = 0
+}
+
+function navigateCalendar(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || !e.target.matches('.heat button')) return
+  const index = Number(e.target.dataset.act.slice(-2)) - 1
+  const panel = e.currentTarget
+  let days = panel.querySelectorAll('.heat button')
+  const targets = {
+    ArrowLeft: index - 1, ArrowRight: index + 1, ArrowUp: index - 7, ArrowDown: index + 7,
+    Home: 0, End: days.length - 1, PageUp: index, PageDown: index,
+  }
+  if (!Object.hasOwn(targets, e.key)) return
+  e.preventDefault()
+  let target = targets[e.key]
+  const previous = e.key === 'PageUp' || target < 0
+  if (previous || e.key === 'PageDown' || target >= days.length) {
+    // Arrow keys carry into the adjacent month. Page keys clamp at its last day.
+    if (target >= days.length) target -= days.length
+    switchMonth(panel, monthOffset + (previous ? -1 : 1))
+    days = panel.querySelectorAll('.heat button')
+    if (target < 0) target += days.length
+    target = Math.min(target, days.length - 1)
+  }
+  calendarCursor(days[target])
+  days[target].focus()
+}
+
+function graph(dates, values, unit, ceiling = Math.max(1, ...values), plan = false) {
   return `<div class="graph">${dates
     .map((date, i) => {
       const value = values[i]
       const label = value === null ? '—' : value + unit
       const stamp = date === day() ? '今天' : date.slice(-5).replace('-', '/')
       return btn(
-        'day ' + date,
-        `<b>${label}</b><i style="height:${(value / ceiling) * 93}px"></i><small>${stamp}</small>`,
+        (plan ? 'reviewPlan ' : 'day ') + date,
+        `<b>${label}</b><i style="height:${(value / ceiling) * 93}px"></i>${graphDate(date, stamp)}`,
         value ? '' : 'noValue',
-        date + ' · ' + label,
+        date + ' · ' + label + (plan ? ' 词将到期，查看清单' : ''),
       )
     })
     .join('')}</div>`
 }
 
-function trendGraph() {
-  const dates = Array.from({ length: 7 }, (_, i) => day(i - 6))
-  const data = dates.map((d) => s.days[d])
-  const metrics = {
-    answers: ['练习次数', (d) => d?.answers || 0],
-    accuracy: ['通过占比', (d) => (d?.answers ? percent(d.correct, d.answers) : null)],
-    minutes: ['时长', (d) => +(Number(d?.seconds || 0) / 60).toFixed(1)],
+function graphDate(date, stamp) {
+  const compact = stamp === '今天' ? '今' : date.slice(-2)
+  return `<small class="fullDate">${stamp}</small><small class="shortDate">${compact}</small>`
+}
+
+function trendGraph(previous = false) {
+  const now = Date.now()
+  const titles = { answers:'次数', accuracy:'通过率', minutes:'时长' }
+  const duration = sec => sec < 60 ? sec + ' 秒' :
+    Math.floor(sec / 60) + ' 分' + (sec % 60 ? ' ' + sec % 60 + ' 秒' : '')
+  const value = d => !d ? null : trend === 'accuracy' ?
+    d.answers ? d.correct / d.answers * 100 : null : d[trend === 'answers' ? 'answers' : 'seconds']
+  const full = n => n === null ? '—' : trend === 'accuracy' ? (Math.round(n * 10) / 10) + '%' :
+    trend === 'minutes' ? duration(n) : fmt(n) + ' 次'
+  const shortDate = date => date.slice(-5).replace('-', '/')
+  // Missing days have no measurement. Sum raw seconds and attempts first.
+  const weeks = [0, -7].map(offset => {
+    const dates = Array.from({length:7}, (_, i) => day(offset + i - 6, now))
+    const records = dates.map(date => s.days[date])
+    const totals = { answers:0, correct:0, seconds:0 }
+    let count = 0
+    for (const d of records) if (d) {
+      count++
+      for (const field of Object.keys(totals)) totals[field] += d[field]
+    }
+    const overflow = trend === 'minutes' ? !Number.isSafeInteger(totals.seconds) : !Number.isSafeInteger(totals.answers)
+    const score = count && !overflow ? value(totals) : null
+    const caption = overflow ? '累计值超限' : !count ? '无记录' : trend === 'accuracy' ?
+      totals.answers ? fmt(totals.correct) + ' / ' + fmt(totals.answers) + ' 次' : '暂无作答' :
+      count + ' 天有记录'
+    return {dates, records, score, caption, values:records.map(value)}
+  })
+  const [recent, earlier] = weeks
+  function comparison() {
+    if (recent.score === null || earlier.score === null) return '记录不足，暂不比较'
+    const diff = recent.score - earlier.score
+    if (diff === 0) return '近 7 天与前 7 天持平'
+    const amount = Math.abs(diff)
+    if (trend === 'accuracy') {
+      const points = amount < .05 ? '不足 0.1' : String(Math.round(amount * 10) / 10)
+      return '近 7 天' + (diff > 0 ? '提高' : '下降') + ' ' + points + ' 个百分点'
+    }
+    return '近 7 天' + (diff > 0 ? '多' : '少') + (trend === 'minutes' ? '学 ' : '练 ') + full(amount)
   }
-  const values = data.map(metrics[trend][1])
-  const total = values.reduce((a, b) => a + b, 0)
-  const correct = data.reduce((a, d) => a + (d?.correct || 0), 0)
-  const answers = data.reduce((a, d) => a + (d?.answers || 0), 0)
-  const summary = {
-    answers: '共练习 ' + total + ' 次',
-    accuracy: answers ? '按次通过占比 ' + percent(correct, answers) + '%' : '暂无作答',
-    minutes: '共学习 ' + total.toFixed(1) + ' 分钟',
+  const selected = previous ? 1 : 0
+  const shown = weeks[selected]
+  const max = trend === 'accuracy' ? 100 : Math.max(1, ...recent.values, ...earlier.values)
+  const short = n => {
+    if (n === null) return '—'
+    if (trend === 'accuracy') return Math.round(n) + '%'
+    if (trend === 'minutes') {
+      if (n < 60) return n + '秒'
+      return n < 6000 ? +(n / 60).toFixed(1) + '分' : Math.round(n / 60) + '分'
+    }
+    return String(n)
   }
-  return `<div class="row"><h2>近 7 天</h2><div class="trendTabs">${Object.entries(metrics)
-    .map(([key, [label]]) => btn('trend ' + key, label, key === trend ? 'chosen' : ''))
-    .join('')}</div></div>
-    ${graph(dates, values, trend === 'accuracy' ? '%' : '', trend === 'accuracy' ? 100 : undefined)}
-    <small>${summary[trend]} · 点日期查看明细</small>`
+  const header = Object.entries(titles).map(([k, label]) =>
+    `<button class="${trend===k?'chosen':''}" data-act="trend ${k}" aria-pressed="${trend===k}">${label}</button>`
+  ).join('')
+  const hillside = `<svg class="weekHills" viewBox="0 0 100 68" aria-hidden="true">
+    <circle cx="60" cy="26" r="16" fill="var(--weekSun)"/>
+    <path opacity=".32" d="M0 51Q24 22 50 35T100 25V68H0Z"/>
+    <path opacity=".54" d="M0 62Q60 49 100 12V68H0Z"/>
+    <path d="M57 47l9-24 9 24h-7v7h-4v-7Zm16-7 11-34 11 34h-9v8h-4v-8Z"/>
+    <path d="M0 68Q30 46 58 51T100 38V68Z"/>
+  </svg>`
+  const choices = weeks.map(({score,dates,caption}, i) =>
+    `<button data-act="weekView ${i}" aria-pressed="${selected===i}">
+      ${hillside}
+      <span>${i ? '前' : '近'} 7 天${selected === i ? icon('check', 15) : ''}</span>
+      <small>${shortDate(dates[0])} – ${shortDate(dates[6])}</small>
+      <b>${full(score)}</b><small>${caption}</small></button>`
+  ).join('')
+  const bars = shown.dates.map((date, i) => {
+    const stamp = date === recent.dates[6] ? '今天' : shortDate(date)
+    const n = shown.values[i]
+    const label = n === null ? shown.records[i] ? '暂无作答' : '无记录' : full(n)
+    const columns = weeks.map(w => {
+      const v = w.values[i]
+      const when = w.dates[i]
+      const text = v === null ? w.records[i] ? '暂无作答' : '无记录' : full(v)
+      const weekDay = '日一二三四五六'[new Date(when + 'T12:00').getDay()]
+      return `<i data-date="${when}" data-stamp="${shortDate(when)} 周${weekDay}" data-value="${text}" class="${v === null ? 'atBase missing' : v ? '' : 'atBase'}" style="height:${v ? (v/max)*100 : 0}%"></i>`
+    }).join('')
+    const val = n === null && shown.records[i] ? '未答' : short(n)
+    return btn('day ' + date, `<b${val.length>4?' class="narrow"':''}>${val}</b><span aria-hidden="true">${columns}</span>${graphDate(date, stamp)}`,
+      '', date + ' · ' + label + '，查看当天明细')
+  }).join('')
+  return `<div class="row" data-week-day="${recent.dates[6]}"><h2>周回顾</h2>
+      <div class="trendTabs" role="group" aria-label="回顾指标" style="--selectedTab:${Object.keys(titles).indexOf(trend)}">${header}</div></div>
+    <div class="weekSwitch" role="group" aria-label="选择要查看的时段">${choices}</div>
+    <div class="weekReading"><span role="status">${comparison()}</span><small>横滑对比 · 点按看明细</small></div>
+    <div class="graph weekBars" role="group" aria-label="${previous ? '前' : '近'} 7 天${titles[trend]}，按日期对比，可用左右方向键" data-period="${selected}">${bars}</div>
+    <div class="weekPair">
+      <span role="status" aria-atomic="true"></span>
+      ${weeks.map(() => `<button type="button"><time></time><b></b>${icon('chevron-right',15)}</button>`).join('')}
+    </div>`
+}
+
+// Keep the inspected weekday steady. Only a metric change alters bar heights.
+function switchWeekGraph(panel, action, previous) {
+  const graph = panel.querySelector('.weekBars')
+  const column = Number(graph.dataset.column)
+  const tabs = Array.from(panel.querySelectorAll('.trendTabs button'))
+  const offset = tabs.findIndex(tab => tab.classList.contains('chosen')) -
+    tabs.findIndex(tab => tab.dataset.act === 'trend ' + trend)
+  const heights = offset && !reduceMotion.matches
+    ? Array.from(graph.querySelectorAll('i'), bar => bar.getBoundingClientRect().height)
+    : null
+  panel.innerHTML = trendGraph(previous)
+  const next = panel.querySelector('.weekBars')
+  next.dataset.change = offset ? 'metric' : 'period'
+  if (heights) {
+    next.querySelectorAll('i').forEach((bar, i) => bar.style.setProperty('--oldHeight', heights[i] + 'px'))
+    panel.querySelector('.trendTabs').style.setProperty('--tabShift', offset)
+  }
+  connectWeekGraph(panel, column)
+  panel.querySelector('[data-act="' + action + '"]')?.focus({ preventScroll:true })
+}
+
+// Keep the comparison local to the mounted graph. Neither a transient drag
+// nor the currently inspected day belongs to the learner's saved record.
+function connectWeekGraph(root, initial = 6) {
+  const graph = root.querySelector('.weekBars')
+  if (!graph) return
+  const days = Array.from(graph.querySelectorAll('button'))
+  // Minimum font preferences can make even a two-digit percentage wider
+  // than one column. In that case give the selected value the entire row.
+  function fitValues() {
+    const crowded = days.some(button => {
+      const value = button.querySelector('b')
+      return value.scrollWidth > Math.min(button.clientWidth, value.clientWidth)
+    })
+    graph.classList.toggle('singleValue', crowded)
+  }
+  fitValues()
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitValues).observe(graph)
+  const comparison = graph.nextElementSibling
+  const cards = comparison.querySelectorAll('button')
+  const status = comparison.querySelector('[role=status]')
+  let pointer, swallow = false
+  function inspect(index) {
+    if (graph.dataset.column === String(index)) return
+    graph.dataset.column = index
+    graph.style.setProperty('--column', index)
+    days.forEach((button,i) => button.classList.toggle('inspectDay', i === index))
+    const slots = days[index].querySelectorAll('i')
+    const labels = []
+    slots.forEach(({dataset:{date, value, stamp}}, i) => {
+      const button = cards[i]
+      const label = date + ' · ' + value
+      button.dataset.act = 'day ' + date
+      button.querySelector('time').dateTime = date
+      button.querySelector('time').textContent = stamp
+      button.querySelector('b').textContent = value
+      button.setAttribute('aria-label', label + '，查看当天明细')
+      labels.push(label)
+    })
+    status.textContent = labels.join('，')
+  }
+  inspect(initial)
+  const at = e => days.indexOf(e.target.closest('button'))
+  graph.addEventListener('focusin', e => {
+    const i = at(e)
+    if (i !== -1 && !pointer) inspect(i)
+  })
+  graph.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return
+    const i = at(e)
+    if (i < 0) return
+    if (e.key === 'Escape' && pointer) {
+      e.preventDefault()
+      cancel()
+      return
+    }
+    if (pointer) return
+    const next = {ArrowLeft:Math.max(0,i-1), ArrowRight:Math.min(6,i+1), Home:0, End:6}
+    if (!Object.hasOwn(next,e.key)) return
+    e.preventDefault()
+    const n = next[e.key]
+    inspect(n)
+    days[n].focus({preventScroll:true})
+  })
+  graph.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return
+    swallow = false
+    const i = at(e)
+    if (i < 0) return
+    pointer = {id:e.pointerId, x:e.clientX, y:e.clientY, start:+graph.dataset.column, axis:'', i}
+    // Capture on the day rather than the group so a plain tap retains
+    // its native click and focus. Browsers cancel this on vertical scroll.
+    try { days[i].setPointerCapture(e.pointerId) } catch {}
+  })
+  function move(e) {
+    if (!pointer || e.pointerId !== pointer.id) return
+    if (!pointer.axis) {
+      const dx = Math.abs(pointer.x - e.clientX)
+      const dy = Math.abs(pointer.y - e.clientY)
+      if (Math.max(dx,dy) < 7) return
+      pointer.axis = dx > dy ? 'x' : 'y'
+      swallow = true
+      if (pointer.axis === 'x') graph.classList.add('scrubbing')
+    }
+    if (pointer.axis !== 'x') return
+    const r = graph.getBoundingClientRect()
+    if (r.width) inspect(Math.max(0,Math.min(6,Math.floor(7*(e.clientX-r.left)/r.width))))
+  }
+  function cancel() {
+    if (!pointer) return
+    const {start,id,i} = pointer
+    pointer = null
+    swallow = true
+    inspect(start)
+    graph.classList.remove('scrubbing')
+    if (days[i].hasPointerCapture?.(id)) days[i].releasePointerCapture(id)
+  }
+  graph.addEventListener('pointermove', move)
+  graph.addEventListener('pointerup', e => {
+    if (!pointer || e.pointerId !== pointer.id) return
+    move(e)
+    const {axis,i} = pointer
+    pointer = null
+    graph.classList.remove('scrubbing')
+    if (!axis) inspect(i)
+    if (axis === 'x' && graph.contains(document.activeElement))
+      days[+graph.dataset.column].focus({preventScroll:true})
+  })
+  for (const type of ['pointercancel','lostpointercapture']) graph.addEventListener(type, e => {
+    if (pointer?.id === e.pointerId) cancel()
+  })
+  graph.addEventListener('click', e => {
+    if (!swallow || !e.detail) return
+    e.preventDefault()
+    e.stopPropagation()
+    swallow = false
+  },true)
+}
+
+function refreshTrendDate() {
+  const panel = main.querySelector('.trends')
+  if (!panel || panel.querySelector('[data-week-day]')?.dataset.weekDay === day(0, Date.now())) return
+  const active = panel.contains(document.activeElement) && document.activeElement.dataset.act
+  const previous = panel.querySelector('.weekBars')?.dataset.period === '1'
+  panel.innerHTML = trendGraph(previous)
+  connectWeekGraph(panel)
+  if (active) (panel.querySelector('[data-act="' + active + '"]') || panel.querySelector('.trendTabs .chosen'))?.focus({preventScroll:true})
+}
+
+// Calendar dates are local. A deadline exactly at the cutoff belongs to
+// "due", never to a future bar. Do not sort or edit the session's queue.
+function reviewPlanKeys(bucket, now) {
+  return Object.keys(s.cards).filter(k => {
+    const c = s.cards[k]
+    return !c.skipped && (bucket === 'due' ? c.due <= now : c.due > now && day(0, c.due) === bucket)
+  }).sort((a, b) => s.cards[a].due - s.cards[b].due)
+}
+
+function showReviewPlan(bucket) {
+  const now = Date.now(), today = day(0, now)
+  const keys = reviewPlanKeys(bucket, now)
+  const due = bucket === 'due'
+  const year = bucket.slice(0,4) === today.slice(0,4) ? '' : bucket.slice(0,4) + ' 年 '
+  const title = due ? '已到期' : bucket === today ? '今天稍后' : year + bucket.slice(5).replace('-', ' 月 ') + ' 日到期'
+  const clock = t => {
+    const dt = new Date(t)
+    return String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0')
+  }
+  const size = 12
+  // Even the headword can give away a queued spelling answer. Keep those
+  // rows anonymous, without recording a hint or changing the saved draft.
+  const covered = reviewAnswerGuard()
+  const caption = due ? '含之前未复习的词' : '预计到期时间'
+  const empty = due ? '目前没有到期词' : bucket === today ? '今天稍后没有新到期的词' : '这天没有待复习的词'
+  show(title + ' · ' + fmt(keys.length) + ' 词',
+    `<div class="planScroll" tabindex="0" role="region" aria-label="复习清单">
+      <p class="planInfo">${icon('clock-3', 15)}${caption} · 截至 ${clock(now)}</p>
+      <div class="planRows"></div>
+    </div>
+    ${keys.length > size ? `<div class="planPager">
+      <button type="button" aria-label="上一页">${icon('arrow-left',16)}上页</button>
+      <span role="status" aria-live="polite"></span>
+      <button type="button" aria-label="下一页">下页${icon('arrow-right',16)}</button>
+    </div>` : ''}`, 'reviewPlanDialog')
+  const scroll = modal.querySelector('.planScroll')
+  const rows = scroll.querySelector('.planRows')
+  const pager = modal.querySelector('.planPager')
+  let start = 0
+  function draw(offset) {
+    if (offset < 0 || (offset && offset >= keys.length)) return
+    start = offset
+    const batch = keys.slice(start, start + size)
+    rows.innerHTML = batch.map((key, i) => {
+      const t = s.cards[key].due, date = day(0, t)
+      const label = due && date !== today
+        ? (date.slice(0,4) === today.slice(0,4) ? '' : date.slice(0,4) + '<br>') + date.slice(5).replace('-', '/')
+        : clock(t)
+      const time = `<time datetime="${new Date(t).toISOString()}" aria-label="${date} ${clock(t)}">${label}</time>`
+      if (covered(key, word(key).zh)) return `<div class="planLocked">${time}<span>本组待答词 · 答完可查看</span></div>`
+      return `<button type="button" class="planItem" aria-expanded="false" aria-controls="planMeaning${i}" data-row="${i}">
+        ${time}<b lang="en">${esc(word(key).w)}</b><small>释义${icon('chevron-down',14)}</small>
+      </button><p class="planMeaning" id="planMeaning${i}" hidden></p>`
+    }).join('') || `<p class="planEmpty">${empty}</p>`
+    scroll.scrollTop = 0
+    if (pager) {
+      pager.firstElementChild.setAttribute('aria-disabled', String(!start))
+      pager.lastElementChild.setAttribute('aria-disabled', String(start + size >= keys.length))
+      pager.querySelector('span').textContent = (start + 1) + '–' + (start + batch.length) + ' / ' + keys.length
+    }
+  }
+  rows.onclick = e => {
+    const button = e.target.closest('.planItem')
+    if (!button || !rows.contains(button)) return
+    const meaning = button.nextElementSibling
+    const open = meaning.hidden
+    meaning.textContent = open ? word(keys[start + Number(button.dataset.row)]).zh : ''
+    meaning.hidden = !open
+    button.setAttribute('aria-expanded', String(open))
+    if (open) {
+      const lower = meaning.getBoundingClientRect().bottom - scroll.getBoundingClientRect().bottom
+      const spare = button.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+      if (lower > 0 && spare > 0) scroll.scrollBy(0, Math.min(lower, spare))
+    }
+  }
+  draw(0)
+  if (pager) {
+    pager.firstElementChild.onclick = () => draw(start - size)
+    pager.lastElementChild.onclick = () => draw(start + size)
+    const turn = e => {
+      if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing ||
+          !['ArrowLeft','ArrowRight'].includes(e.key)) return
+      e.preventDefault()
+      const arrow = e.key === 'ArrowLeft' ? pager.firstElementChild : pager.lastElementChild
+      arrow.focus({ preventScroll: true })
+      arrow.click()
+    }
+    scroll.onkeydown = pager.onkeydown = turn
+  }
+  afterDialogClose.push(refreshReviewPlan)
+}
+
+function refreshReviewPlan() {
+  if (page !== 'stats' || modal.open) return
+  const panel = main.querySelector('.futureReviews')
+  const stamp = panel?.querySelector('[data-plan-day]')
+  if (!stamp || (stamp.dataset.planDay === day() && Date.now() < Number(stamp.dataset.nextDue))) return
+  const action = panel.contains(document.activeElement) && document.activeElement.dataset.act
+  panel.innerHTML = forecast(Object.values(s.cards))
+  if (action) (panel.querySelector('[data-act="' + action + '"]') || panel.querySelector('.graph button'))?.focus({preventScroll:true})
 }
 
 function forecast(cards) {
@@ -1556,11 +5686,32 @@ function forecast(cards) {
           minute: '2-digit',
           hour12: false,
         })
-  return `<div class="row"><h2>未来复习</h2>${due ? btn('start review', '现在复习 ' + due + ' 词 ' + icon('arrow-right', 16), 'link textGreen') : '<small>当前全部复习完毕</small>'}</div>
-    ${graph(dates, [...counts.values()], '')}
-    <small>${hint} · 图中仅含尚未到期的词</small>`
+  // Count just the future buckets already displayed, not the overdue queue.
+  // Break ties by earliest date. The list keeps the normal answer guard.
+  const values = [...counts.values()]
+  const total = values.reduce((sum,n) => sum+n, 0)
+  const peak = Math.max(...values)
+  const busiest = dates[values.indexOf(peak)]
+  const stamp = busiest === dates[0] ? '今天稍后' : busiest.slice(5).replace('-', '/')
+  const ties = values.filter(n => n === peak).length
+  const summary = total ? `<div class="weekAhead">
+    <div><small>今起 7 天将到期</small><b>${fmt(total)} 词</b><small>分布在 ${values.filter(Boolean).length} 天</small></div>
+    ${btn('peakReview ' + busiest, `<small>${ties>1?'并列最多':'到期最多'} · ${stamp}</small><b>${fmt(peak)} 词</b><small>查看当天清单${icon('chevron-right',14)}</small>`, '', busiest+' 将到期 '+fmt(peak)+' 词，查看当天清单')}
+  </div>` : ''
+  return `<div class="row" data-plan-day="${dates[0]}" data-next-due="${nearest}"><h2>未来复习</h2>
+      ${due ? btn('start review', '现在复习 ' + icon('arrow-right', 16), 'link textGreen') : '<small>暂无已到期词</small>'}
+    </div>
+    ${due ? btn('reviewPlan due', icon('clock-3',16) + '<b>已到期 ' + fmt(due) + ' 词</b><span>查看清单</span>' + icon('chevron-right',16), 'planDue') : ''}
+    ${summary}
+    ${graph(dates, values, '', undefined, true)}
+    <small>只显示将到期的词，点日期看清单</small>
+    <small>${hint}</small>`
 }
 
+function connectStats() {
+  connectWeekGraph(main)
+  main.querySelector('.calendar')?.addEventListener('keydown', navigateCalendar)
+}
 function stats() {
   const cards = Object.values(s.cards)
   const heading = `<div class="row title"><h1>学习统计</h1>${btn('export', '备份记录 ' + icon('download', 17), 'link')}</div>`
@@ -1570,11 +5721,15 @@ function stats() {
       <h2>${s.session ? '接着上一组学习' : '从第一组单词开始'}</h2>
       <p>评完第一个词，就能看到下次复习时间。</p>
       ${btn('daily', (s.session ? '继续学习' : '开始学习') + icon('arrow-right'), 'primary big')}
-    </section>`
+    </section>${Object.keys(s.days).length ? '<section class="panel trends soloWeek">' + trendGraph() + '</section>' : ''}`
   }
   const today = s.days[day()] || {}
-  const levels = [0, 0, 0]
-  for (const c of cards) levels[mastered(c) ? 0 : c.interval > 0 ? 1 : 2]++
+  const groups = { strong: 0, growing: 0, seed: 0, marked: 0 }
+  for (const k of Object.keys(s.cards)) groups[cardGroup(k)]++
+  const levels = [groups.strong, groups.growing, groups.seed]
+  const weekly = weekSamples()
+  const missed = weekMisses(weekly)
+  const assisted = weekly.filter(k => s.cards[k].weekCheck.result === 'hint').length
   const tested = dueToday()
   const independent = tested.filter((k) => !s.cards[k].dueTest.hint)
   const passed = independent.filter((k) => s.cards[k].dueTest.correct)
@@ -1583,30 +5738,37 @@ function stats() {
     ['repeat', '已复习', today.review || 0],
     [
       'clipboard-check',
-      '今日通过率',
+      '练习通过率',
       today.answers ? percent(today.correct, today.answers) + '%' : '—',
     ],
     ['flame', '连续打卡', streak(s.days) + ' 天'],
   ]
-  const total = cards.length
+  const active = cards.length - groups.marked
+  const total = active || 1
   return `${heading}
     <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
     <section class="panel retention">
       ${tested.length ? `<div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
-      <p>${independent.length ? '独立答对 ' + passed.length + ' / ' + independent.length + ' 词' : '本次均使用了提示'}${independent.length && tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
-        : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${dueList(s).length ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
-      <details><summary>如何统计？</summary><small>每个到期词只看今天第一次作答。</small>
+      <p>无提示答对 ${passed.length} / ${tested.length} 词${tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
+        : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${countDue() ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
+      ${weekly.length ? `<div class="row"><b>近 28 天 · 隔周首答</b>${missed.length ? btn('list gapMiss', '回顾 ' + missed.length + ' 词' + icon('chevron-right', 16), 'link') : ''}</div>
+        <p>无提示答对 ${weekly.length - missed.length} / ${weekly.length} 词${assisted ? ' · 用过提示 ' + assisted + ' 词' : ''}</p>`
+        : '<small>有间隔满 7 天的复习记录后，这里会显示隔周首答。</small>'}
+      <details><summary>如何统计？</summary><small>今天只看每个到期词的第一次拼写或填空。用过提示也计入总数。练习中查过本词、前题例句透露答案，或刚看完词卡就跨零点再答，都会影响独立回忆统计。答对仍记入今日正确次数。跨过到期时间或保留满 30 分钟的旧草稿不计首答。回练、自评和选择题不替代这次复习。</small>
+      <small>隔周首答要求原计划间隔至少 7 天，且距上次记录的作答满 168 小时。近 28 天每词只取最近一次符合条件的首答。普通浏览和站外学习没有计入。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
     </section>
     <div class="two insights">
-    <section class="panel memory"><div class="row"><h2>记忆掌握程度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
-    <div class="balance">
-    <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${cards.length ? 100 : 0}%"><div><b>${fmt(cards.length)}</b><small>已学词汇</small></div></div>
-    <div class="legend">${['已掌握', '巩固中', '待强化'].map((label, i) => `<button data-act="list ${['strong','growing','seed'][i]}"><i></i>${label}<b>${fmt(levels[i])}</b></button>`).join('')}</div>
-    </div><details><summary>掌握程度怎么算？</summary><small>跳过的熟词和复习间隔达到 21 天的词计为已掌握。需要当天再练的词计入待强化。</small></details></section>
-    <section class="panel calendar">${monthGrid()}</section>
     <section class="panel trends">${trendGraph()}</section>
     <section class="panel futureReviews">${forecast(cards)}</section>
+    <section class="panel memory"><div class="row"><h2>记忆进度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
+    <div class="balance">
+    <div class="donut" style="--known:${(100 * levels[0]) / total}%;--learning:${(100 * (levels[0] + levels[1])) / total}%;--total:${active ? 100 : 0}%"><div><b>${fmt(active)}</b><small>在学词汇</small></div></div>
+    <div class="legend">${['隔周答对', '巩固中', '待强化'].map((label, i) => `<button data-act="list ${['strong','growing','seed'][i]}"><i></i>${label}<b>${fmt(levels[i])}</b>${icon('chevron-right', 15)}</button>`).join('')}</div>
+    </div>
+    ${groups.marked ? btn('list marked', '手动标熟 ' + groups.marked + ' 词 · 未计入上图' + icon('chevron-right', 16), 'link') : ''}
+    <details><summary>如何分组？</summary><small>上次排期时隔周无提示答对，且下次间隔至少 21 天，归入「隔周答对」。错词、模糊词和短时回练词归入「待强化」，其他词仍在巩固。</small></details></section>
+    <section class="panel calendar">${monthGrid()}</section>
     <section class="panel bookTotals"><h2>各词库进度</h2>${Object.keys(books)
       .map((b) => {
         const n = studied(b).length
@@ -1620,34 +5782,163 @@ function stats() {
       .join('')}</section></div>
     <small>同一个词在不同词书里共享学习进度。</small>`
 }
-function quickPlan() {
+// A time budget is not available. Compare actual introductions + due reviews
+// on active days, excluding skipped cards, extra drills and days with no work.
+function recentPace(days, now) {
+  const workload = []
+  for (let i = 1; i <= 14; i++) {
+    const d = days[day(-i, now)]
+    const n = (d?.new || 0) + (d?.review || 0)
+    if (n) workload.push(n)
+  }
+  if (workload.length < 5) return
+  workload.sort((a,b) => a-b)
+  const left = Math.floor((workload.length - 1) / 2)
+  return Math.floor((workload[left] + workload[Math.floor(workload.length / 2)]) / 2)
+}
+// An animated exit keeps the page inert through a same-page redraw.
+// A queued close must leave any newer focus choice alone.
+function returnToPlan(trigger) {
+  if (!trigger) return
+  if (!modal.open) return trigger.focus({preventScroll:true})
+  const origin = page
+  afterDialogClose.push(() => {
+    if (!modal.open && !failed && !main.inert && page === origin &&
+        trigger.isConnected && document.activeElement === document.body)
+      trigger.focus({preventScroll:true})
+  })
+}
+let unbindPlan
+function suggestedTarget(pace,finished,dueNow,stock){
+  if(!Number.isFinite(pace)||!stock)return 0
+  // The goal covers new words for the entire day, including completed ones.
+  const learned=finished?.new||0
+  const budget=Math.floor(pace)-(finished?.review||0)-dueNow
+  const total=Math.min(200,learned+stock,budget)
+  return total>learned ? total : 0
+}
+function quickPlan(trigger) {
+  // Let showModal remember the launcher even when a touch or .click() did not focus it.
+  trigger?.focus({preventScroll:true})
   const group = (name, values, selected) => `<div class="planChoices">${values.map(n =>
     `<label><input type="radio" name="${name}" value="${n}" ${selected === n ? 'checked' : ''}><span>${n}</span></label>`
   ).join('')}</div>`
+  const fromHome = !!$('.todayGrid')
   show('调整计划', `<form id="quickPlan">
     <div class="row"><label for="dailyTarget">每天学多少新词</label>
       <div><input id="dailyTarget" aria-label="每日新词目标" name="goal" type="number" min="1" max="200" required value="${s.goal}"> 词</div>
     </div>
+    ${fromHome ? `<div class="homeGoalRange">
+      <input id="homeGoal" type="range" min="1" max="200" value="${s.goal}" aria-label="滑动调整每日新词目标">
+      <span aria-hidden="true">1</span><span aria-hidden="true">200 词</span>
+    </div>` : ''}
     ${group('preset', [10,20,30,50], s.goal)}
     <fieldset><legend>每组词数</legend>${group('batch', [5,10,20,30], s.batch)}</fieldset>
+    ${fromHome ? '<div class="homeGrouping"></div>' : ''}
     <output aria-live="polite"></output>
+    ${fromHome && !s.session ? '<button type="button" name="pacePlan" class="pacePlan" hidden></button>' : ''}
     ${s.session ? '<small>每组词数从下一组生效。</small>' : ''}
     <button class="primary wide">保存计划</button>
     ${btn('settings', '更多学习设置' + icon('chevron-right', 15), 'link wide')}
   </form>`, 'planDialog')
+  returnToPlan(trigger)
   const form = $('#quickPlan')
+  const now = Date.now()
+  const dueNow = countDue(now)
+  const pace = recentPace(s.days, now)
+  const finished = s.days[day(0, now)]
+  const done = (finished?.new || 0) + (finished?.review || 0)
+  // No valid daily target exceeds 200, including a paused group.
+  const unseen = fresh(200)
+  const suggestion = form.elements.pacePlan
+  const suggestedGoal = suggestedTarget(pace,finished,dueNow,unseen.length)
+  let lastPreview
+  const paused = fromHome && s.session?.mode === 'learn' ? s.session.items.slice(s.session.index) : []
+  const inBook = unseen.length < 200 && paused.length && s.session.book !== s.book ? new Set(unseen) : null
+  const tomorrow = new Date(day(1, now) + 'T00:00').getTime()
+  const nextDay = new Date(day(2, now) + 'T00:00').getTime()
+  const upcomingCount = Object.values(s.cards).filter(c =>
+    !c.skipped && c.due >= tomorrow && c.due < nextDay).length
   function preview(e) {
     const goal = form.elements.goal
+    const range = form.elements.homeGoal
     if (e?.target.name === 'preset') goal.value = form.elements.preset.value
-    if (e?.target === goal) {
+    if (range && e?.target === range) goal.value = range.value
+    if (e?.target === goal || (range && e?.target === range)) {
       for (const item of form.querySelectorAll('[name=preset]')) item.checked = item.value === goal.value
     }
-    const remaining = Math.max(0, Math.min(Number(goal.value) - (s.days[day()]?.new || 0), fresh().length))
+    const left = Math.max(0, Number(goal.value) - (s.days[day()]?.new || 0))
+    // Lowering the daily goal can trim the current set. Changing the batch
+    // affects following sets only. Shared words in a second book count once.
+    const pending = paused.slice(0, left).filter(item => !Object.hasOwn(s.cards, item.k))
+    const extra = inBook ? pending.filter(item => !inBook.has(item.k)).length : 0
+    const remaining = Math.min(left, unseen.length + extra)
+    const batch = Number(form.elements.batch.value)
+    const after = Math.max(0, remaining - pending.length)
+    const sets = Math.ceil(after / batch) + (pending.length ? 1 : 0)
+    const planText = remaining ? '新词还剩 ' + remaining + ' 个，约 ' + sets + ' 组。'
+      : left && fromHome ? '本书没有待学的新词。' : '今天没有待学的新词。'
+    const load = dueNow ? (fromHome && s.session ? '当前待复习 ' : '先复习 ') + dueNow + ' 词。' : ''
+    const future = upcomingCount ? '明天另有 ' + upcomingCount + ' 词到期。' : ''
+    const room = Math.max(0, (pace || 0) - done - dueNow)
+    let tip = ''
+    if (pace && remaining && remaining - room >= batch) {
+      tip = room >= batch ? '按近两周的节奏，可先学 ' + batch + ' 个新词。'
+        : dueNow ? '今天复习量较大，可以先只复习。' : '已接近平时的学习量，新词可以明天再学。'
+    }
     form.querySelector('output').textContent = !goal.validity.valid ? '每日目标可以设置为 1 到 200。'
-      : !remaining ? '今天没有待学的新词。'
-      : '今天还需学 ' + remaining + ' 词，约 ' + Math.ceil(remaining / Number(form.elements.batch.value)) + ' 组。'
+      : load + planText + future + tip
+    if (!range) return
+    const grouping = form.querySelector('.homeGrouping')
+    if(suggestion && suggestedGoal){
+      const applied=Number(goal.value)===suggestedGoal
+      suggestion.hidden=false
+      suggestion.setAttribute('aria-pressed',String(applied))
+      const label=applied ? '已选 '+suggestedGoal+' 个新词 · 保存后生效' :
+        '按近两周节奏试试 · 每天 '+suggestedGoal+' 个新词'
+      if(suggestion.textContent!==label)suggestion.textContent=label
+    }
+    if (!goal.validity.valid) {
+      grouping.replaceChildren()
+      lastPreview=undefined
+      return
+    }
+    range.value = goal.value
+    range.setAttribute('aria-valuetext', goal.value + ' 词')
+    range.style.setProperty('--homeRange', (Number(range.value) - 1) / 199 * 100 + '%')
+    const whole = Math.floor(after / batch)
+    const tail = after % batch
+    const groups = whole && sets > (pending.length ? 3 : 4)
+      ? [whole + ' 组 × ' + batch + ' 词']
+      : Array(whole).fill(batch + ' 词')
+    if (pending.length) groups.unshift('本组余 ' + pending.length + ' 词')
+    if (tail) groups.push((groups.length ? '末组 ' : '') + tail + ' 词')
+    const unavailable = left - remaining
+    const pieces = groups.map((text, i) =>
+      `<span style="--part:${i}" class="${tail && i === groups.length - 1 ? 'homeTail' : ''}">${text}</span>`
+    ).join('')
+    const nextPreview = (!left ? '<b>今天的新词目标已达成</b>' : pieces) +
+      (unavailable ? '<small>换书后还需学 ' + unavailable + ' 个新词</small>' : '')
+    if(lastPreview!==nextPreview){
+      grouping.innerHTML=nextPreview
+      lastPreview=nextPreview
+    }
   }
+  // The optional recommendation only changes this form. Saving and adjusting
+  // a current batch still go through the existing explicit submit action.
+  function tryPace(){
+    if(!suggestedGoal || s.session)return
+    const goal=form.elements.goal
+    goal.value=String(suggestedGoal)
+    preview({target:goal})
+  }
+  suggestion?.addEventListener('click',tryPace)
   form.addEventListener('input', preview)
+  unbindPlan = () => {
+    suggestion?.removeEventListener('click',tryPace)
+    form.removeEventListener('input', preview)
+    unbindPlan = undefined
+  }
   preview()
 }
 // Keep separate tentative choices when the OS populates its voice list late.
@@ -1746,6 +6037,7 @@ function settings() {
     <label>外观<select name="appearance">${option('system', '跟随系统', displayMode())}${option('light', '浅色', displayMode())}${option('dark', '深色', displayMode())}</select></label>
     <label>界面动效<select name="wind">${option('system', '跟随系统', windMode)}${option('full', '完整动效', windMode)}${option('quiet', '减少动效', windMode)}</select></label>
     ${Object.hasOwn(nav, page) ? '<button type="button" data-act="runTour" class="link">' + icon('play', 16) + '预览完整动效</button>' : ''}
+    ${YajiBuddy.picker()}
     <fieldset><legend>学习计划</legend>
     <label>每日新词目标<input name="goal" type="number" min="1" max="200" value="${s.goal}" required></label>
     <label>每组词数<select name="batch">${[5, 10, 20, 30].map((n) => option(n, n + ' 个', s.batch)).join('')}</select></label>
@@ -1769,10 +6061,11 @@ function settings() {
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
     </fieldset>
     <button class="primary wide">保存设置</button></form>
-    ${web ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册', 'sub wide') : ''}
+    ${useAccounts ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册', 'sub wide') : ''}
     <h2 class="section">备份与迁移</h2>
-    <small>${!web ? '独立版记录保存在当前浏览器，换设备前请导出备份。' : cloud.signedIn ? '如需恢复游客备份，请先退出账号。' : '换设备前，请登录同步或导出备份。'}</small>
+    <small>${!useAccounts ? '独立版记录保存在当前浏览器，换设备前请导出备份。' : cloud.signedIn ? '如需恢复游客备份，请先退出账号。' : '换设备前，请登录同步或导出备份。'}</small>
     <div class="two wide">${btn('export', icon('download', 17) + '导出备份', 'sub')}${cloud.signedIn ? btn('cloud', '云端快照', 'sub') : btn('import', icon('upload', 17) + '导入恢复', 'sub')}</div>
+    <small>英语期末进度需在期末词本内单独导出和导入。</small>
     <input id="backup" hidden type="file" accept=".json,application/json">
     <h2 class="section">离线收听</h2>
     ${web ? '<small>平时按需加载，听过的内容会尽量保存在这台设备上。下载全词库前请预留空间，建议使用无线网络。</small><small class="packSize"></small>' : ''}
@@ -1796,16 +6089,21 @@ function sources() {
 // Keep unsubmitted text in this tab. Bind the owner at boot so an identity
 // change in a different tab can never redirect a pending draft to that user.
 let addDraft = '', draftKey = '', tabSaved = false
+let addDraftVersion = 0, addOwner
+function sameDraftOwner() {
+  return !!addOwner && addOwner === (web && cloud.signedIn ? offlineIdentity()?.id : 'guest')
+}
 function readAddDraft() {
-  const owner = web && cloud.signedIn ? offlineIdentity()?.id : 'guest'
-  if (!owner) return
-  draftKey = 'yaji:add:v1:' + location.pathname + ':' + owner
+  addOwner = web && cloud.signedIn ? offlineIdentity()?.id : 'guest'
+  if (!addOwner) return
+  draftKey = 'yaji:add:v1:' + location.pathname + ':' + addOwner
   try {
     addDraft = sessionStorage.getItem(draftKey) || ''
     tabSaved = true
   } catch {}
 }
 function saveAddDraft(text) {
+  addDraftVersion++
   addDraft = text
   if (!draftKey) return
   try {
@@ -1823,61 +6121,236 @@ function draftHint(resumed) {
   if (!tabSaved) return '已暂存，刷新页面后会丢失'
   return resumed ? '已恢复这个标签页的草稿' : '草稿保留到关闭这个标签页'
 }
+// One plan powers both the preview and the commit. No partial writes.
+function planAdditions(text, dictionary, custom, approvals = new Map(), lesson = null) {
+  // Keep the prompt and distractors of each unanswered question stable.
+  const queued = new Set()
+  if (lesson) {
+    for (const item of lesson.items.slice(lesson.index + (lesson.feedback ? 1 : 0))) {
+      queued.add(item.k)
+      for (const key of item.choices || []) queued.add(key)
+    }
+  }
+  const first = new Map(), entries = [], issues = [], items = []
+  let blank = 0, duplicate = 0, kept = 0, updates = 0, aliases = 0
+  let offset = 0, number = 0
+  for (const line of text.split('\n')) {
+    const row = {number:++number, start:offset, end:offset + line.length}
+    offset += line.length + 1
+    if (!line.trim()) {
+      if (line || offset <= text.length) blank++
+      continue
+    }
+    const sep = line.search(/[,\t，]/)
+    const w = (sep < 0 ? line : line.slice(0,sep)).trim()
+    const input = sep < 0 ? '' : line.slice(sep+1).trim()
+    const key = canonical(w.toLowerCase())
+    row.word = w.length > 80 ? w.slice(0,80) + '…' : w
+    row.key = key
+    const fail = (why, fix) => {
+      row.why = why
+      row.fix = fix
+      issues.push(row)
+    }
+    if (!/^[a-z][a-z .'-]{0,79}$/.test(key) || key === 'constructor') {
+      fail('请检查英文拼写，最长 80 个字符')
+      continue
+    }
+    if (key !== w.toLowerCase()) {
+      row.word += ' → ' + key
+      aliases++
+    }
+    const builtIn = Object.hasOwn(dictionary,key) && dictionary[key]
+    const prior = Object.hasOwn(custom,key) && custom[key]
+    if (builtIn && prior && prior.zh !== builtIn.zh) row.archived = prior.zh
+    const zh = input || builtIn?.zh || prior?.zh
+    if (!zh) {
+      fail('请在单词后加逗号和中文释义')
+      continue
+    }
+    if (zh.length > 500) {
+      fail('请把释义缩短到 500 字以内')
+      continue
+    }
+    row.zh = zh
+    if (builtIn && input && input !== builtIn.zh) {
+      row.old = builtIn.zh
+      fail('词库释义不同，自填内容可另存到笔记', 'builtin')
+      continue
+    }
+    const other = first.get(key)
+    if (other) {
+      if (other.zh !== zh) {
+        row.old = other.zh
+        fail('与第 ' + other.number + ' 行释义不同，请只保留一个版本')
+      } else {
+        duplicate++
+        row.label = '同第 ' + other.number + ' 行'
+        items.push(row)
+      }
+      continue
+    }
+    first.set(key,row)
+    if (prior && !builtIn && prior.zh !== zh) {
+      if (queued.has(key)) {
+        fail('本组练习还在使用这个词，请答完再改释义')
+        continue
+      }
+      row.old = prior.zh
+      const grant = approvals.get(key)
+      if (grant?.before !== prior.zh || grant.after !== zh) {
+        fail('已有释义与输入不同', 'replace')
+        continue
+      }
+      row.label = '待修改'
+      row.fix = 'undo'
+      updates++
+    } else if (prior) {
+      kept++
+      row.label = '已有'
+      items.push(row)
+      continue
+    } else row.label = builtIn ? '词库' : '自建'
+    entries.push([key, {w: prior?.w || builtIn?.w || w, zh}])
+    items.push(row)
+  }
+  return {entries, issues, items, blank, duplicate, kept, updates, aliases}
+}
+
+function locateAddition(input, row) {
+  input.focus({preventScroll:true})
+  input.setSelectionRange(row.start,row.end)
+  if (input.scrollHeight > input.clientHeight) {
+    const prefix = input.cloneNode(false)
+    prefix.setAttribute('aria-hidden', 'true')
+    prefix.className = 'draftMeasure'
+    prefix.style.width = input.clientWidth + 'px'
+    prefix.value = input.value.slice(0,row.start) + 'x'
+    input.parentNode.append(prefix)
+    input.scrollTop = prefix.scrollHeight - input.clientHeight/2
+    prefix.remove()
+  }
+  input.scrollIntoView({block:'nearest'})
+}
+
+const addSessions = new WeakMap()
 function add() {
+  if (!sameDraftOwner()) return notify('账号已变化，请刷新页面')
   show(
     '添加到自定义单词本',
     `<form id="add" autocomplete="off">
-      <small>每行一个英文单词。自建词用逗号或制表符隔开释义，重复词会合并。</small>
-      <textarea aria-label="单词和释义" aria-describedby="draftHint" autocapitalize="off" spellcheck="false" placeholder="achieve&#10;serendipity,意外的美好发现" required></textarea>
-      <small id="draftHint" role="status">${draftHint(true)}</small>
-      <button class="primary wide">添加单词</button></form>`,
+      <small>每行一个英文单词。自建词后加逗号或制表符，再写释义。</small>
+      <textarea aria-label="单词和释义" aria-describedby="draftHint addSummary" autocapitalize="off" spellcheck="false" placeholder="achieve&#10;serendipity,意外的美好发现" required></textarea>
+      <small id="draftHint" role="status"></small>
+      <section id="wordPreview" aria-label="添加预览">
+        <div id="addSummary" role="status" aria-atomic="true"></div>
+        <div id="addRows"></div>
+      </section>
+      <button class="primary wide" type="submit">添加单词</button>
+    </form>`,
   )
-  $('#add textarea').value = addDraft
+  const form = $('#add'), input = form.querySelector('textarea'), list = $('#addRows')
+  const session = {approvals:new Map(), page:0}
+  addSessions.set(form, session)
+  input.value = addDraft
+  const pageSize = 3
+  function render(resumed = false) {
+    if (!form.isConnected || !sameDraftOwner()) return
+    const plan = planAdditions(input.value, dict, s.custom, session.approvals, s.session)
+    // An edit to either meaning invalidates permission to replace it.
+    if (session.approvals.size) {
+      const valid = new Set(plan.items.filter(row => row.fix === 'undo').map(row => row.key))
+      for (const key of session.approvals.keys()) if (!valid.has(key)) session.approvals.delete(key)
+    }
+    const {entries,issues,items,blank,duplicate,kept,updates,aliases} = plan
+    const all = [...issues,...items], added = entries.length - updates
+    if (issues.length) input.setAttribute('aria-invalid','true')
+    else input.removeAttribute('aria-invalid')
+    $('#draftHint').textContent = draftHint(resumed)
+    $('#addSummary').textContent = [
+      issues.length && issues.length+' 行需处理', added && '新增 '+added, updates && '修改 '+updates,
+      kept && '已有 '+kept, duplicate && '重复 '+duplicate, aliases && '旧拼写 '+aliases,
+      blank && '空行 '+blank
+    ].filter(Boolean).join(' · ')
+    const submit = form.querySelector('.primary')
+    submit.textContent = issues.length ? '定位第 '+issues[0].number+' 行' :
+      updates ? '确认保存 · 修改 '+updates+' 个词' : added ? '添加 '+added+' 个词' :
+      kept ? '已在词本中' : '添加单词'
+    submit.disabled = !issues.length && !entries.length
+    const pages = Math.ceil(all.length / pageSize)
+    session.page = Math.max(0, Math.min(session.page, pages-1))
+    const start = session.page*pageSize
+    const shown = all.slice(start, start+pageSize)
+    const action = (cmd, label) => '<button type="button" data-edit="'+cmd+'">'+label+'</button>'
+    const labels = {builtin:'用词库释义',replace:'采用新释义',undo:'撤销修改'}
+    list.innerHTML = shown.map(row => {
+      const problem = row.why || row.fix
+      const archived = row.archived ? '<small>保留原记录　'+esc(row.archived)+'（学习时使用词库释义）</small>' : ''
+      const old = row.old ? '<small>'+(row.fix==='builtin'?'词库':'原释义')+'　'+esc(row.old)+'</small>' : ''
+      const detail = row.zh ? '<small>'+(problem?'输入　':'')+esc(row.zh)+'</small>' : ''
+      return '<div class="addRow'+(row.why?' addIssue':'')+'"><div><b lang="en">'+esc(row.word || '—')+
+        '</b><span>'+esc(row.label || row.why)+'</span>'+old+detail+archived+'</div><div class="addTools">'+
+        action('locate','第 '+row.number+' 行')+(row.fix?action(row.fix,labels[row.fix]):'')+'</div></div>'
+    }).join('') + (pages > 1 ? '<div class="addPages">'+(session.page?action('prev','上一页'):'<i></i>')+
+      '<small>'+(session.page+1)+' / '+pages+'</small>'+(session.page+1<pages?action('next','下一页'):'<i></i>')+'</div>' : '')
+    list.onclick = e => {
+      const command = e.target.closest('button')?.dataset.edit
+      if (!command || !form.isConnected || !sameDraftOwner()) return
+      if (command==='next'||command==='prev') {
+        session.page += command==='next' ? 1 : -1
+        render()
+        list.querySelector('[data-edit=locate]')?.focus()
+        return
+      }
+      const row = shown[Array.from(list.children).indexOf(e.target.closest('.addRow'))]
+      if (!row) return
+      if (command==='locate') return locateAddition(input,row)
+      if (command==='builtin') {
+        input.setRangeText(row.key,row.start,row.end,'select')
+        saveAddDraft(input.value)
+      } else if (command==='replace') session.approvals.set(row.key,{before:row.old,after:row.zh})
+      else if (command==='undo') session.approvals.delete(row.key)
+      session.page = 0
+      render()
+      list.querySelector('[data-edit=locate]')?.focus({preventScroll:true})
+    }
+  }
+  session.render = render
+  input.addEventListener('input', () => {
+    if (!sameDraftOwner()) return
+    saveAddDraft(input.value)
+    session.page = 0
+    render()
+  })
+  render(true)
 }
 function addWords(text) {
-  const rows = text.split(/\r?\n/)
-  const entries = []
-  for (const [index, line] of rows.entries()) {
-    if (!line.trim()) continue
-    const [raw, ...rest] = line.split(/[,\t，]/)
-    const w = raw.trim(),
-      k = canonical(w.toLowerCase()),
-      zh = rest.join('，').trim()
-    const hint =
-      !/^[a-z][a-z .'-]{0,79}$/.test(k) || k === 'constructor' ? '请检查英文拼写'
-        : !Object.hasOwn(dict, k) && !zh ? '自建词需要中文释义'
-        : zh.length > 500 ? '释义请控制在 500 字内'
-        : ''
-    if (hint) {
-      const input = $('#add textarea')
-      $('#draftHint').textContent = '第 ' + (index + 1) + ' 行 · ' + hint
-      input.setAttribute('aria-invalid', 'true')
-      const offset = rows.slice(0, index).join('\n').length + (index ? 1 : 0)
-      input.focus()
-      input.setSelectionRange(offset, offset + line.length)
-      // setSelectionRange alone can leave a bad line offscreen. Measure the
-      // wrapped prefix with the same font and content width, preserving undo.
-      if (input.scrollHeight > input.clientHeight) {
-        const prefix = input.cloneNode(false)
-        prefix.setAttribute('aria-hidden', 'true')
-        prefix.className = 'draftMeasure'
-        prefix.style.width = input.clientWidth + 'px'
-        prefix.value = text.slice(0, offset) + 'x'
-        input.parentNode.append(prefix)
-        input.scrollTop = prefix.scrollHeight - input.clientHeight / 2
-        prefix.remove()
-      }
-      return
-    }
-    entries.push([k, { w: dict[k]?.w || w, zh: dict[k]?.zh || zh }])
+  const form = $('#add')
+  const session = addSessions.get(form)
+  if (!session || session.saving || !modal.open || modal.inert || failed || !sameDraftOwner()) return
+  const {entries,issues,updates} = planAdditions(text, dict, s.custom, session.approvals, s.session)
+  if (issues.length) {
+    session.page = 0
+    session.render()
+    return locateAddition(form.querySelector('textarea'),issues[0])
   }
-  if (!entries.length) return notify('请填写英文单词')
-  if (!allowFirstEdit()) return
-  Object.assign(s.custom, Object.fromEntries(entries))
-  persist(() => {
-    if (addDraft === text) saveAddDraft('')
-    notify('已保存到自定义单词本')
-  })
+  if (!entries.length || !allowFirstEdit() || !sameDraftOwner()) return
+  session.saving = true
+  const version = addDraftVersion
+  // A transaction may throw before the ordinary asynchronous error path.
+  // Stage the new words and writer metadata until the write is queued.
+  const candidate = {...s, custom: {...s.custom, ...Object.fromEntries(entries)}}
+  try {
+    persist(() => {
+      if (addDraftVersion === version && addDraft === text && sameDraftOwner()) saveAddDraft('')
+      notify(updates ? '已保存到自定义单词本，修改 '+updates+' 个词' : '已保存到自定义单词本')
+    }, candidate)
+  } catch {
+    session.saving = false
+    return notify('暂时无法写入，请保留草稿并重试')
+  }
+  if (failed) return
+  Object.assign(s, candidate)
   go('library')
 }
 function removable(k) {
@@ -1890,27 +6363,68 @@ function removable(k) {
   }
   return true
 }
-function removeWord(k) {
+// Commit synchronously. Only the visible neighbours move, and the next
+// keyboard target is the word itself, never another destructive action.
+function refreshAfterRemoval(trigger) {
+  const list = $('#results')
+  const row = trigger.closest('.result')
+  if (!row || !list?.contains(row)) return results()
+  const original = Array.from(list.querySelectorAll('.result'))
+  const index = original.indexOf(row)
+  const offset = modal.scrollTop
+  const height = reduceMotion.matches ? 0 : row.offsetHeight
+  results()
+  const rows = list.querySelectorAll('.result')
+  const target = rows[index] || rows[index - 1]
+  const next = target?.querySelector('button') || $('#query')
+  function restoreFocus() {
+    if (modal.open && next?.isConnected) next.focus({preventScroll:true})
+  }
+  const closing = modal.querySelector('dialog.removeWord[open]')
+  if (closing) closing.addEventListener('close', restoreFocus, {once:true})
+  else restoreFocus()
+  if (height) {
+    const delta = height + modal.scrollTop - offset
+    const edge = modal.getBoundingClientRect().bottom
+    const moving = []
+    for (let i = index; i < rows.length; i++) {
+      if (rows[i].getBoundingClientRect().top >= edge) break
+      moving.push(rows[i])
+    }
+    for (const item of moving) {
+      tide.animate(item, [{translate:'0 ' + delta + 'px', opacity:.5}, {translate:'none', opacity:1}], 195)
+    }
+    if (!moving.length) tide.animate(target || list, [{opacity:.5}, {opacity:1}], 180)
+  }
+}
+function removeWord(k, trigger) {
   if (!removable(k)) return
   const entry = s.custom[k]
   function remove() {
     if (s.custom[k] !== entry || !removable(k)) return
     delete s.custom[k]
     persist()
-    results()
+    refreshAfterRemoval(trigger)
+    notify(Object.hasOwn(dict, k) ? '已移出自定义本' : '已删除自建词')
     if (page === 'library') main.innerHTML = library()
-    if (page === 'stats') main.innerHTML = stats()
+    if (page === 'stats') {
+      main.innerHTML = stats()
+      connectStats()
+    }
     if (page === 'home') main.innerHTML = home()
-    modal.querySelector('.modalTitle .icon')?.focus({ preventScroll: true })
   }
-  // Built-in words can always be collected again. A custom definition cannot.
-  if (Object.hasOwn(dict, k)) return remove()
+  const builtIn = Object.hasOwn(dict, k)
+  if (builtIn && entry.zh === dict[k].zh) return remove()
   const ask = document.createElement('dialog')
   ask.className = 'removeWord'
   ask.setAttribute('aria-labelledby', 'removeWordTitle')
   ask.setAttribute('aria-describedby', 'removeWarning')
-  ask.innerHTML = `<h2 id="removeWordTitle">删除自建词？</h2>
-    <p id="removeWarning">删除后，<strong lang="en">${esc(entry.w)}</strong> 和你填写的释义都无法恢复。</p>
+  const label = `<strong lang="en">${esc(entry.w)}</strong>`
+  const warning = builtIn
+    ? `移出后，${label} 的个人释义将被删除。词典释义、笔记和学习记录会保留。`
+    : `删除后，${label} 和你填写的释义都无法恢复。`
+  ask.innerHTML = `<h2 id="removeWordTitle">${builtIn ? '移出单词本并删除个人释义？' : '删除自建词？'}</h2>
+    <p id="removeWarning">${warning}</p>
     <div><button type="button" class="danger">确认删除</button><button type="button" class="sub" autofocus>保留</button></div>`
   modal.append(ask)
   tide.prepareDialog(ask)
@@ -1939,22 +6453,96 @@ function exportData() {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 }
 let backup
+let replacing = false
+modal.addEventListener('cancel', event => {
+  if (replacing) event.preventDefault()
+})
+
+function restoreSummary(here, file) {
+  const rows = [
+    ['已学词', x=>Object.keys(x.cards).length], ['收藏', x=>x.stars.length],
+    ['笔记', x=>Object.keys(x.notes).length], ['自建词', x=>Object.keys(x.custom).length],
+    ['练习天数', x=>Object.keys(x.days).length],
+    ['本组进度', x=>x.session ? (x.session.index+1)+' / '+x.session.items.length : '无']
+  ]
+  const missing = Object.keys(here.cards).filter(k=>!Object.hasOwn(file.cards,k)).length
+  const notes = Object.keys(here.notes).filter(k=>here.notes[k]!==file.notes[k]).length
+  const custom = Object.keys(here.custom).filter(k=>here.custom[k].zh!==file.custom[k]?.zh).length
+  const inFile = new Set(file.stars)
+  const stars = here.stars.filter(k=>!inFile.has(k)).length
+  const risks = [missing && '备份缺少 '+missing+' 个已学词的记录', notes && notes+' 条笔记会变化或消失',
+    custom && custom+' 个自建词的释义会变化或消失', stars && stars+' 个词会移出收藏',
+    here.session?.draft && here.session.draft!==file.session?.draft && '当前输入草稿会被替换'].filter(Boolean)
+  return '<table class="backupCompare"><thead><tr><th>常规词书</th><th>本机</th><th>备份</th></tr></thead><tbody>'+
+    rows.map(([label,get])=>'<tr><th scope="row">'+label+'</th><td>'+esc(get(here))+'</td><td>'+esc(get(file))+'</td></tr>').join('')+
+    '</tbody></table>'+(risks.length ? '<p class="backupCaution">'+risks.join('，')+'。</p>' : '')+
+    '<p>恢复会替换常规词书的学习进度、词夹和设置。英语期末单独保存，不受影响。</p>'+
+    btn('export',icon('download',17)+'先导出本机记录','sub wide')+
+    btn('confirm','确认替换','danger wide')+btn('close','取消','link wide')
+}
+function confirmRestore() {
+  if (!backup || !modal.open || modal.inert || cloud.signedIn || failed) return
+  const replacement = backup
+  backup = null
+  replacement.revision = s.revision
+  // Keep the current lesson until IndexedDB commits the replacement.
+  replacing = true
+  modal.inert = true
+  notify('正在恢复学习进度…')
+  persist(() => {
+    replacing = false
+    modal.inert = false
+    s = replacement
+    go('home')
+    notify('已恢复学习进度')
+  }, replacement)
+}
+
 async function restore(file) {
   if (!file || cloud.signedIn) return
+  // The network and file read may both outlive this settings dialog.
+  const input = $('#backup')
+  const id = ++actionId
+  const currentImport = () => id === actionId && !cloud.signedIn && !failed &&
+    modal.open && !modal.inert && input?.isConnected && $('#backup') === input
+  if (!currentImport()) return
+  input.value = '' // Allow retrying the same file after a network failure.
   try {
     await completeVocabulary('high')
   } catch {
-    notify('词库尚未载入，请联网后再试')
+    if (currentImport()) notify('词库尚未载入，请联网后再试')
     return
   }
+  if (!currentImport()) return
   try {
-    backup = validate(JSON.parse(await file.text()), dict)
-    show(
-      '确认恢复',
-      `<p>备份内有 ${Object.keys(backup.cards).length} 个已学词、${Object.keys(backup.notes).length} 条笔记。恢复将替换当前浏览器内的全部学习记录、词夹与设置。</p>${btn('confirm', '确认替换', 'danger wide')}${btn('close', '取消', 'sub wide')}`,
-    )
+    const source = await file.text()
+    if (!currentImport()) return
+    const parsed = JSON.parse(source)
+    if (parsed?.book==='yaji-est-1') return notify('这是期末进度，请在「英语期末」底部导入')
+    // validate() migrates old spellings in place. Compare the original text
+    // before offering replacement so a conflict never discards a note silently.
+    const oldNotes = { ...parsed?.notes }, oldWords = { ...parsed?.custom }
+    const oldCards = { ...parsed?.cards }
+    const candidate = validate(parsed, dict)
+    for (const key of new Set([...Object.keys(oldNotes),...Object.keys(oldWords),...Object.keys(oldCards)])) {
+      const target=canonical(key)
+      if (key===target || !Object.hasOwn(dict,target)) continue
+      if (Object.hasOwn(oldCards,key) && Object.hasOwn(oldCards,target)) {
+        backup=null
+        return notify('已停止导入。请保留原件，在副本中核对 '+key+' 和 '+target+' 的两份学习进度')
+      }
+      const noteLost=oldNotes[key] && oldNotes[key]!==candidate.notes[target]
+      const meaningLost=oldWords[key] && oldWords[key].zh!==candidate.custom[target]?.zh
+      if (noteLost || meaningLost) {
+        backup=null
+        return notify('已停止导入。请保留原备份，在副本中核对 '+key+' 和 '+target+' 的'+
+          (noteLost && meaningLost?'笔记与释义':noteLost?'笔记':'自建释义'))
+      }
+    }
+    backup = candidate
+    show('确认恢复', restoreSummary(s, backup))
   } catch {
-    notify('备份格式或数据无效，未覆盖当前进度')
+    if (currentImport()) notify('备份格式或数据无效，未覆盖当前进度')
   }
 }
 // The indexes are fixed for the lifetime of this page. Cache contents can change.
@@ -1986,6 +6574,19 @@ async function speechPacks() {
 }
 let localSpeech = false
 let removingAudio = false
+let audioClears
+// A second tab may have its own copy of an already deleted recording.
+if (web && window.BroadcastChannel) {
+  try {
+    audioClears = new BroadcastChannel('vocabulary-garden:' + new URL('./', location.href).href + ':audio-v1')
+    audioClears.onmessage = ({ data }) => {
+      if (data === 'cleared') {
+        silence()
+        clearReplay()
+      }
+    }
+  } catch {} // Local cleanup still works in storage-restricted contexts.
+}
 function downloadControls() {
   const pause = $('[data-act="pauseDownload"]')
   const remove = $('[data-act="removeAudio"]')
@@ -2092,6 +6693,8 @@ async function download() {
   notify(offline)
   showDownloadStatus(offline).catch(() => {})
 }
+// Per-tab sentence speed. False retains the normal speed, including
+// the original single-tap shortcut between 0.8× and normal.
 let slowLine = false
 
 function voiceChoice(accent) {
@@ -2127,12 +6730,143 @@ function refreshDeviceVoices() {
 }
 window.speechSynthesis?.addEventListener?.('voiceschanged', refreshDeviceVoices)
 
-function play(k, accent = s.accent, example = null, preview = false) {
+// Keep a temporary accent on the visible card, outside account and session data.
+function cardAccent() {
+  return main.querySelector('.pron')?.dataset.accent
+}
+function setCardAccent(host, key, accent) {
+  if (!accent) return
+  const row = host.querySelector('.pron')
+  if (!row) return
+  row.dataset.accent = accent
+  for (const button of row.querySelectorAll('button'))
+    button.classList.toggle('preferred', button.dataset.act === 'sound ' + accent + ' ' + key)
+  for (const el of host.querySelectorAll('.example')) {
+    if (el.querySelector('.listenLine')?.dataset.act !== 'line ' + key) continue
+    el.dataset.accent = accent
+    el.dataset.playback = 'idle'
+    el.querySelector('progress').value = 0
+    el.querySelector('.listenLine span').textContent = '听整句'
+    el.querySelector('.lineStatus').textContent = accents[accent] + '音 · 听整句'
+  }
+}
+// Ephemeral phrase playback for dictation. Never use the learner's
+// draft as speech input, display a headword, or count a lesson hint.
+function playDictation(k, accent, rate, onStatus, onProgress, sequence) {
+  const owner = s
+  const visible = () => modal.open && !modal.inert && !document.hidden &&
+    !failed && s === owner && sameDraftOwner()
+  if (!visible() || !Object.hasOwn(dict, k) || !dict[k].ex?.[0] ||
+      !['us','gb'].includes(accent) || ![0.75,1,1.25].includes(rate)) {
+    onStatus('error')
+    return () => {}
+  }
+  let live = true, actual = rate
+  const observer = new MutationObserver(() => { if (!visible()) stop() })
+  // Close during the exit animation, before the native close event.
+  observer.observe(modal, {attributes:true, attributeFilter:['open','inert']})
+  // Only file/network media has a continuous progress clock. Speech
+  // synthesis can go from start to end without any intermediate events.
+  // Use one timer, moving the deadline only when media actually advances.
+  let clockTimer=null, advancedAt=0, highWater=-1, stalled=false
+  function clearClock() {
+    if (clockTimer!==null) clearTimeout(clockTimer)
+    clockTimer=null
+  }
+  function checkClock() {
+    clockTimer=null
+    if (!live) return
+    if (!visible()) return stop()
+    const late=performance.now()-advancedAt
+    if (late>=6000) return interrupted()
+    if (late>=650 && !stalled) {
+      stalled=true
+      onStatus('buffering',actual)
+    }
+    if (live) clockTimer=setTimeout(checkClock,Math.max(1,(stalled?6000:650)-late))
+  }
+  function interrupted() {
+    if (!live) return
+    stop()
+    if (visible()) onStatus('interrupted',actual)
+  }
+  function moved(fraction) {
+    if (!live) return
+    if (Number.isFinite(fraction) && fraction>highWater) {
+      highWater=fraction
+      advancedAt=performance.now()
+      if (stalled) {
+        stalled=false
+        clearClock()
+        clockTimer=setTimeout(checkClock,650)
+        onStatus('playing',actual)
+      }
+    }
+    if (live) onProgress(fraction)
+  }
+  function stop() {
+    if (!live) return
+    live = false
+    clearClock()
+    observer.disconnect()
+    silence()
+  }
+  function report(state,source) {
+    if (!live) return
+    if (state === 'playing') {
+      if (!visible()) return stop()
+      if (onProgress && source && source!=='设备本地语音' && clockTimer===null) {
+        advancedAt=performance.now()
+        clockTimer=setTimeout(checkClock,650)
+      }
+      if (!stalled) onStatus('playing', actual)
+    } else if (state === 'paused') {
+      // An operating system interruption must not skip ahead to a new pass.
+      interrupted()
+    } else if (state === 'idle' || state === 'ended' || state === 'error') {
+      live = false
+      clearClock()
+      observer.disconnect()
+      // The global blur handler calls silence() before the dialog listener.
+      // Its idle event is a cancellation, never a failed recording.
+      if (visible()) onStatus(state==='error' && source==='NotAllowedError'?'gesture':state)
+    }
+  }
+  speak(k, dict[k].ex[0], {accent, voice:s.voice, deviceVoice:voiceChoice(accent)}, report, {
+    phrase:true, speed:rate, sequence, onRateFallback:value=>{ actual = value },
+    progress:onProgress && moved,
+  }).catch(() => report('error'))
+  stop.setRate = value => {
+    if (!live || !visible() || ![.75,1,1.25].includes(value)) return false
+    // changeSpeechRate can report a fallback synchronously.
+    actual = value
+    return changeSpeechRate(k, value)
+  }
+  return stop
+}
+
+function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, example = null, preview = false) {
+  if (echoRun && echoRun.example !== example) endEcho(echoRun, true)
+  if (!preview && modal.open) noteHelp(k)
   const phrase = !!example
+  const listener = example?.classList?.contains('earPrompt') ? current() : null
   const host = modal.open ? modal : main
   const quiz = !modal.open && page === 'study' && historyIndex === null && !answer && current().type === 'listen'
   const label = example?.querySelector('.listenLine span')
   const progress = example?.querySelector('progress')
+  const rehearsal = example?.querySelector('.echoToggle')
+  const card = example?.closest?.(listener ? '.wordSide' : '.dailyCard')
+  if (card) {
+    card.querySelector('.wordStatus').textContent = ''
+    card.querySelector('.pron').dataset.playback = 'idle'
+    if (card.classList.contains('revealed') && !echoRun?.automatic) {
+      const meter = example.querySelector('.sentenceMeter')
+      if (meter.getBoundingClientRect().bottom > card.querySelector('.paper').getBoundingClientRect().bottom)
+        meter.scrollIntoView({block:'nearest', inline:'nearest'})
+    }
+  }
+  let heard = 0, since = null
+  if (example) delete example.dataset.restartPace
   const status = example?.querySelector('.lineStatus') || host.querySelector('.wordStatus')
   const target = preview ? host.querySelector(phrase ? '[data-act="audition sentence"]' : '[data-act="audition"]') :
     example || host.querySelector('.pron') || host.querySelector('.speaker')
@@ -2143,12 +6877,19 @@ function play(k, accent = s.accent, example = null, preview = false) {
     if (progress?.isConnected && (!progress.hasAttribute('value') || progress.value !== value)) progress.value = value
   }
   const update = (state, source, value) => {
+    if (state === 'playing' && listener && example.isConnected) markContext(listener)
+    if (rehearsal) {
+      const now = performance.now()
+      if (since !== null) heard += now - since
+      since = state === 'playing' ? now : null
+    }
     const active = ['loading', 'playing', 'paused'].includes(state)
     document.body.classList.toggle('listening', state === 'playing')
     YajiBuddy.voice(state === 'playing')
     if (target) target.dataset.playback = state
     if (label) {
-      label.textContent = { idle: '听整句', loading: '加载中', buffering: '暂停', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
+      label.textContent = { idle: '听整句', loading: '加载中，可停止', buffering: '暂停', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
+      if (rehearsal && state === 'loading') label.textContent = '加载中'
       if (source === '设备本地语音' && active) progress.removeAttribute('value')
       else if (Number.isFinite(value)) paintProgress(value)
       else if (state === 'idle' || state === 'error' || state === 'loading') paintProgress(0)
@@ -2164,15 +6905,190 @@ function play(k, accent = s.accent, example = null, preview = false) {
       ended: name + '已播完',
       error,
     }[state]
+    if (echoRun?.example === example && rehearsal) {
+      if (state === 'ended') return echoGap(echoRun, heard)
+      if (state === 'playing') echoRun.automatic = false
+      // A browser may need a new gesture for the next clip. Keep the
+      // pending round, and wait for one deliberate tap before retrying.
+      if (state === 'error' && echoRun.automatic) {
+        echoRun.automatic = false
+        label.textContent = '继续'
+        status.textContent = '点继续，听第 ' + echoRun.round + ' 遍'
+        return
+      }
+      if (state === 'error' || (state === 'idle' && !echoRun.restarting)) endEcho(echoRun)
+    }
     if (status) {
       if (status.textContent !== message) status.textContent = message
     } else if (state === 'error') notify(message)
   }
   const voice = preview ? $('#settings [name=voice]').value : s.voice
   speak(k, text, { accent, voice, deviceVoice }, update, {
-    phrase, quiz, builtin: Object.hasOwn(dict, k), speed: phrase && !preview && slowLine ? 0.8 : 1,
+    phrase, quiz, builtin: Object.hasOwn(dict, k), speed: phrase && !preview ? slowLine || 1 : 1,
+    onRateFallback: phrase && !preview ? setSentenceRate : undefined,
     progress: progress ? paintProgress : undefined,
   })
+}
+
+function setSentenceRate(rate) {
+  slowLine = rate === 1 ? false : rate
+  const label = (slowLine || '1.0') + '×'
+  document.querySelectorAll('.rate').forEach(el => {
+    el.textContent = label
+    el.setAttribute?.('aria-label','整句 ' + label.slice(0,-1) + ' 倍速，切换并展开语速')
+    for (const option of el.closest?.('.example')?.querySelectorAll?.('.linePaces [data-rate]') || [])
+      option.setAttribute('aria-pressed', String(Number(option.dataset.rate) === rate))
+  })
+}
+
+function chooseSentenceRate(k, button, quick) {
+  const example = button.closest('.example')
+  const rate = quick ? (slowLine ? 1 : 0.8) : Number(button.dataset.rate)
+  const rates = [0.75, 0.8, 1, 1.25]
+  if (!rates.includes(rate)) return
+  const changed = rate !== (slowLine || 1)
+  setSentenceRate(rate)
+  const group = example.querySelector('.linePaces')
+  if (group) {
+    const opener = example.querySelector('.rate')
+    const expand = quick && group.hidden
+    opener.setAttribute('aria-expanded', String(expand))
+    group.hidden = !expand
+    if (!quick) opener.focus({preventScroll:true})
+    group.innerHTML = expand ? rates.map(value =>
+      `<button type="button" data-rate="${value}" data-act="pace ${esc(k)}" aria-pressed="${value === rate}">${value}×</button>`
+    ).join('') : ''
+    if (expand) group.scrollIntoView({block:'nearest'})
+  }
+  if (!changed || !['loading','playing','paused','buffering'].includes(example.dataset.playback)) return
+  if (changeSpeechRate(k, rate)) return
+  // A device voice cannot be retimed in place. A speed tap while paused
+  // must remain silent, even during a three-pass shadowing exercise.
+  if (example.dataset.playback === 'paused') {
+    example.dataset.restartPace = '1'
+    example.querySelector('.lineStatus').textContent = '已暂停 · 继续时按新语速重播'
+    return
+  }
+  restartSentence(k, example)
+}
+
+function restartSentence(k, example) {
+  const run = echoRun
+  if (run) run.restarting = true
+  try { play(k, example.dataset.accent || s.accent, example) }
+  finally { if (run) run.restarting = false }
+}
+
+// One optional, card-local exercise. During each quiet turn the original
+// media meter stays at its real position. A separate clock measures only
+// the learner's time. No recording, speech recognition or grading.
+let echoRun
+function endEcho(run, reset = false) {
+  if (!run || run !== echoRun) return
+  echoRun = null
+  const { example, toggle } = run
+  clearTimeout(run.timer)
+  run.events.abort()
+  run.observer.disconnect()
+  toggle.setAttribute('aria-pressed', 'false')
+  toggle.querySelector('span').textContent = '跟读'
+  toggle.title = '跟读三遍，每遍后留时间开口'
+  delete example.dataset.echo
+  example.querySelector('.echoClock').hidden = true
+  if (reset) {
+    example.dataset.playback = 'idle'
+    example.querySelector('progress').value = 0
+    example.querySelector('.listenLine span').textContent = '听整句'
+    example.querySelector('.lineStatus').textContent = accents[run.accent] + '音 · 已停止'
+  }
+}
+function echoVisible(run) {
+  return run === echoRun && run.example.isConnected && !modal.open && !main.inert &&
+    !document.hidden && page === 'study' && historyIndex === null &&
+    s.session && run.item === current() && run.accent === (run.example.dataset.accent || s.accent)
+}
+function toggleEcho(toggle) {
+  const example = toggle.closest('.canEcho')
+  if (!example || !example.isConnected || !main.contains(example) || main.inert || modal.open ||
+      document.hidden || page !== 'study' || historyIndex !== null || !s.session || s.session.mode === 'stage') return
+  const item = current()
+  if (!['card','back'].includes(item.type) || answer?.grade !== undefined ||
+      example.querySelector('.listenLine').dataset.act !== 'line ' + item.k) return
+  if (echoRun?.example === example) {
+    // Switching off repeats during a recording lets the current pass finish.
+    endEcho(echoRun, !!example.dataset.echo || example.dataset.playback === 'error')
+    return
+  }
+  if (echoRun) endEcho(echoRun, true)
+  const accent = example.dataset.accent || s.accent
+  const run = echoRun = { example, toggle, accent, item, round:1, events:new AbortController() }
+  // In the speaking gap there is no active media for silence() to cancel.
+  // Release the timer even on a brief dialog visit or a paused card change.
+  const cancel = () => endEcho(run, true)
+  const { signal } = run.events
+  window.addEventListener('blur', cancel, { signal })
+  window.addEventListener('pagehide', cancel, { signal })
+  document.addEventListener('visibilitychange', cancel, { signal })
+  run.observer = new MutationObserver(() => {
+    if (!echoVisible(run)) cancel()
+  })
+  run.observer.observe(main, { childList:true, subtree:true })
+  run.observer.observe(modal, { attributes:true, attributeFilter:['open'] })
+  toggle.setAttribute('aria-pressed', 'true')
+  toggle.querySelector('span').textContent = '1/3'
+  toggle.title = '取消跟读'
+  // Joining a sentence in progress keeps its current player, speed and pause.
+  if (!['loading','playing','buffering','paused'].includes(example.dataset.playback))
+    play(item.k, accent, example)
+}
+function echoGap(run, spoken) {
+  if (!echoVisible(run)) return endEcho(run, true)
+  const { example } = run
+  // Use the time actually heard, excluding stalls and pauses. Round up for
+  // a short breath before speaking, including on short or slow recordings.
+  run.remaining = Math.min(30000, Math.max(3000, Math.ceil((spoken * 1.15 + 500) / 1000) * 1000))
+  const clock = example.querySelector('.echoClock')
+  clock.style.setProperty('--echo-time', run.remaining + 'ms')
+  clock.hidden = false
+  echoTimer(run, false)
+}
+function echoTimer(run, pause) {
+  if (!echoVisible(run)) return endEcho(run, true)
+  const { example, toggle, item, accent } = run
+  const status = example.querySelector('.lineStatus')
+  const label = example.querySelector('.listenLine span')
+  const clock = example.querySelector('.echoClock')
+  clearTimeout(run.timer)
+  example.dataset.echo = pause ? 'held' : 'turn'
+  label.textContent = pause ? '继续' : '暂停'
+  status.textContent = pause ? '跟读已暂停' : '轮到你读 · ' + run.round + '/3'
+  if (pause) {
+    run.remaining = Math.max(0, run.until - performance.now())
+    return
+  }
+  run.until = performance.now() + run.remaining
+  const counter = clock.querySelector('span')
+  function tickEcho() {
+    if (!echoVisible(run)) return endEcho(run, true)
+    const left = run.until - performance.now()
+    if (left > 0) {
+      counter.textContent = Math.ceil(left / 1000) + ' 秒'
+      run.timer = setTimeout(tickEcho, left % 1000 || 1000)
+      return
+    }
+    if (run.round === 3) {
+      endEcho(run)
+      label.textContent = '重播'
+      status.textContent = accents[accent] + '音 · 已听完 3 遍'
+      return
+    }
+    clock.hidden = true
+    delete example.dataset.echo
+    toggle.querySelector('span').textContent = ++run.round + '/3'
+    run.automatic = true
+    play(item.k, accent, example)
+  }
+  tickEcho()
 }
 
 async function clearAudio() {
@@ -2187,17 +7103,29 @@ async function clearAudio() {
     if (new URL(request.url).pathname.endsWith('.bin')) await data.cache.delete(request)
   }
   await showDownloadStatus()
+  // Deleting thousands of files yields between keys. A tap during that
+  // time may have refilled memory from a file that was still on disk.
+  silence()
+  clearReplay()
+  audioClears?.postMessage('cleared')
   notify('已移除离线语音，仍可联网收听')
 }
 
 // Never draw a partial search, sample a smaller pool or replace a saved
 // question. Only a verified batch can run ahead of the complete dictionary.
 function needsDictionary(cmd, mode) {
-  if (['mail', 'search', 'searchAll', 'list', 'add', 'related', 'weakPractice'].includes(cmd))
+  if (['mail', 'searchAll', 'list', 'add', 'related', 'weakPractice', 'reviewPlan', 'passage', 'pairBook', 'orderRound', 'dictation', 'contextRecall', 'shelfRound'].includes(cmd))
     return true
+  if (cmd === 'recap') return report?.items.some(item => !Object.hasOwn(dict, item.k))
   if (cmd === 'retry') return reviewItems().some(item => !Object.hasOwn(dict, item.k))
-  if (cmd === 'resume' || (cmd === 'daily' && s.session))
-    return s.session.items.some(item => item.type === 'listen' || !Object.hasOwn(dict, item.k))
+  if (cmd === 'resume' || (cmd === 'daily' && s.session)) {
+    const { items, index, feedback } = s.session
+    const start = feedback ? index + 1 : index
+    const reserved = s.session.mode === 'stage' ? stageSpellings(items.slice(start)) : null
+    return items.some((item, i) => item.type === 'listen' || !Object.hasOwn(dict, item.k) ||
+      item.choices?.some(k => !Object.hasOwn(dict, k)) ||
+      (i >= start && needsNewChoices(item, reserved)))
+  }
   if (cmd === 'daily') {
     const due = dueList(s)
     if (due.length) return s.book === 'custom' || due.slice(0, s.batch).some(k => !Object.hasOwn(dict, k))
@@ -2205,15 +7133,32 @@ function needsDictionary(cmd, mode) {
     mode = 'learn'
   } else if ((cmd === 'start' && s.session) || (cmd !== 'start' && cmd !== 'replace')) return false
   if (mode !== 'learn' || s.book === 'custom' || s.order === 'random') return true
-  return newWords(s, keys(s.book), starter.index)
-    .slice(0, Math.min(plan(), s.batch)).some(k => !Object.hasOwn(dict, k))
+  return learningBatch(keys(s.book), Math.min(plan(), s.batch)).some(k => !Object.hasOwn(dict, k))
 }
 
 let actionId = 0
+// Local visual state is separate from the durable evidence of using a hint.
+const shownParts = new WeakSet()
+const studyContext = new WeakMap()
+// Opening a player is not an exposure. Charge a hint once on playback
+// or when the transcript is actually opened, including after a failed load.
+const contextUsed = new WeakSet()
+function markContext(item) {
+  if (!item || contextUsed.has(item) || page !== 'study' || answer ||
+      historyIndex !== null || !s.session || current() !== item) return
+  contextUsed.add(item)
+  const changed = !item.hint
+  item.hint = true
+  const exposed = s.session.index + 1 < s.session.items.length &&
+    exampleHints(s.session.items.slice(s.session.index + 1), item.k)
+  if (exposed || changed) persist()
+}
 function act(action, button, event, ready = false) {
   const [cmd, ...parts] = action.split(' '),
     k = parts.join(' ')
   const id = ++actionId
+  if (cmd === 'exam') return enterExam(id, button)
+  if (cmd === 'lookup') return openLookup(k, id)
   if (starter && needsDictionary(cmd, k)) {
     const origin = page
     const dialog = modal.open
@@ -2247,6 +7192,17 @@ function act(action, button, event, ready = false) {
         displayMail()
       }
       break
+    case 'readingTools': {
+      const opening = button.getAttribute('aria-expanded') !== 'true'
+      button.setAttribute('aria-expanded', String(opening))
+      button.setAttribute('aria-label', opening ? '收起学习工具' : '学习工具')
+      if (opening) {
+        tide.animate($('header .top'), [{opacity:0, translate:'0 -6px'}, {opacity:1, translate:'none'}], 170)
+        if (event?.detail === 0) $('header .brand').focus({preventScroll:true})
+      }
+      fitExampleJump()
+      break
+    }
     case 'go':
       go(k)
       break
@@ -2263,14 +7219,17 @@ function act(action, button, event, ready = false) {
     case 'cloud':
       cloud.panel()
       break
+    case 'sprig':
+      sprigDetail()
+      break
     case 'plan':
-      quickPlan()
+      quickPlan(button)
       break
     case 'settings':
       settings()
       break
     case 'runTour':
-      modal.addEventListener('close', previewMotion, { once:true })
+      afterDialogClose.push(previewMotion)
       tide.closeDialog(modal)
       break
     case 'theme': {
@@ -2284,7 +7243,7 @@ function act(action, button, event, ready = false) {
       break
     }
     case 'switch':
-      show('切换词书', Object.keys(books).map((b) => bookRow(b)).join(''))
+      show('切换词书', examEntry() + Object.keys(books).map((b) => bookRow(b)).join(''))
       break
     case 'setbook':
       if (s.book !== k && !allowFirstEdit()) return
@@ -2294,16 +7253,29 @@ function act(action, button, event, ready = false) {
       if (s.session) notify('已切换词书，未完成的一组仍可继续')
       break
     case 'month':
-      monthOffset = k === '0' ? 0 : monthOffset + Number(k)
-      $('.calendar').innerHTML = monthGrid()
-      $('.calendar [data-act="month ' + k + '"]').focus({ preventScroll: true })
+      switchMonth(button.closest('.calendar'), k === '0' ? 0 : monthOffset + Number(k))
+      button.focus({ preventScroll: true })
       break
     case 'trend':
-      trend = k
-      $('.trends').innerHTML = trendGraph()
-      $('.trendTabs .chosen').focus({ preventScroll: true })
+    case 'weekView': {
+      const panel = $('.trends')
+      if (page !== 'stats' || !panel) break
+      if (button?.getAttribute('aria-pressed') === 'true') break
+      const previous = cmd === 'weekView' ? k === '1' : panel.querySelector('.weekBars')?.dataset.period === '1'
+      if (cmd === 'trend') trend = k
+      switchWeekGraph(panel, action, previous)
+      break
+    }
+    case 'peakReview':
+    case 'reviewPlan':
+      if (page === 'stats') showReviewPlan(k)
       break
     case 'day':
+      if (button?.closest('.calendar')) {
+        calendarCursor(button)
+        button.parentElement.querySelector('[aria-description]')?.removeAttribute('aria-description')
+        button.setAttribute('aria-description', '上次查看的日期')
+      }
       dayDetail(k)
       break
     case 'greet':
@@ -2311,44 +7283,126 @@ function act(action, button, event, ready = false) {
       break
     case 'daily':
       if (s.session) resume()
-      else if (dueList(s).length) start('review')
+      else if (countDue()) start('review')
       else if (!keys(s.book).length) add()
-      else if (plan() && fresh().length) start('learn')
+      else if (plan() && keys(s.book).some(k => !Object.hasOwn(s.cards, k))) start('learn')
       else go('practice')
       break
-    case 'retry':
-      begin('retry', shuffle(reviewItems()).map(({ k, type }) => retrieval(k, type)))
+    case 'groupCheck':
+      toggleGroupCheck(button, k)
       break
+    case 'recallRound':
+      recallRound()
+      break
+    case 'recap': {
+      if (page !== 'finish' || !report || main.inert) break
+      if (s.session) { notify('已有未完成练习，请回首页继续'); break }
+      const keys = recapKeys(report, k === 'all')
+      if (keys.length) begin('retry', keys.map(k => ({ k, type:'spell' })))
+      break
+    }
+    case 'retry': {
+      if (s.session) { notify('已有未完成练习，请回首页继续'); break }
+      const items = shuffle(reviewItems())
+      // Avoid asking for the word whose answer was just on screen.
+      if (items.length > 1 && items[0].k === report.items.at(-1).k) items.push(items.shift())
+      begin('retry', items.map(({ k, type }) => retrieval(k, type)))
+      break
+    }
     case 'weakPractice':
       start('retry')
       break
+    case 'cue':
+      toggleCue(button)
+      break
+    case 'hearCue': {
+      if (page !== 'study' || answer || historyIndex !== null || !button.isConnected) break
+      const response = button.closest('.response')
+      const control = response.querySelector('[data-act=context]')
+      if (!control || response.querySelector('.example')) break
+      // Start within the initiating user gesture, using the existing player.
+      act('context blind', control)
+      const example = response.querySelector('.example')
+      if (!example) break
+      play(current().k, example.dataset.accent || s.accent, example)
+      example.querySelector('.listenLine').focus({preventScroll:true})
+      // On short screens the paper scrolls instead of the response column.
+      example.querySelector('.listenRow').scrollIntoView({block:'nearest', inline:'nearest'})
+      break
+    }
     case 'context': {
       const item = current()
-      silence()
       const response = button.closest('.response')
       const example = response.querySelector('.example')
+      const text = example?.querySelector('#earTranscript')
+      if (text) {
+        // Captions must never restart a slow, paused or playing sentence.
+        text.hidden = !text.hidden
+        studyContext.set(item, text.hidden ? 'blind' : 'read')
+        button.setAttribute('aria-expanded', String(!text.hidden))
+        button.innerHTML = icon('book-open', 16) + (text.hidden ? '看原句' : '隐藏原句')
+        if (!text.hidden) {
+          markContext(item)
+          tide.animate(text,[{opacity:.45,translate:'0 5px'},{opacity:1,translate:'none'}],155)
+          const panel = response.scrollHeight > response.clientHeight ? response : response.closest('.paper')
+          const box = panel.getBoundingClientRect()
+          const sentence = text.querySelector('span').getBoundingClientRect()
+          // Keep the toggle reachable while bringing the sentence into view.
+          const canScroll = Math.max(0, button.getBoundingClientRect().top - box.top - 4)
+          const overflow = Math.max(0, sentence.bottom + 10 - box.bottom)
+          panel.scrollTop += Math.min(overflow, canScroll)
+        } else {
+          example.querySelector('.listenRow').scrollIntoView({block:'nearest', inline:'nearest'})
+        }
+        break
+      }
+      silence()
       const prompt = response.querySelector('.thinking')
       const before = prompt.getBoundingClientRect().top
+      const blind = k === 'blind'
       if (example) {
+        studyContext.delete(item)
         example.remove()
       } else {
-        item.hint = true
-        persist()
-        response.insertAdjacentHTML('beforeend', exampleText(item.k, true))
+        studyContext.set(item, blind ? 'blind' : 'context')
+        if (!blind) markContext(item)
+        response.insertAdjacentHTML('beforeend', exampleText(item.k, true, studyContext.get(item)))
+        setCardAccent(main, item.k, cardAccent())
       }
-      button.setAttribute('aria-expanded', String(!example))
-      button.innerHTML = icon('book-open', 16) + (example ? '看看语境' : '收起语境')
+      button.setAttribute('aria-expanded', String(!example && !blind))
+      if (blind) button.setAttribute('aria-controls', 'earTranscript')
+      button.innerHTML = icon('book-open', 16) + (example ? '看看语境' : blind ? '看原句' : '收起语境')
       const offset = before - prompt.getBoundingClientRect().top
       if (offset) tide.animate(prompt, [{ translate: '0 ' + Math.sign(offset) * 14 + 'px' }, { translate: 'none' }], 210)
       break
     }
+    case 'closeEar': {
+      if (page !== 'study' || answer || historyIndex !== null || !button.isConnected) break
+      const response = button.closest('.response')
+      const example = response?.querySelector('.earPrompt')
+      if (!example) break
+      silence()
+      studyContext.delete(current())
+      example.remove()
+      response.querySelector('[data-act=context]').outerHTML = contextButton()
+      response.scrollTop = 0
+      const cue = response.querySelector('.hearCue')
+      cue.focus({preventScroll:true})
+      cue.scrollIntoView({block:'nearest', inline:'nearest'})
+      break
+    }
     case 'clue':
+      if (current().type === 'card') shownParts.add(current())
+      if (current().type === 'spell') extraLetters.add(current())
       current().hint = true
       persist()
       button.textContent = current().type === 'card'
         ? '词性 · ' + word(current().k).zh.match(/^[a-z]+\./i)[0]
         : '首字母 · ' + expectedAnswer(current())[0]
       if ($('#spelling')) $('#spelling').focus()
+      break
+    case 'fold':
+      openFold(button)
       break
     case 'conceal':
       if (answer?.grade !== undefined || historyIndex !== null) break
@@ -2372,9 +7426,9 @@ function act(action, button, event, ready = false) {
       // The animated fallback keeps the page inert until the dialog closes.
       if (modal.open) {
         const target = delta ? $('#spelling') || $('.flash') : $('.browseAll')
-        modal.addEventListener('close', () => {
+        afterDialogClose.push(() => {
           if (!modal.open && target?.isConnected) target.focus({preventScroll:true})
-        }, {once:true})
+        })
       }
       break
     }
@@ -2382,6 +7436,7 @@ function act(action, button, event, ready = false) {
       if (s.session && historyIndex > s.session.index) {
         previewDefinition = true
         main.querySelector('.response').innerHTML = info(viewedItem().k)
+        setCardAccent(main, viewedItem().k, cardAccent())
         focusReadingStart($('.flash'))
         tide.turn(true)
       }
@@ -2401,6 +7456,7 @@ function act(action, button, event, ready = false) {
     case 'replace':
       start(k, true)
       break
+    case 'flipCloud':
     case 'reveal':
       reveal()
       break
@@ -2416,7 +7472,7 @@ function act(action, button, event, ready = false) {
         choice = i.choices[Number(k)]
       reveal(
         choice === i.k ? 2 : 0,
-        choice === i.k ? '' : i.type === 'meaning' ? short(choice) : word(choice).w,
+        choice === i.k ? '' : i.type === 'meaning' ? contextMeaning(word(choice), spellingPrompt(choice, short(choice))) : word(choice).w,
       )
       break
     }
@@ -2426,18 +7482,34 @@ function act(action, button, event, ready = false) {
     case 'star': {
       if (!allowFirstEdit()) return
       const focused = document.activeElement === button
-      const parent = button.parentElement
       s.stars = s.stars.includes(k) ? s.stars.filter((v) => v !== k) : [...s.stars, k]
       persist()
-      button.outerHTML = star(k)
-      parent.querySelector('.gold')?.classList.add('justSaved')
+      if (selected === 'stars' && $('#results')) {
+        refreshAfterRemoval(button)
+        notify('已取消收藏')
+      } else {
+        button.insertAdjacentHTML('afterend', star(k))
+        const replacement = button.nextElementSibling
+        button.remove()
+        replacement.classList.add(s.stars.includes(k) ? 'justSaved' : 'justUnsaved')
+        if (focused) replacement.focus({ preventScroll: true })
+      }
       if (page === 'library') main.innerHTML = library()
-      if (selected === 'stars' && $('#results')) results()
-      if (focused) parent.querySelector('[data-act^="star "]')?.focus({ preventScroll: true })
       break
     }
     case 'search':
       list('all')
+      break
+    case 'retryQuery': {
+      const input = $('#query')
+      if (!input) break
+      input.focus()
+      if (starter) prepareSearch(input)
+      else results()
+      break
+    }
+    case 'noteRound':
+      openNoteRound(button)
       break
     case 'list':
       list(k)
@@ -2454,7 +7526,20 @@ function act(action, button, event, ready = false) {
     case 'backWord':
       detail(detailTrail.pop())
       break
+    case 'readSample': {
+      const input = $('#query')
+      if (!input || !liveSearch(input) || input.dataset.composing || input.value.trim() || !canReadLine()) break
+      input.value = 'We tested new methods.'
+      queryChanged(input)
+      $('#results .readPicks button')?.focus({preventScroll:true})
+      break
+    }
+    case 'readPick':
+    case 'readVariant':
+      chooseReading(button, cmd === 'readVariant', Number(k))
+      break
     case 'detail':
+      listPosition = button?.classList?.contains?.('readMore') ? $('#results .readCard')?.dataset.position : ''
       listScroll = modal.scrollTop
       listQuery = $('#query').value
       detailTrail = []
@@ -2462,42 +7547,64 @@ function act(action, button, event, ready = false) {
       detail(k)
       break
     case 'backList': {
-      list(selected, listQuery, limit, false)
+      list(selected, listQuery, limit, false, listPosition)
       modal.scrollTop = listScroll
       const row = [...modal.querySelectorAll('.result button:first-child')].find(button => button.dataset.act === 'detail ' + detailKey)
-      row?.focus({preventScroll:true})
+      ;((listPosition && $('#results .readMore')) || row)?.focus({preventScroll:true})
       break
     }
+    case 'shelfRound':
+      openShelfRound()
+      break
     case 'searchAll':
       list('all', $('#query').value)
       break
     case 'clearQuery':
+      delete $('#query').dataset.readPosition
       filter = $('#query').value = ''
       limit = 40
       modal.scrollTop = 0
-      results()
+      startLookup($('#query'))
       $('#query').focus()
       break
     case 'more':
       limit += 40
-      results()
+      results(button)
+      break
+    case 'contextRecall':
+      openContextRecall(button)
+      break
+    case 'dictation':
+      openDictation(button)
+      break
+    case 'orderRound':
+      openOrderRound(button)
+      break
+    case 'pairBook':
+      openPairBook()
+      break
+    case 'passage':
+      openPassage()
       break
     case 'add':
       add()
       break
     case 'collect':
       if (!allowFirstEdit()) return
+      if (Object.hasOwn(s.custom, k)) return detail(k)
       s.custom[k] = { w: word(k).w, zh: word(k).zh }
       persist()
       detail(k)
       if (page === 'library') main.innerHTML = library()
       break
     case 'remove':
-      removeWord(k)
+      removeWord(k, button)
       break
     case 'restore':
       s.cards[k].skipped = false
       s.cards[k].due = Date.now()
+      // Relearning starts on the detail page, with the answer in view.
+      s.cards[k].drillAt = s.cards[k].due
       persist()
       detail(k)
       notify('已加入到期复习')
@@ -2509,28 +7616,44 @@ function act(action, button, event, ready = false) {
       if (['loading', 'buffering', 'playing'].includes(button.dataset.playback)) silence()
       else play('perfect', $('#settings [name=accent]').value, k === 'sentence' ? $('#settings .voiceTry') : null, true)
       break
+    case 'jumpExample': {
+      const example = button.closest('.detail').querySelector('.example')
+      example.querySelector('.listenLine').focus({preventScroll:true})
+      example.scrollIntoView({
+        block:'start', inline:'nearest', behavior:reduceMotion.matches ? 'instant' : 'smooth',
+      })
+      break
+    }
     case 'translate': {
       const text = setTranslation(button, button.getAttribute('aria-expanded') !== 'true')
       if (!text.hidden && button.closest('.flash')) text.scrollIntoView({block:'nearest'})
       break
     }
-    case 'rate': {
-      slowLine = !slowLine
-      const example = button.closest('.example')
-      document.querySelectorAll('.rate').forEach((el) => { el.textContent = slowLine ? '0.8×' : '1.0×' })
-      if (example.dataset.playback === 'loading' ||
-          (['playing', 'paused', 'buffering'].includes(example.dataset.playback) && !changeSpeechRate(k, slowLine ? 0.8 : 1)))
-        play(k, example.dataset.accent || s.accent, example)
+    case 'echoLine':
+      toggleEcho(button)
       break
-    }
+    case 'rate':
+    case 'pace':
+      chooseSentenceRate(k, button, cmd === 'rate')
+      break
     case 'line': {
       const example = button.closest('.example')
+      if (example.dataset.echo && echoRun?.example === example) {
+        echoTimer(echoRun, example.dataset.echo === 'turn')
+        break
+      }
+      if (example.dataset.playback === 'loading') break
+      if (example.dataset.playback === 'paused' && example.dataset.restartPace) {
+        restartSentence(k, example)
+        break
+      }
       if (['playing', 'paused', 'buffering'].includes(example.dataset.playback)) togglePause()
       else play(k, example.dataset.accent || s.accent, example)
       break
     }
     case 'stop': {
       const example = button.closest('.example')
+      if (echoRun?.example === example) endEcho(echoRun)
       silence()
       example.dataset.playback = 'idle'
       example.querySelector('progress').value = 0
@@ -2553,20 +7676,12 @@ function act(action, button, event, ready = false) {
       })
       break
     case 'sound': {
-      // Try a pronunciation for this card only. Never overwrite an account preference.
       const accent = parts[0]
       const key = parts.slice(1).join(' ')
       const host = modal.open ? modal : main
+      if (echoRun) endEcho(echoRun)
       silence()
-      button.closest('.pron')?.querySelectorAll('button').forEach(el => el.classList.toggle('preferred', el === button))
-      host.querySelectorAll('.example').forEach(el => {
-        if (el.querySelector('.listenLine')?.dataset.act !== 'line ' + key) return
-        el.dataset.accent = accent
-        el.dataset.playback = 'idle'
-        el.querySelector('progress').value = 0
-        el.querySelector('.listenLine span').textContent = '听整句'
-        el.querySelector('.lineStatus').textContent = accents[accent] + '音 · 听整句'
-      })
+      setCardAccent(host, key, accent)
       play(key, accent)
       break
     }
@@ -2580,40 +7695,86 @@ function act(action, button, event, ready = false) {
       $('#backup').click()
       break
     case 'confirm':
-      if (cloud.signedIn) return
-      backup.revision = s.revision
-      s = backup
-      backup = null
-      persist()
-      go('home')
-      notify('已恢复学习进度')
+      confirmRestore()
       break
     case 'offline':
       download()
       break
   }
 }
-// A reveal replaces its button under the pointer. Keep the identity of the
-// particular answer, so another card (or a new reveal) can never inherit it.
-let pointerReveal
-function repeatsReveal(e) {
+// Bind the short guard to the exact resulting question.
+let pointerReveal, ratingTouch
+// Match contact to click even on browsers that send a plain MouseEvent.
+document.addEventListener('pointerdown', e => {
+  ratingTouch = e.isPrimary && e.pointerType === 'touch'
+    ? {id:e.pointerId, time:e.timeStamp, button:e.target.closest?.('button')} : null
+}, true)
+document.addEventListener('pointercancel', e => {
+  if (ratingTouch?.id === e.pointerId) ratingTouch = null
+}, true)
+
+function repeatsReveal(e, type, contact) {
   if (!pointerReveal || pointerReveal.answer !== answer ||
       !s.session || historyIndex !== null || pointerReveal.item !== current()) return false
-  const { x, y, time, type } = pointerReveal
-  if (type !== e.pointerType || e.timeStamp - time >= 250) return false
-  if (Math.hypot(e.clientX - x, e.clientY - y) > (type === 'touch' ? 22 : 16)) return false
-  // Measure a burst between adjacent clicks, but keep the original center
-  // so that moving to another rating always works, even after a stray tap.
-  pointerReveal.time = e.timeStamp
-  return true
+  if (pointerReveal.type === 'touch' && type === 'touch') {
+    const {time, x, y} = pointerReveal
+    const start = contact?.time ?? e.timeStamp
+    const grade = e.target.closest('button.grade')
+    if (grade && start >= time && start - time < 260) {
+      const covers = button => {
+        const box = button.getBoundingClientRect()
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+      }
+      // A reveal can also land in a future gutter or below all three keys.
+      // Never extend the guard into a different rating.
+      const nearby = Math.hypot(e.clientX - x, e.clientY - y) <= 26
+      if (!covers(grade)) {
+        if (!nearby) return false
+        const row = grade.parentElement?.querySelectorAll?.('button.grade') || []
+        if (Array.from(row).some(covers)) return false
+      }
+      pointerReveal.time = e.timeStamp
+      return true
+    }
+  }
+  return repeatsPointer(pointerReveal, e.pointerType === type ? e :
+    {pointerType:type, clientX:e.clientX, clientY:e.clientY, detail:e.detail, timeStamp:e.timeStamp})
 }
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
+  const contact = e.detail && ratingTouch && ratingTouch.button === button &&
+    (!e.pointerType || (e.pointerType === 'touch' && ratingTouch.id === e.pointerId)) ? ratingTouch : null
+  ratingTouch = null
+  const pointerType = contact ? 'touch' : e.pointerType
   // The return button can uncover an unanswered question, an exercise
   // submit button, a rating or Next. Consume only the same pointer burst.
-  if (button && e.detail && (button.classList.contains('grade') ||
-      (pointerReveal?.returning && main.contains(button) && !button.closest('.wordPager'))) && repeatsReveal(e)) {
+  if (!button && e.detail && pointerReveal?.replaced && e.target.closest('.flash') &&
+      !e.target.closest('input,textarea,a,summary,[contenteditable]') &&
+      document.getSelection()?.isCollapsed && repeatsReveal(e, pointerType, contact)) {
+    main.querySelector('#spelling')?.focus({preventScroll:true})
+    return
+  }
+  // Allow a fresh tap, but not the tail of a double tap on the rating.
+  const nextReveal = pointerType === 'touch' && e.detail === 1 && pointerReveal?.graded &&
+    button?.dataset.act === 'reveal'
+  if (button && e.detail && !nextReveal && (button.classList.contains('grade') ||
+      (pointerReveal?.replaced && main.contains(button) && !button.closest('.wordPager'))) && repeatsReveal(e, pointerType, contact)) {
     e.preventDefault()
+    // A swallowed pointer click may already have focused a rating. Space
+    // must still turn the card rather than activate that rating.
+    const field = main.querySelector('#spelling')
+    if (field) field.focus({preventScroll:true})
+    else focusReadingStart($('.flash'))
+    return
+  }
+  if (button?.form?.id === 'test' && button.type === 'submit' && e.detail && !answer &&
+      button.form.requestSubmit && page === 'study' && historyIndex === null) {
+    // Preserve constraint validation. Arm only on accepted pointer submissions.
+    e.preventDefault()
+    const item = current()
+    button.form.requestSubmit(button)
+    if (s.session && current() === item && answer)
+      pointerReveal = {item, answer, replaced:true, x:e.clientX, y:e.clientY, time:e.timeStamp, type:pointerType}
     return
   }
   if (button?.hasAttribute('data-act')) {
@@ -2621,37 +7782,50 @@ document.addEventListener('click', (e) => {
     if (button.classList.contains('grade') && e.detail) tide.burst(e, button)
     pointerReveal = undefined
     act(button.dataset.act, button, e)
-    const returning = button.dataset.act === 'returnStudy' || /^(browse|jumpWord) /.test(button.dataset.act)
+    const replaced = /^(returnStudy|browse|jumpWord|conceal|flipCloud|grade|advance|choice|unknown)( |$)/.test(button.dataset.act)
+      || !!button.closest('.foldDialog')
     if (e.detail && s.session && historyIndex === null &&
-        (returning || (button.dataset.act === 'reveal' && answer))) {
-      pointerReveal = { item: current(), answer, returning, x: e.clientX, y: e.clientY, time: e.timeStamp, type: e.pointerType }
+        (replaced || (['reveal','flipCloud'].includes(button.dataset.act) && answer))) {
+      pointerReveal = {
+        item: current(), answer, replaced, graded: button.classList.contains('grade'),
+        x: e.clientX, y: e.clientY, time: e.timeStamp, type: pointerType,
+      }
     }
   }
   if (e.target === modal) {
     const r = modal.getBoundingClientRect()
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+      // The backdrop can disappear between taps, exposing a live grade.
+      if (e.detail && page === 'study' && s.session && historyIndex === null)
+        pointerReveal = { item:current(), answer, replaced:true, x:e.clientX, y:e.clientY, time:e.timeStamp, type:pointerType }
       tide.closeDialog(modal)
+    }
   }
 })
 document.addEventListener('input', (e) => {
   if (e.target.matches('textarea[data-note]')) updateNote(e.target)
-  if (e.target.matches('#add textarea')) {
-    saveAddDraft(e.target.value)
-    e.target.removeAttribute('aria-invalid')
-    const status = $('#draftHint')
-    if (status.textContent !== draftHint(false)) status.textContent = draftHint(false)
-  }
   if (e.target.id === 'spelling') {
+    // Keep the first edit time, even when correcting or clearing a draft.
+    if (current().draftAt === undefined && (s.session.draft || e.target.value))
+      current().draftAt = s.session.draft ? 0 : Date.now()
     s.session.draft = e.target.value
+    // Echo only the learner's own input. Never ship the answer into a hint.
+    const gap = e.target.form?.parentElement?.querySelector('.recallGap')
+    if (gap) gap.textContent = e.target.value
     clearTimeout(draftTimer)
     draftTimer = setTimeout(persist, 400)
   }
-  if (e.target.id === 'query') {
-    filter = e.target.value.trim().toLowerCase()
-    modal.scrollTop = 0
-    limit = 40
-    results()
-  }
+  if (e.target.id === 'query' && !e.isComposing && !e.target.dataset.composing)
+    queryChanged(e.target)
+})
+document.addEventListener('compositionstart', (e) => {
+  if (e.target.id === 'query') e.target.dataset.composing = '1'
+})
+document.addEventListener('compositionend', (e) => {
+  const input = e.target
+  if (input.id !== 'query' || !modal.open || input !== $('#query')) return
+  delete input.dataset.composing
+  queryChanged(input)
 })
 document.addEventListener('change', (e) => {
   if (e.target.id === 'backup') restore(e.target.files[0])
@@ -2674,7 +7848,11 @@ document.addEventListener('submit', (e) => {
     s.batch = Number(data.get('batch'))
     adjustBatch(s)
     persist()
-    go(page)
+    // The redraw replaces the launcher. Skip the usual page-heading focus.
+    go(page, {restoreView:{
+      top: window.scrollY,
+      focus: () => returnToPlan(main.querySelector('[data-act=plan]')),
+    }})
     notify('学习计划已更新')
   } else if (e.target.id === 'settings') {
     const data = new FormData(e.target)
@@ -2690,6 +7868,7 @@ document.addEventListener('submit', (e) => {
       try {localStorage.setItem('yaji:wind',mode)} catch {}
       windState()
     }
+    YajiBuddy.choose(data.get('partner'))
     selectDisplay(data.get('appearance'))
     s.goal = Number(data.get('goal'))
     s.batch = Number(data.get('batch'))
@@ -2715,6 +7894,7 @@ document.addEventListener('submit', (e) => {
   } else if (e.target.id === 'retype') {
     const input = e.target.querySelector('input')
     if (input.value.trim().toLowerCase() === expectedAnswer(current())) {
+      correctedInGroup.add(current())
       e.target.hidden = true
       $('#retypeStatus').textContent = '这次拼对了！'
       $('#retypeStatus').classList.add('textGreen')
@@ -2722,7 +7902,9 @@ document.addEventListener('submit', (e) => {
       $('.correction b').hidden = true
       $('[data-act="advance"]').focus()
     } else {
-      $('#retypeStatus').textContent = '再看看标出的字母'
+      const retry = input.value.trim()
+      if (retry) $('#spellReview').innerHTML = spellingReview(current(), retry)
+      $('#retypeStatus').textContent = '再看看正确拼写'
       input.select()
     }
   } else if (e.target.id === 'add') addWords($('#add textarea').value)
@@ -2734,9 +7916,60 @@ document.addEventListener('submit', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || modal.open || !s) return
-  if (e.key === 'Escape' && page === 'study' && !main.inert && s.session)
+  // Escape belongs to the IME. Native search inputs may also clear the
+  // committed prefix or cancel the dialog unless we suppress that action.
+  if (e.key === 'Escape' && modal.open && e.target.id === 'query' &&
+      (e.isComposing || e.target.dataset.composing || e.keyCode === 229)) {
+    e.preventDefault()
+    return
+  }
+  if (e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !s) return
+  if (modal.open) {
+    // Some WebKit builds deliver Escape to the search input but send
+    // neither search nor dialog cancel. Leave composition in the input.
+    if (!modal.inert && !e.shiftKey && ['ArrowLeft','ArrowRight'].includes(e.key) &&
+        e.target.dataset?.act?.startsWith('readPick ')) {
+      e.preventDefault()
+      const next = e.key === 'ArrowLeft' ? e.target.previousElementSibling : e.target.nextElementSibling
+      if (next) { next.focus(); next.click() }
+      return
+    }
+    if (e.target.id === 'query' && e.key === 'Escape' && !modal.inert &&
+        !e.shiftKey &&
+        modal.contains(e.target) && !modal.querySelector('[data-act=close]')?.disabled) {
+      e.preventDefault()
+      if (e.target.value) {
+        e.target.value = ''
+        queryChanged(e.target)
+      } else tide.closeDialog(modal)
+      return
+    }
+    if (e.target.id === 'query' && !modal.inert &&
+        !e.target.dataset.composing && !e.shiftKey && e.keyCode !== 229 &&
+        (e.key === 'Enter' || e.key === 'ArrowDown') && filter) {
+      const first = $('#results .result button') || $('#results .readMore')
+      if (!first) return
+      e.preventDefault()
+      if (e.key === 'Enter') first.click()
+      else first.focus()
+    }
+    return
+  }
+  if (e.key === 'Escape' && page === 'study' && !main.inert && s.session) {
+    const tools = main.querySelector('.readingTools[aria-expanded=true]')
+    // A hidden toggle after rotating to desktop must not swallow Escape.
+    if (tools?.getClientRects().length) {
+      e.preventDefault()
+      if (e.repeat) return
+      tools.setAttribute('aria-expanded','false')
+      tools.setAttribute('aria-label','学习工具')
+      tools.focus({preventScroll:true})
+      fitExampleJump()
+      return
+    }
+    if (e.repeat) return
     return historyIndex !== null ? browseWord(s.session.index-historyIndex) : go(resumePage)
+  }
   if (e.target.matches('input,select,textarea,summary,a')) return
   if (e.key === '/') {
     e.preventDefault()
@@ -2765,16 +7998,17 @@ document.addEventListener('keydown', (e) => {
     }
   }
 })
-function tick() {
+// advance persists the updated time and score together, in the same task.
+function tick(bundleWithScore = false) {
   const now = Date.now()
   if (page === 'study' && historyIndex === null && !modal.open && s?.session && !failed) {
     const elapsed = Math.floor((Math.min(now, lastActive + 45000) - lastTick) / 1000)
     if (elapsed > 0) {
       lastTick = addStudyTime(s, lastTick, lastTick + elapsed * 1000)
-      persist()
+      if (!bundleWithScore) persist()
     }
   } else lastTick = now
-  if (draftTimer !== undefined) persist()
+  if (!bundleWithScore && draftTimer !== undefined) persist()
 }
 for (const type of ['pointerdown', 'keydown', 'scroll']) {
   document.addEventListener(
@@ -2786,8 +8020,12 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
     { passive: true },
   )
 }
+window.addEventListener('resize', fitExampleJump)
 window.addEventListener('blur', silence)
 modal.addEventListener('close', () => {
+  if (modal.open) return
+  listQuery = listPosition = filter = ''
+  backup = null
   silence()
   if (refreshAfterClose && canApply()) {
     refreshAfterClose = false
@@ -2805,6 +8043,16 @@ modal.addEventListener('close', () => {
   const count = $('.noteCount')
   if (count) count.textContent = Object.keys(s.notes).length
   lastTick = lastActive = Date.now()
+  unbindPlan?.()
+  clearTimeout(dialogCleanup)
+  // Native dialog exits last 220 ms. The tour reopens the unsaved settings form.
+  if (!afterDialogClose.includes(previewMotion)) {
+    const title = modal.firstElementChild
+    dialogCleanup = setTimeout(() => {
+      if (!modal.open && modal.firstElementChild === title) modal.innerHTML = ''
+    }, 250)
+  }
+  for (const callback of afterDialogClose.splice(0)) callback()
 })
 function suspendStudy() {
   tick()
@@ -2836,7 +8084,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=36start2', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=37tide22i', { updateViaCache: 'none' })
   if (registration.installing) {
     const installing = registration.installing
     installing.addEventListener('statechange', () => {
@@ -2847,7 +8095,7 @@ async function enableOffline() {
   if (own && navigator.onLine) registration.update().catch(() => {})
   window.addEventListener('online', () => registration.update().catch(() => {}))
 }
-let completing
+let completing, retryOffline
 function completeVocabulary(priority) {
   if (!starter && dict) return Promise.resolve()
   if (!completing) {
@@ -2855,6 +8103,9 @@ function completeVocabulary(priority) {
       dict = words
       uk = ipa
       starter = null
+      // A later successful lookup can also recover an interrupted install
+      // while the browser stays online, with no new online event.
+      retryOffline?.()
     }).finally(() => { completing = null })
   }
   return completing
@@ -2862,11 +8113,12 @@ function completeVocabulary(priority) {
 
 async function boot() {
   try {
-    const fastGuest = web && !hasLogin() && !navigator.serviceWorker?.controller
-    const [stored] = await Promise.all([guest.load(), fastGuest || completeVocabulary('high')])
-    if (fastGuest) starter = await starterVocabulary(stored, canonical).catch(() => null)
-    // A login in another tab while loading must also use the full validator.
-    if (starter && !hasLogin()) {
+    const fast = web && !navigator.serviceWorker?.controller
+    const account = fast && useAccounts && hasLogin()
+    const [stored] = await Promise.all([guest.load(), fast || completeVocabulary('high')])
+    if (fast) starter = await starterVocabulary(stored, canonical, account).catch(() => null)
+    // A login or logout in another tab invalidates the selected fast path.
+    if (starter && account === (useAccounts && hasLogin())) {
       dict = starter.words
       uk = starter.ipa
       setStarterClips(starter.clips)
@@ -2877,7 +8129,8 @@ async function boot() {
     for (const key of headwords) {
       for (const book of catalog[key].b) lists[book].push(key)
     }
-    s = await cloud.boot(dict, validate(stored, dict))
+    const validation = account ? catalog : dict
+    s = await cloud.boot(validation, validate(stored, validation))
     readAddDraft()
     // Keep a returning reader's saved theme. New devices start in system mode.
     if (!displayRoot.dataset.appearance && !cloud.signedIn && !s.revision && s.theme === 'light')
@@ -2891,6 +8144,13 @@ async function boot() {
       const prepare = async (retry = true) => {
         try {
           await completeVocabulary('low')
+          // An earlier interactive download may have failed. Refresh only
+          // the still-open search that is showing the retry message.
+          const input = $('#query')
+          if (input?.dataset.incomplete && liveSearch(input)) {
+            delete input.dataset.incomplete
+            refreshRows(input, searchRevision, results)
+          }
           if ('serviceWorker' in navigator) await enableOffline()
         } catch {
           if (retry && navigator.onLine) {
@@ -2898,7 +8158,13 @@ async function boot() {
             return
           }
           notify('完整词库或离线资源暂未就绪，联网后重试')
-          window.addEventListener('online', () => prepare(), { once: true })
+          const recover = () => {
+            window.removeEventListener('online', recover)
+            retryOffline = null
+            prepare()
+          }
+          if (starter) retryOffline = recover
+          window.addEventListener('online', recover, { once: true })
         }
       }
       if (starter) setTimeout(prepare, 850)
@@ -2907,11 +8173,13 @@ async function boot() {
     setInterval(() => {
       if (document.hidden || failed) return
       tick()
+      if (page === 'stats') refreshReviewPlan()
+      if (page === 'stats' && !modal.open) refreshTrendDate()
       if (
         !modal.open &&
         page === 'home' &&
         (lastDate !== day() ||
-          dueList(s).length !== Number($('.hero')?.dataset.due))
+          countDue() !== Number($('.hero')?.dataset.due))
       ) {
         main.innerHTML = home()
         lastDate = day()
@@ -2922,4 +8190,61 @@ async function boot() {
     main.innerHTML = `<div class="empty panel"><h2>无法打开词书</h2><p>请检查网络和浏览器存储权限，再重新载入。</p>${btn('reload', '重新载入', 'primary')}</div>`
   }
 }
+function readerGesture(act){
+  const [key,value]=(act||'').split(' ')
+  if(key==='grade')return ['again','think','win'][Number(value)]||'leaf'
+  if(/^(delete|remove|removeAudio|clearQuery|unknown)$/.test(key))return 'erase'
+  if(/^(close|returnStudy|backWord|backList|stop|guestPreview)$/.test(key))return 'bye'
+  if(/^(play|line|pace|cue|hearCue|sound|echoLine|dictation|audition)$/.test(key))return 'listen'
+  if(/^(star|collect|add|save|note|confirm|export|restore)$/.test(key))return 'leaf'
+  if(/^(reveal|conceal|flipCloud|browse|jumpWord|detail|search|nextLetter|month|translate)$/.test(key))return 'read'
+  if(/^(daily|resume|start|go|advance|switch|resumeStudy)$/.test(key))return 'hop'
+  return 'nod'
+}
+
+// Non-blocking feedback prioritizes the clicked control. Dialog feedback is rendered
+// inside the top layer. No event here dispatches an action or delays a navigation.
+function installReaderFeedback(motion){
+  let lastPress
+  function ping(el,kind,pt){
+    if(!el||motion.matches||!el.isConnected||!el.animate)return
+    const layer=el.closest('dialog[open]')||document.body
+    const ring=document.createElement('span')
+    ring.setAttribute('aria-hidden','true')
+    ring.className='erSignal '+kind
+    const rect=pt?null:el.getBoundingClientRect()
+    const px=pt?pt.x:rect.left+rect.width/2,py=pt?pt.y:rect.top+rect.height/2
+    ring.style.left=px+'px';ring.style.top=py+'px'
+    layer.append(ring)
+    const fade=ring.animate([{opacity:0,transform:'scale(.25)'},{opacity:.85,offset:.22},{opacity:0,transform:kind==='erase'?'translateY(8px) scale(.5)':'scale(1.25)'}],
+      {duration:kind==='holding'?610:340,easing:'ease-out'})
+    const remove=()=>ring.remove()
+    fade.onfinish=fade.oncancel=remove
+    setTimeout(remove,700)
+  }
+  function reset(){if(lastPress)clearTimeout(lastPress.timer);lastPress=null}
+  document.addEventListener('pointerdown',e=>{
+    if(e.isPrimary===false||e.button!==0||motion.matches)return
+    reset()
+    const el=e.target.closest('button,summary,a,label,[role=button]')
+    if(!el||el.disabled||el.closest('.yj-layer,.greet,.flowDock'))return
+    const p=lastPress={x:e.clientX,y:e.clientY,id:e.pointerId}
+    p.timer=setTimeout(()=>{if(lastPress===p)ping(el,'holding',p)},385)
+  },{capture:true,passive:true})
+  document.addEventListener('pointermove',e=>{
+    if(lastPress&&lastPress.id===e.pointerId&&Math.hypot(e.clientX-lastPress.x,e.clientY-lastPress.y)>7)reset()
+  },{passive:true})
+  for(const type of ['pointerup','pointercancel'])document.addEventListener(type,reset,true)
+  window.addEventListener('blur',reset)
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('button,summary,[role=button],label')
+    if(!b||b.disabled||motion.matches||b.closest('.yj-layer,.greet,.flowDock'))return
+    const kind=readerGesture(b.dataset.act)
+    if(kind==='erase'||kind==='bye'||kind==='leaf'||e.detail===0||b.matches('summary,[data-context],label')){
+      ping(b,kind,e.detail?{x:e.clientX,y:e.clientY}:null)
+    }
+  },true)
+}
+
+installReaderFeedback(reduceMotion)
 boot()

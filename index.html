@@ -15,24 +15,26 @@
     <link rel="apple-touch-icon" href="./assets/pwa192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="color-scheme" content="light dark" />
-    <script src="./appearance.js?v=36start2"></script>
-    <link rel="stylesheet" href="./style.css?v=36start2" />
-    <link rel="modulepreload" href="./app.js?v=36start2" />
-    <link rel="modulepreload" href="./startup.js?v=36start2" />
-    <link rel="modulepreload" href="./cloud/panel.mjs?v=36start2" />
-    <link rel="modulepreload" href="./cloud/auth.mjs?v=36start2" />
-    <link rel="modulepreload" href="./cloud/profile.mjs?v=34yaji1" />
-    <link rel="modulepreload" href="./cloud/sync.mjs" />
+    <script src="./appearance.js?v=37tide22prod"></script>
+    <link rel="stylesheet" href="./style.css?v=37tide22prod" />
+    <link rel="modulepreload" href="./app.js?v=37tide22prod" />
+    <link rel="modulepreload" href="./startup.js?v=37tide22prod" />
+    <link rel="modulepreload" href="./cloud/panel.mjs?v=37tide22prod" />
+    <link rel="modulepreload" href="./cloud/auth.mjs?v=37tide22prod" />
+    <link rel="modulepreload" href="./cloud/profile.mjs?v=37tide22prod" />
+    <link rel="modulepreload" href="./cloud/sync.mjs?v=37tide22prod" />
     <link rel="modulepreload" href="./cloud/project.mjs" />
     <link rel="preload" href="./assets/Nunito.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <header></header>
     <main>
-      <div class="empty loading"><img src="./assets/bud.png" fetchpriority="low" width="100" height="100" alt="" />正在打开词书…</div>
+      <div class="empty loading"><img src="./assets/bud.png" fetchpriority="low" width="100" height="100" alt="" /><span role="status">正在打开词书…</span>
+        <div id="loadBook" hidden><span>读取词库</span><progress aria-label="读取词库"></progress><span></span></div>
+      </div>
     </main>
     <dialog aria-labelledby="title"></dialog>
     <div role="status" id="toast"></div>
-    <script type="module" src="./app.js?v=36start2"></script>
+    <script type="module" src="./app.js?v=37tide22prod"></script>
   </body>
 </html>
