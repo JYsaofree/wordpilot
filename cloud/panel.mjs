@@ -499,7 +499,7 @@ export function createPanel({
     profile?.close()
     location.reload()
   }
-  return {
+    return {
     panel,
     schedule,
     nudge,
@@ -510,16 +510,6 @@ export function createPanel({
       if (!profile?.canImport) return panel()
       panel()
       action('preview')
-    },
-    get signedIn() {
-      return !!profile
-    },
-    get caption() {
-      return profile
-        ? profile.conflict
-          ? '同步冲突 · 请选择版本'
-          : '账号与同步 · ' + (status || '已登录')
-        : '账号与同步 · 游客模式'
     },
     get badge() {
       const text = '账号与同步 · ' + (status || label)
