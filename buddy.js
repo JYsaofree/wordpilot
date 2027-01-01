@@ -56,8 +56,7 @@ export const YajiBuddy = (() => {
       ${[[23,354,-32,60],[65,363,-17,82],[182,359,12,55],[210,352,17,46],[434,343,8,42],[554,351,4,62],[618,352,3,82]].map(t=>twig(...t,'var(--yj-wood)','var(--yj-leaf)')).join('')}
       ${flower(568,293,.88,'#fff6db')}${flower(28,297,1.17,'#ffbf5a')}${flower(210,327,.8,'#ffae67')}${flower(181,339,.86,'#fffbe8')}
     </g>`
-  // Keep the same pivots for greeting, turning pages, speaking and high fives.
-  // Only the static headpiece, ears, bookmark and palette change.
+  // Both readers share the same neck, eye and paw pivots.
   let partner = 'daisy'
   try { if (localStorage.getItem('yaji:partner') === 'hazel') partner = 'hazel' } catch {}
   let muted=false, tucked=false, focusReading=false
@@ -86,125 +85,82 @@ export const YajiBuddy = (() => {
     try { localStorage.setItem('yaji:partner',next) } catch {}
   }
   function portrait(hazel) {
-    const [ink,eye,light,deep,spine,gold] = hazel
-      ? ['#a06d3d','#38442b','#ffb546','#e47124','#b86529','#ffe18a']
-      : ['#9b7250','#54402c','#5d9c7d','#276959','#264e42','#ffdd72']
-    return `
-   <defs>
-    <linearGradient id="yjFur" x1=".3" y1="0" x2=".57" y2="1">
-     <stop stop-color="#fffef5"/><stop offset=".60" stop-color="#fff9ed"/><stop offset="1" stop-color="#ffebd0"/>
-    </linearGradient>
-    <linearGradient id="yjCover" x1=".12" y1="0" x2=".85" y2=".87">
-     <stop stop-color="${light}"/><stop offset="1" stop-color="${deep}"/>
-    </linearGradient>
-   </defs>
-   <ellipse class="yj-shadow" cy="349" rx="93" ry="10" stroke="none" fill="#583b1826"/>
-   <g class="yj-body" stroke="${ink}" stroke-width="3.9" stroke-linejoin="round" stroke-linecap="round" fill="url(#yjFur)">
-    <path d="M-69 231Q-80 247-81 272C-111 288-119 317-99 337Q-84 350-59 347Q-4 355 61 347C96 351 120 320 103 293Q97 282 82 272Q79 243 65 232Z"/>
-    <path d="M-90 331Q-80 342-43 335L-55 297Q-91 294-96 283Q-102 292-101 302Q-99 317-90 331M99 297L62 340Q10 357-33 345L-55 295Z" fill="#e4a863" opacity=".17" stroke="none"/>
-    <g transform="translate(0 -10) scale(1.055 1.04)"><g class="yj-head">
-${hazel ? `
-      <g transform="scale(-1 1)"><g class="yj-ear0">
-       <path d="M12 138Q2 76 26 44C43 22 62 41 71 74Q84 112 56 165Z" fill="#f8b969"/>
-       <path d="M24 138Q17 67 39 60Q59 62 59 131L48 146Z" fill="#fff0d8" stroke="none"/>
-      </g></g>
-      <g class="yj-ear1">
-       <path d="M14 136C35 101 95 56 116 82C137 109 75 155 43 158Z" fill="#f7b366"/>
-       <path d="M26 141Q83 85 100 96Q116 108 60 147Z" stroke="none" fill="#ffefd5"/>
-       <path d="M66 94Q81 78 100 78Q88 96 66 94" fill="#e3994d" stroke="none"/>
-      </g>` : `
-      <g transform="scale(-1 1)"><g class="yj-ear0">
-       <path d="M18 145C10 120 5 81 22 46C31 26 46 22 58 42C84 86 72 135 48 159Z"/>
-       <path d="M27 141C17 101 25 52 40 52C58 51 66 108 43 147Z" fill="#ffb198" stroke="none"/>
-       <path d="M25 91Q29 64 37 61" stroke="#ffd4b7" stroke-width="4" fill="none"/>
-      </g></g>
-      <g class="yj-ear1">
-       <path d="M10 139Q33 66 67 81Q93 100 51 158Z"/>
-       <path d="M23 140Q48 74 69 93L51 141L34 146Z" fill="#ffad90" stroke="none"/>
-       <path d="M25 106Q45 68 69 79C92 89 115 126 99 138C81 151 51 127 49 103"/>
-       <path d="M52 110C65 127 81 134 101 130Q96 143 80 138Q64 131 52 110" stroke="none" fill="#f1d5ac" opacity=".68"/>
-      </g>`}
-      <path d="M-80 183C-69 148-41 127 0 127C39 127 69 147 80 183Q99 194 97 210L92 208Q105 224 95 235L92 230C86 250 54 256 0 256C-54 256-84 250-91 231L-94 235Q-105 224-93 208L-97 211Q-98 194-80 183Z"/>
-      <path d="M-89 226Q-75 245-24 244Q55 249 90 226Q80 253-2 254Q-73 254-89 226" stroke="none" fill="#efb378" opacity=".19"/>
-${hazel ? `
-      <path d="M-79 184Q-62 133-8 129Q-4 165-44 173Q-59 193-79 184M6 129Q53 130 76 177Q34 181 6 129" stroke="none" fill="#f8bd71"/>
-      <path d="M-63 166Q-54 151-45 148Q-47 162-63 166" fill="#e49844" stroke="none"/>
-      <g class="yj-sprig">
-       <path d="M6 113Q13 94 12 79" fill="none" stroke="#42764a" stroke-width="6"/>
-       <path d="M12 84Q-14 80-9 58Q9 54 12 84Q24 59 40 73Q39 91 12 84Z" fill="#8cb84c" stroke="#487531" stroke-width="3.3"/>
-       <path d="M-37 126C-62 115-27 84 15 101C58 116 66 151 42 150Q-3 121-37 126Z" fill="#7fbb94" stroke="#386448"/>
-       <path d="M-36 126Q0 120 42 150" fill="none" stroke="#436f49" stroke-width="6"/>
-       <path d="M-29 107Q-17 100 1 103" stroke="#badfb0" fill="none" stroke-width="5"/>
-      </g>` : `
-      <g class="yj-sprig">
-       <path d="M23 133Q-1 128 3 99Q24 97 26 122Q13 109 2 121Q-7 124-11 139Q5 147 23 133Z" fill="#6fa453" stroke="#457546" stroke-width="3.1"/>
-       <path d="M12 112L18 124M0 134L15 129" fill="none" stroke="#bddd71" stroke-width="3.2"/>
-       <path d="M32 118C37 102 57 110 52 125C68 125 64 147 49 144C47 160 25 155 29 142C13 147 9 127 22 124C15 111 28 108 32 118Z" fill="#fffefa" stroke="#b4864e" stroke-width="3"/>
-       <circle cx="38" cy="131" r="8.4" fill="#ffb62b" stroke="none"/>
-      </g>`}
-      <g class="yj-face">
-       <g class="yj-cheeks" fill="#ffb198" stroke="none">
-        ${[-1,1].map(v=>`<g transform="translate(${v*64} 218)"><ellipse rx="18" ry="12" opacity=".64"/>
-          <path d="M-7-2l-2 5M0-3l-2 6M7-3l-2 5" stroke="#ef896b" stroke-width="2.5"/></g>`).join('')}
-       </g>
-       ${[-1,1].map((v,i)=>`<g transform="translate(${v*42} 200)">
-        <g class="yj-eye${i}" stroke="none" fill="${eye}">
-         <ellipse rx="12" ry="13.4"/><ellipse cx=".5" cy="-2" rx="9.8" ry="10.6" fill="#381f20" opacity=".46"/>
-         <path d="M-9 5Q1 11 10 4Q5 17-6 10Z" fill="#d49152"/><path d="M-7 8Q1 12 7 8" stroke="#ffe3ac" stroke-width="1.35" fill="none"/>
-         <circle cx="-3.5" cy="-5" r="4" fill="#fffdf3"/><circle cx="5" cy="2" r="1.9" fill="#fff"/>
+    // Literal URLs let the standalone packer embed each texture once.
+    const images=hazel ? {
+      face:'./assets/chestnut-face.webp', body:'./assets/chestnut-body.webp',
+      left:'./assets/chestnut-left.webp', right:'./assets/chestnut-right.webp',
+      paw:'./assets/chestnut-paw.webp', foot:'./assets/chestnut-foot.webp',
+      sprig:'./assets/chestnut-sprig.webp'
+    } : {
+      face:'./assets/daisy-face.webp', body:'./assets/daisy-body.webp',
+      left:'./assets/daisy-left.webp', right:'./assets/daisy-right.webp',
+      paw:'./assets/daisy-paw.webp', foot:'./assets/daisy-foot.webp',
+      sprig:'./assets/daisy-sprig.webp'
+    }
+    function layer(url,x,y,width,height) {
+      return `<image href="${url}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none"/>`
+    }
+    const outline=hazel?'#89542e':'#96694b'
+    const ears=hazel
+      ? [layer(images.left,-91,26,101,141),layer(images.right,52,112,101,154)]
+      : [layer(images.left,-133,67,128,114),layer(images.right,-14,22,101,143)]
+    const head=layer(images.face,-111,96,222,169)
+    return `<defs>
+      <linearGradient id="yjIris" x2=".1" y2="1"><stop stop-color="#3b2317"/><stop offset=".68" stop-color="#563822"/><stop offset="1" stop-color="#96653f"/></linearGradient>
+      <linearGradient id="yjPaper" x2=".24" y2="1">
+        <stop stop-color="#fff9dc"/><stop offset=".45" stop-color="#f6dfb5"/><stop offset="1" stop-color="#bb8959"/>
+      </linearGradient>
+    </defs>
+    <ellipse class="yj-shadow" cy="350" rx="93" ry="9" fill="#44332030"/>
+    <g class="yj-body" stroke="${outline}" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none">
+      ${layer(images.body,-100,238,200,118)}
+      <g class="yj-head">
+        <g class="yj-ear0">${ears[0]}</g>
+        ${hazel?head:''}
+        <g class="yj-ear1">${ears[1]}</g>
+        ${hazel?'':head}
+        <g class="yj-sprig">${hazel?layer(images.sprig,4,76,71,55):layer(images.sprig,-65,90,62,49)}</g>
+        <g class="yj-face">
+          <g class="yj-cheeks" fill="#ffb198" stroke="none" opacity=".24">
+            <ellipse cx="-68" cy="223" rx="17" ry="10"/><ellipse cx="68" cy="223" rx="17" ry="10"/>
+          </g>
+          <g class="yj-brows" stroke="${outline}" fill="none" opacity=".26" stroke-width="2">
+            <path d="M-55 181q5-3 11-2M44 179q6-1 11 2"/>
+          </g>
+          ${[-47,47].map((x,i)=>`<g transform="translate(${x} 208)" stroke="none">
+            <g class="yj-eye${i}">
+              <ellipse rx="10.3" ry="13.2" fill="url(#yjIris)"/>
+              <ellipse cx="-2.8" cy="-5.3" rx="2.9" ry="3.4" fill="#fffdf1"/>
+            </g>
+            <path class="yj-lid${i}" d="M-10 1Q0 10 10 1" fill="none" stroke="#50321f" stroke-width="3.6" opacity="0"/>
+          </g>`).join('')}
+          <g class="yj-talk" opacity="0" stroke="none">
+            <ellipse cy="225" rx="6.7" ry="6.4" fill="#844433"/>
+            <path d="M-5 228Q0 223 5 228Q0 234-5 228" fill="#fb9d82"/>
+          </g>
+          <path d="M0 213v5m-11 1q4 7 11-1q7 8 11 1" fill="none" stroke-width="2.8" stroke="#724632"/>
+          <path class="yj-nose" d="M-6 211Q0 208 6 211Q5 214 0 216Q-5 214-6 211" fill="#ed9d7c" stroke="#d47d63" stroke-width="1"/>
         </g>
-        <path class="yj-lid${i}" d="M-10 2 Q0-10 10 2" fill="none" stroke="${eye}" stroke-width="5.1" opacity="0"/>
-       </g>`).join('')}
-       <g class="yj-brows" stroke="${ink}" stroke-width="3.3" fill="none">
-        <path d="M-52 177q5-5 12-3M40 174q7-2 12 3"/>
-       </g>
-       <g class="yj-talk" opacity="0"><path fill="#894437" stroke="none" d="M-8 214Q-7 230 0 230Q8 230 8 214L0 211Z"/><path stroke="none" d="M-5 225Q0 220 5 225Q0 232-5 225" fill="#ff9d83"/></g>
-       <path d="M-13 214C-11 220-1 219 0 212C2 219 11 220 13 214M0 212V208" fill="none" stroke="${eye}" stroke-width="3.7"/>
-       <path d="M-6 204Q0 201 6 204Q8 207 0 211Q-8 207-6 204Z" fill="#de7955" stroke="none"/>
       </g>
-    </g></g>
-    <g class="yj-book">
-     <path d="M-70 259L-61 241Q-21 242 0 265Q21 242 61 241L70 259Z" fill="#fffdf3" stroke-width="3.3"/>
-     <path d="M-65 248Q-31 247-4 267M65 248Q31 247 4 267" fill="none" stroke="#e6be91" stroke-width="2.6"/>
-     <g class="yj-page" opacity="0">
-      <path class="yj-sheet" fill="#fffdf0" stroke-width="2.6"/>
-      <path class="yj-fold" stroke="#d6ad79" stroke-width="2" fill="none"/>
-     </g>
-     <path d="M-71 249Q-32 253-7 271Q0 274 7 271Q32 253 71 249L67 311Q35 315 7 331Q0 335-7 331Z" fill="url(#yjCover)" stroke="${spine}"/>
-     <path d="M-64 253Q-31 258-6 275Q0 278 6 275Q31 258 64 253" fill="none" stroke="#fffbd9" stroke-width="3.2" opacity=".49"/>
-     <path d="M-7 274V330M7 274V330" fill="none" stroke="${spine}" stroke-width="2.1" opacity=".56"/>
-     <path d="M-57 260Q-30 265-14 279V317M14 317V279Q32 266 57 260" fill="none" stroke="#fff7cd" stroke-dasharray="4 6" stroke-width="2" opacity=".6"/>
-     <path d="M-4 283Q0 285 4 283M-4 290Q0 292 4 290" fill="none" stroke="${gold}" stroke-width="2.5"/>
-     <path d="M35 274Q38 285 49 286Q50 289 45 289Q38 290 35 301Q33 304 31 299Q30 291 20 289Q17 287 22 285Q30 284 32 274Q33 271 35 274Z" stroke="none" fill="${gold}"/>
-     <path d="M-42 258Q-42 248-35 249L-21 254Q-25 254-25 264V287L-34 280L-43 284Z" fill="${hazel?'#79b786':'#ffbf45'}" stroke="${hazel?'#386448':'#b6772a'}" stroke-width="2.3"/>
-     <path d="M-34 274Q-44 265-39 263Q-36 262-34 266Q-31 262-29 265Q-27 269-34 274" fill="#fffbe1" stroke="none"/>
-     <g class="yj-pawL">
-      <path d="M-70 265Q-89 260-92 276C-98 290-90 298-77 300C-42 306-39 265-70 265Z" fill="url(#yjFur)"/>
-      <path d="M-54 278q-4-2-9 0M-55 286q-4-2-8-1" stroke-width="2.5" fill="none" opacity=".67"/>
-     </g>
-     <path class="yj-arm" stroke-width="3.9" fill="#fff0d9" opacity="0"/>
-     <g class="yj-pawR">
-      <path d="M70 265Q89 260 92 276C98 290 90 298 77 300C42 306 39 265 70 265Z" fill="url(#yjFur)"/>
-      <path d="M54 278q4-2 9 0M55 286q4-2 8-1" stroke-width="2.5" fill="none" opacity=".67"/>
-      <g class="yj-pads" stroke="none" fill="#ffb094" opacity="0"><ellipse cx="75" cy="286" rx="9" ry="7.5"/><circle cx="65" cy="276" r="3.7"/><circle cx="74" cy="271" r="3.8"/><circle cx="84" cy="274" r="3.8"/></g>
-     </g>
+      <g class="yj-book">
+        ${layer('./assets/reader-book.webp',-73,241,146,103)}
+        <g class="yj-page" opacity="0" stroke="#96693f" stroke-width="1.6">
+          <path class="yj-sheet" fill="url(#yjPaper)"/>
+          <path class="yj-fold" stroke-opacity=".45" stroke-dasharray="6 3 10 4"/>
+        </g>
+        <g class="yj-pawL">${layer(images.paw,-89,258,42,42)}</g>
+        <path class="yj-arm" fill="${hazel?'#eab17d':'#fff3df'}" opacity="0"/>
+        <g class="yj-pawR"><g transform="scale(-1 1)">${layer(images.paw,-89,258,42,42)}</g>
+          <g class="yj-pads" opacity="0" fill="#ffb191" stroke="none">
+            <ellipse cx="68" cy="284" rx="7" ry="6"/><circle cx="63" cy="276" r="2"/><circle cx="71" cy="276" r="2"/>
+          </g>
+        </g>
+      </g>
+      <g class="yj-foot0">${layer(images.foot,-85,291,68,68)}</g>
+      <g class="yj-foot1"><g transform="scale(-1 1)">${layer(images.foot,-85,291,68,68)}</g></g>
+      <g class="yj-snack" opacity="0"><path d="M-5 0Q0-7 32-6C54-7 52 27 32 22Q11 15-5 0Z" fill="#ed9853"/><path d="M36 0Q39-20 55-11Q60-4 40 7" fill="#7d9d60"/></g>
     </g>
-    ${[-1,1].map(v=>`<g transform="translate(${46*v} 325) rotate(${v*23})">
-     <g class="yj-foot${v===1?1:0}"><ellipse rx="25" ry="31" fill="url(#yjFur)"/>
-     <g fill="#ffbb9c" stroke="none"><ellipse cy="7" rx="10.5" ry="12"/><ellipse cx="-10" cy="-8" rx="3.6" ry="4.5"/><ellipse cy="-13" rx="4" ry="4.7"/><ellipse cx="10" cy="-8" rx="3.6" ry="4.5"/></g>
-    </g></g>`).join('')}
-    <g class="yj-snack" opacity="0" stroke-width="3">
-     <path d="M36 7Q43-19 54-11Q62-5 45 5Q71-2 68 10Q66 19 43 13" fill="#8abd60" stroke="#50753f"/>
-     <path d="M-5 0Q0-7 32-6C54-7 52 27 32 22Q11 15-5 0Z" fill="#ff9742" stroke="#af562b"/>
-     <path d="M18-4L16 1M31 19L33 13" stroke="#d96b26"/>
-     <path d="M27-1Q35-2 38 3" fill="none" stroke="#ffda87"/>
-    </g>
-   </g>
-   <g class="yj-fx" opacity="0" stroke="none">
-    <g fill="#f5828b">${heart}</g>
-    <g transform="translate(31 -18) scale(.56)" fill="#ffb661">${heart}</g>
-    <g transform="translate(-25 -14) scale(.71)" fill="#ffd34c">${star}</g>
-   </g>`
+    <g class="yj-fx" opacity="0" fill="#f38b79" stroke="none">${heart}<g transform="translate(26 -13) scale(.62)" fill="#ffb852">${star}</g></g>`
   }
   const portraits = {daisy:portrait(false), hazel:portrait(true)}
   function picker() {
@@ -212,7 +168,7 @@ ${hazel ? `
       <span>${draw('still',0,0,false,id)}<b>${label}</b></span></label>`
     return `<fieldset class="buddyChoice"><legend>陪读小兔</legend>
       <div>${chip('daisy','小满')}${chip('hazel','栗子')}</div>
-      <p class="yj-tip">长按小兔后移动手指，它会跟着看。直接拖动可以换位置，也能用方向键移动。</p>
+      <p class="yj-tip">轻点页面，小兔会看过去。按住耳朵，在原处轻轻来回揉。拖动或用方向键给它换位置。</p>
       <label><input type="checkbox" name="buddyFocus" ${focusReading?'checked':''}>专注陪读 · 答题时只留发音键</label>
       <label><input type="checkbox" name="buddyQuiet" ${muted?'checked':''}>关闭陪读气泡</label>
       <label><input type="checkbox" name="buddySide" ${tucked?'checked':''}>收起到侧边</label>
@@ -231,7 +187,7 @@ ${hazel ? `
     }) : ''
     const id = ++drawId
     return `<svg viewBox="${garden?'0 0 640 394':'-136 24 272 341'}" aria-hidden="true" focusable="false" class="${kind==='still'?'yj-still':'yj-live'}" data-partner="${skin}" data-kind="${kind}">
-    ${garden?(meadow?bed:hills):''}<g transform="translate(${garden?320:0} 0)"><g class="yj-actor">${portraits[skin]}</g></g>${patch}</svg>`.replace(/yj(Dawn|Lawn|Horizon|Cover|Fur)\b/g, key=>key+id)
+    ${garden?(meadow?bed:hills):''}<g transform="translate(${garden?320:0} 0)"><g class="yj-actor">${portraits[skin]}</g></g>${patch}</svg>`.replace(/yj(Dawn|Lawn|Horizon|Iris|Paper)\b/g, key=>key+id)
   }
 
   // Each part has its own pivot. Pose time depends on the display clock, not frame count.
@@ -247,7 +203,7 @@ ${hazel ? `
     const button=home ? svg.parentNode.querySelector('.greet') : svg.closest('button')
     const basis=button?.querySelector('[role=status]')?.textContent || '一起读吧'
     const nodes = {}
-    for (const name of ['shadow','snack','foot0','foot1','brows','body','head','sprig','ear0','ear1','face','eye0','eye1','lid0','lid1','talk','cheeks','book','page','sheet','fold','pawR','pawL','pads','arm','fx']) {
+    for (const name of ['shadow','snack','foot0','foot1','brows','body','head','sprig','ear0','ear1','face','nose','eye0','eye1','lid0','lid1','talk','cheeks','book','page','sheet','fold','pawR','pawL','pads','arm','fx']) {
       nodes[name]=svg.querySelector('.yj-'+name)
     }
     // A blink or head turn leaves most of the drawing still. Avoid invalidating
@@ -260,16 +216,60 @@ ${hazel ? `
     const opacity=(id,value)=>update(id,'opacity',value)
     const round=x=>Math.round(x*100)/100
     let lookX=0,lookY=0,x=0,y=0,last=0,raf=0
+    let eyeX=0,eyeY=0,earX=0,attention=-Infinity,release,driftTimer
+    let following=false,gripSide=1
+    let blinkEnd=0, blinkAt=performance.now()+2500+Math.random()*2400
+    let readingAt=0
     let start=0,action='',count=0,listen=false,since=0,visible=true
+    let singing=0,voiceBlend=0
+    let mouthTime=0,mouthActivity=1,advancedAt=0
+    let bendTarget=0,earBend=0,earSide=1,nuzzle
+    let interruptedAt=Infinity, tappedAt=-Infinity
     let lean=0,stretch=0,aimPoint,stillTimer
-    const duration={stretch:1.78,blink:.2,rest:1.42,snack:1.46,breathe:1.9,press:Infinity,wave:1.28,win:1.28,turn:1.5,read:2.7}
+    const duration={stretch:1.78,blink:.2,rest:1.42,snack:1.46,breathe:1.9,press:Infinity,wave:1.28,win:1.28,turn:1.5,read:2.7,perch:3.18,scent:2.38,nextWord:.92}
+    let scentSide=1
+    const butterfly=home && svg.parentNode.querySelector('.fd-visitor')
+    const wings=butterfly && butterfly.querySelector('.fd-wing')
+    const canVisit=()=>butterfly && origin.contains(actor) && !globalThis.navigator?.connection?.saveData
+    let flutter,byEar=false
+    // Reserve the envelope's entire hit area. Measure once per visit since
+    // large text changes its width even at the same viewport size.
+    function roomForPaw(){
+      const mail=svg.parentNode.querySelector('.fd-envelope')
+      if(!mail)return true
+      const garden=svg.getBoundingClientRect()
+      return mail.getBoundingClientRect().left>garden.left+garden.width*476/640
+    }
+    // The insect and paw share the garden's 640 × 394 coordinates.
+    function visit(u,landing,dip){
+      const leaving=u>1.5
+      const curve=arc(landing)
+      const folded=svg.dataset.partner==='hazel'
+      const destX=byEar?(folded?401:394):440
+      // Sweep around the long ear, then descend inside the mail button's left edge.
+      const sweep=byEar?0:27*arc((landing/.8)**2)**2
+      const dx=(destX-480)*landing+sweep
+      const dy=byEar?(folded?-3:-27)*landing-26*curve:130*landing+dip-curve*(leaving?20:5)
+      const tilt=-20*landing+curve*(leaving?-24:16)
+      const fluttering=hold(u,0,.18,1,1.22)+hold(u,1.61,1.85,2.36,2.65)
+      const spread=1-.32*landing-fluttering*(.18+.18*Math.sin(u*26))
+      butterfly.style.transform=`translate(${round(dx)}px,${round(dy)}px) rotate(${round(tilt)}deg)`
+      wings.setAttribute('transform',`scale(${round(spread)} 1)`)
+    }
+    function resetVisitor(animate){
+      if(action!=='perch')return
+      const from=butterfly.style.transform
+      butterfly.style.removeProperty('transform')
+      wings.removeAttribute('transform')
+      if(animate && from)flutter=butterfly.animate?.([{transform:from},{transform:'none'}],{duration:330,easing:'ease-out'})
+    }
     // The projected width reverses at the spine. Keep a curl visible edge-on.
     function turnPage(progress) {
       opacity('page',round(hold(progress,0,.12,.88,1)))
       if(!progress || progress===1)return
       const angle=ease(progress)*Math.PI
       const edge=round(61*Math.cos(angle)), curl=round(13*Math.sin(angle))
-      const top=round(242-1.26*curl)
+      const top=round(242-.85*curl)
       update('sheet','d',`M0 266Q${round(edge*.43+curl)} ${top} ${round(edge+curl)} ${top}
         Q${edge} ${top+4} ${round(edge-curl)} ${round(top+9+curl)}
         Q${round(edge*.5-curl)} ${top+10} 0 271Z`)
@@ -281,16 +281,35 @@ ${hazel ? `
       // The render loop can observe the new preference before its change event.
       // Clear the current pose before stopping that loop.
       if (motion.matches && !snapshot) { sleep(); return }
+      if(mini && !tucked && !action && !listen && !voiceBlend && !following && !aimPoint && t>=readingAt)pose('read')
+      const tapped=aimPoint?.tap
       if (aimPoint) {
         aim(aimPoint)
         aimPoint = null
       }
       const dt = cap((t-last)/1000,0,.05)
       last=t
-      const r = 1-Math.exp(-dt*14)
-      x+=(lookX-x)*r; y+=(lookY-y)*r
-      const live = !!action, u=Math.max(0,(t-start)/1000)
+      if(bendTarget!==earBend){
+        const change=dt*(bendTarget?8:-5)
+        earBend=snapshot?0:cap(earBend+change,0,1)
+      }
+      const earHold=ease(earBend)
+      // Slow the book and both paws together during the first glance.
+      // The page keeps moving, and another tap only redirects the eyes.
+      const interruption=Math.max(0,(t-interruptedAt)/1000)
+      const pause=action==='read' ? .18*(1-Math.exp(-interruption/.24)) : 0
+      const live = !!action, u=Math.max(0,(t-start)/1000-pause)
+      const scent=action==='scent'?hold(u,0,.42,1.48,2.32):0
+      const elapsed=(t-attention)/1000
+      const alert=hold(elapsed,.05,.23,.32,.78)
+      const grip=action==='read'?0:hold(elapsed,.19,.43,.54,.91)
+      const sniff=scent*(arc((u-.44)/.21)+arc((u-.76)/.19)+.6*arc((u-1.3)/.24))
       const wave = action==='wave'||action==='win'
+      const perch=action==='perch'
+      const landing=perch?hold(u,.12,1.16,1.76,2.56):0
+      const offer=perch && !byEar?hold(u,.38,1,1.94,2.46):0
+      const dip=offer?4*arc((u-1.1)/.38)-3*arc((u-1.77)/.27):0
+      if(perch)visit(u,landing,dip)
       const pet = action==='cuddle'
       const happy = action==='happy' || action==='win'
       const wink = action==='wink'
@@ -303,100 +322,170 @@ ${hazel ? `
       const pick=turn?hold(flip,0,.26,.37,.69):0
       const catchPage=turn?hold(flip,.64,.98,1.1,1.4):0
       const bookTilt=3*(catchPage-pick)
-      const press=action==='press'?ease(u/.12):0
+      // A stroke starts from the pressed pose. Let the chin lift into the
+      // hand, then open the eyes just before the ears spring back.
+      const released=nuzzle?u-nuzzle.end:0
+      const press=nuzzle?1-ease(u/.22):action==='press'?ease(u/.12):0
       const nibble=action==='snack'?hold(u,0,.28,1.08,1.42):0
       const chew=nibble*Math.sin(u*23)
       const hop=action==='hop'?arc((u-.12)/.52):0
       const squat=action==='hop'?arc(u/.16)+.65*arc((u-.62)/.23):0
-      const breath=action==='breathe'?arc(u/1.85):0
+      // A very small breathing motion continues between gestures. The next
+      // blink is scheduled independently, so neither repeats on a fixed beat.
+      const breathing=(mini || home && document.body.dataset.page==='home') &&
+        origin.contains(actor) && !motion.matches && !tucked
+      const breath=action==='breathe'?arc(u/1.85):breathing?Math.sin(t/798)*(mini ? .22 : .37):0
       const reach=action==='stretch'?hold(u,0,.53,1.02,1.69):0
       const hello=wave?hold(u,0,.2,.86,1.24):0
-      const snuggle=pet?hold(u,0,.18,.48,.94):0
-      const doze=action==='rest'?hold(u,0,.32,.92,1.38):0
+      const snuggle=nuzzle?ease(u/.22)*(1-ease(released/.28)):pet?hold(u,0,.18,.48,.94):0
+      const soften=nuzzle?ease((u-.05)/.42)*(1-ease(released/.4)):snuggle
+      const spring=nuzzle?arc((released-.31)/.29):0
+      const sleepy=1-ease(interruption/.16)
+      const doze=action==='rest'?hold(u,0,.32,.92,1.38)*sleepy:0
       const shy=action==='shy'?hold(u,0,.23,.5,.88):0
       const winkEye=wink?hold(u,.02,.19,.54,.77):0
-      const nod=action==='nod'?arc(u/.55):0
+      const nextWord=action==='nextWord'
+      const nod=nextWord?arc(u/.38):action==='nod'?arc(u/.55):0
       const bounce=(happy||wave||wink)?arc(u/.48)-.2*arc((u-.48)/.25):hop
       const twitch=action==='left'||action==='right'
       const wiggle=twitch?Math.sin(u*16)*Math.exp(-u*3.4):0
       const blush=cap(snuggle+hello+winkEye+shy+Math.abs(wiggle)+.6*bounce,0,1)
-      const blink=action==='blink'?arc(u/.17):0
-      const singing=listen?(t-since)/1000:0
-      const lift=listen ? Math.sin(singing*14)*3.5:0
+      if(breathing && t>=blinkAt){blinkAt=t+2800+Math.random()*4400; blinkEnd=t+170}
+      const blink=action==='blink'?arc(u/.17):perch?arc((u-2.28)/.18):
+        blinkEnd && t<blinkEnd?arc((t-blinkEnd+170)/170):0
+      // Hold the last syllable's pose while the ears, mouth and book settle.
+      // A quick replay reverses the blend from that same pose.
+      if(listen){
+        singing=Math.max(0,(t-since)/1000)
+        // Some players stay "playing" during a stall. Freeze the syllable
+        // immediately, then ease the mouth shut if the clock stays put.
+        // Allow coarse (~100 ms) media clocks to tick without flickering.
+        const seconds=stage.speechTime?.()
+        const recorded=Number.isFinite(seconds)
+        if(!recorded || seconds!==mouthTime)advancedAt=t
+        mouthTime=recorded?seconds:singing
+        mouthActivity=cap(mouthActivity+dt*(t-advancedAt<130?10:-8),0,1)
+      }
+      if(listen || voiceBlend)voiceBlend=snapshot?0:cap(voiceBlend+dt*(listen?10:-5),0,1)
+      const voice=ease(voiceBlend)
+      const lift=voice ? Math.sin(singing*14)*3.5*voice:0
       // Read across, return to the margin, then look up. Long clips don't loop.
-      let down=0,gaze=0
-      if(turn){
+      let down=0,gaze=0,readingLift
+      if(perch){
+        const watch=hold(u,.13,.56,2.14,2.45)
+        const back=hold(u,2.36,2.67,2.84,3.16)
+        gaze=watch*(byEar?1.36-.65*landing:1.36)-back*.62
+        down=back-watch*(byEar?1.35:1.1-landing)
+      }else if(nextWord){
+        // The new heading sits above and to the left of the reading companion.
+        down=-hold(u,.18,.43,.6,.9)
+        gaze=down*.48
+      }else if(turn){
         down=hold(u,0,.24,lead+1.12,lead+1.48)
         const line=reading?2*ease((u-.2)/.98)-1:1
         gaze=down*(line-2*ease((flip-.36)/.66))
         // Lift the chin and lower the book as the sheet passes the nose.
         down*=1-arc(progress)
-      }else if(listen && (!live || twitch || action==='nod')){
-        down=hold(singing,0,.18,2.08,2.55)
+      }else if(voice && (!live || twitch || action==='nod')){
+        // Look up after finishing the line, keeping the book raised until
+        // playback actually ends (audio output can start late).
+        readingLift=voice*ease(singing/.18)
+        down=readingLift*(1-ease((singing-2.08)/.47))
         const line=hold(singing,.12,.91,.93,1.14)+ease((singing-1.18)/.9)
         gaze=down*(2*line-1)
       }
-      const roll=(twitch?wiggle*(action==='left'?-7:7):0)+x*4-hello*7+winkEye*9+snuggle*(x*6-9)+shy*10+lean*8+breath*2-reach*8
-      const tip = snuggle*13 + doze*9 - hello*4 + down*5+nod*11 + press*6 - winkEye*3 + shy*4+chew*3+4*nibble-breath*4+stretch*5-reach*6
+      // Select a single target before easing. A page or butterfly can finish
+      // its movement without pulling the reader's eyes away from a tap.
+      const targetX=following?lookX:cap(gaze+scentSide*scent*.87)
+      const targetY=following?lookY:cap(down-scent*.65)
+      // Let the eyes acknowledge a completed tap even between animation frames.
+      const fast=Math.max(tapped ? .78 : 0,1-Math.exp(-dt*(t-tappedAt<140?44:24)))
+      const slow=1-Math.exp(-dt*8)
+      eyeX+=(targetX-eyeX)*fast
+      eyeY+=(targetY-eyeY)*fast
+      x+=(targetX-x)*slow
+      y+=(targetY-y)*slow
+      earX+=(x-earX)*(1-Math.exp(-dt*6))
+      const nestle=snuggle*(nuzzle?x*2+earSide*2:x*3-7)
+      const roll=(twitch?wiggle*(action==='left'?-5:5):0)+x*6-hello*7+winkEye*8+nestle+shy*8+lean*7+breath*1.5-reach*6+earSide*earHold*3
+      const tip = (nuzzle?-4:9)*snuggle + doze*8 - hello*4 + nod*8 + press*6 - winkEye*3 + shy*4+chew*3+4*nibble-breath*4+stretch*5-reach*6-alert*5
       const squash=round(1-.045*squat+.036*hop+.014*breath-.04*stretch+.019*reach)
-      const jump=hop*(home && origin.contains(actor)?34:17)
+      const jump=hop*(home && origin.contains(actor)?17:6)
       tr('shadow',`scale(${round(1-.38*hop)} 1)`)
-      tr('body',`translate(0 ${round(345-bounce*(happy?21:13)-jump+press*4-lift)}) scale(${round(2-squash)} ${squash}) translate(0 -345)`)
+      tr('body',`translate(0 ${round(345-bounce*(happy?21:13)-jump+press*4)}) scale(${round(2-squash)} ${squash}) translate(0 -345)`)
       tr('brows',`translate(0 ${round(-5*hello-6*hop-4*nibble+3*snuggle)})`)
-      if(nibble) tr('snack',`translate(${round(3+11*x)} ${round(215+chew*3+(1-nibble)*47)}) rotate(${round(14+chew*7)}) scale(${round(1-.42*ease((u-.28)/.8))})`)
+      if(nibble) tr('snack',`translate(${round(3+11*x)} ${round(221+chew*3+(1-nibble)*47)}) rotate(${round(22+chew*7)}) scale(${round(1-.33*ease((u-.28)/.8))})`)
       opacity('snack',round(nibble))
-      tr('head',`translate(${round(x*4)} ${round(tip+y*3)}) rotate(${round(roll+gaze*3)} 0 227)`)
-      const fx=round(11*x+snuggle*x*3-3*hello+gaze*4), fy=round(7*y+doze*11+down*6+4*nod+press*4)
+      tr('head',`translate(${round(x*(nuzzle?8+snuggle*5:8))} ${round(tip+y*6-lift)}) rotate(${round(cap(roll+voice*3,-12,12))} 0 227)`)
+      const fx=round(3*x), fy=round(2*y+doze*3+2*nod+press*2)
       tr('face',`translate(${fx} ${fy})`)
-      tr('sprig',`rotate(${round(-roll*.65+16*wiggle+12*bounce-8*press+(listen?lift*2:0))} 0 121)`)
+      tr('nose',`translate(0 ${round(-3*sniff-alert*1.5)})`)
+      tr('sprig',`rotate(${round(-roll*.5+10*wiggle+9*bounce-6*press+lift)} ${svg.dataset.partner==='hazel'?18:-34} 118)`)
       for(let i=0;i<2;i++){
         const side=i?1:-1
-        const flop=snuggle*28 + doze*7 + shy*4 + (i?18:9)*hello + bounce*(i?6:14) + press*7
+        const flop=soften*28 - spring*5 + doze*7 + shy*4 + (i?18:9)*hello + bounce*(i?6:14) + press*7
         // Keep the tapped ear leading as the head swings back.
         const leading = action === (i ? 'right' : 'left')
         const beat = !twitch ? 0 : leading
-          ? Math.max(0, wiggle) * 44 + arc(u / .55) * 23
+          ? Math.max(0, wiggle) * 17 + arc(u / .55) * 12
           : arc((u - .12) / .43) * 12
         const kick=hop*side*16+lean*12+stretch*8+squat*12
-        tr('foot'+i,`translate(0 ${round(lean*side*5-hop*5-bounce*4)}) rotate(${round(kick+side*bounce*12+side*breath*4)})`)
-        const angle=flop+beat+reach*(i?22:7)+breath*(i?6:11)+lean*side*19+stretch*12+hop*(i?16:30)+chew*3+side*x*5+(i?winkEye*27:0)+(listen ? 8+Math.sin(singing*12+side)*7:0)
-        tr('ear'+i,`rotate(${round(angle+(i?pick:catchPage)*12)} 44 141)`)
-        const shut=cap(Math.max(reach,snuggle,doze,nibble*.94,hop,blink,i===0?winkEye:0,shy*.92,(happy?hello:0)),0,1)
-        tr('eye'+i,`translate(${round(5*x+gaze*5)} ${round(4*y+down*4)}) scale(${round(1-shut*.3)} ${round(1-shut)})`)
+        tr('foot'+i,`rotate(${round(kick*.35+side*bounce*8+side*breath*2)} ${side*50} 330)`)
+        const listeningEar=voice ? voice*(5+Math.sin(singing*12+side)*4):0
+        const angle=flop*.62+beat+reach*(i?18:9)+breath*(i?5:8)+lean*side*12+stretch*8+hop*(i?12:16)+chew*3+(i?winkEye*17:0)+listeningEar
+        const flick=perch && i?14*arc((u-1.73)/.32)-5*arc((u-2.05)/.24):0
+        const swivel=earX*6+(earX-x)*13-side*alert*(side*x>0?11:4)
+        const held=earHold*(earSide===side?19:3)
+        const spread=angle+(i?pick:catchPage)*10+flick+side*swivel+held
+        const lop=i===1&&svg.dataset.partner==='hazel'
+        const swivelAngle=round(cap(spread,-11,24))
+        tr('ear'+i,lop?`rotate(${-swivelAngle*.65} 66 128)`:`rotate(${side*swivelAngle} ${side*44} 141)`)
+        const shut=cap(Math.max(reach*sleepy,snuggle,doze,nibble*.94,hop,blink,i===0?winkEye:0,shy*.92,(happy?hello:0)),0,1)
+        const dx=eyeX*6.8*(1-shut), dy=eyeY*3.8*(1-shut)
+        tr('eye'+i,`translate(${round(dx)} ${round(dy)}) scale(1 ${round(1-shut)})`)
         opacity('eye'+i,shut>.83?0:1)
         opacity('lid'+i,shut>.83?1:0)
       }
       tr('cheeks',`translate(0 ${round(-blush*3)})`)
       update('cheeks','fill',blush>.4?'#ff866f':'#ffb198')
-      opacity('talk',reach>.45||listen||hello>.3||winkEye>.4||chew>.2||hop>.4?1:0)
-      tr('talk',`translate(0 216) scale(1 ${listen?round(.64+.36*Math.sin(singing*26)):.8}) translate(0 -216)`)
-      tr('book',`translate(0 ${round(-snuggle*9+hello*5-shy*21-down*4+stretch*6-hop*7)}) rotate(${round(hello*5-snuggle*3-lean*7+bookTilt)} 0 294)`)
+      opacity('talk',reach>.45||hello>.3||winkEye>.4||chew>.2||hop>.4?1:round(voice*ease(mouthActivity)))
+      tr('talk',`translate(0 216) scale(1 ${voice?round(.64+.36*Math.sin(mouthTime*26)):.8}) translate(0 -216)`)
+      const bookLift=readingLift??down
+      tr('book',`translate(0 ${round(-snuggle*9+hello*5-shy*21-bookLift*4+stretch*6-hop*7)}) rotate(${round(hello*5-snuggle*3-lean*7+bookTilt)} 0 294)`)
       const greet=hello*Math.sin(u*19)
-      tr('pawR',`translate(${round(hello*29+greet*12-snuggle*10-nibble*30+hop*12+reach*17-pick*10)} ${round(-hello*65-snuggle*4-nibble*44+chew*3-reach*32-pick*21)}) rotate(${round(greet*30-12*hello+reach*26+pick*14)} 80 293)`)
-      tr('pawL',`translate(${round(snuggle*10+catchPage*9-hop*12-reach*16)} ${round(-catchPage*16-10*hop-lean*6-reach*30)})`)
-      opacity('pads',Math.max(hello,reach))
-      if(hello>0){
-        const px=round(80+hello*29+greet*12), py=round(293-hello*65)
-        nodes.arm.setAttribute('d',`M74 300 Q117 302 ${px+13} ${py+3} L${px-10} ${py+3} Q94 266 77 281`)
+      const pawX=hello*38+greet*10+offer*50+7*arc(offer)-snuggle*8-nibble*36+hop*8+reach*10-pick*10
+      const pawY=-hello*65-offer*72+dip-snuggle*4-nibble*40+chew*3-reach*25-pick*23-grip*(gripSide>0?10:3)
+      tr('pawR',`translate(${round(pawX)} ${round(pawY)}) rotate(${round(greet*20-12*hello+reach*20+pick*14+offer*9)} 69 289)`)
+      tr('pawL',`translate(${round(snuggle*8+catchPage*9-hop*8-reach*9)} ${round(-catchPage*19-8*hop-lean*5-reach*25-grip*(gripSide<0?10:3))})`)
+      opacity('pads',Math.max(hello,reach,offer))
+      if(hello || offer || nibble || reach){
+        const px=round(69+pawX), py=round(289+pawY)
+        update('arm','d',`M75 301 Q${px+13} 297 ${px+11} ${py} L${px-10} ${py} Q${px-11} 270 72 273`)
       }
-      opacity('arm',cap(hello*3,0,1))
+      opacity('arm',cap((hello+offer+nibble+reach)*3,0,1))
       if(turn)turnPage(progress)
       else opacity('page',0)
       const rise=(pet||wink||happy||wave||hop||nibble)?arc(u/1.12):0
       if (rise>0) tr('fx',`translate(${round(96+Math.sin(u*8)*9)} ${round(159-66*u)}) scale(${round(.45+rise*.59)})`)
       opacity('fx',round(Math.min(1,2*rise)))
-      if (live && u>(duration[action] || 1.15)) {
+      if (live && u>(nuzzle?Math.max(1.15,nuzzle.end+.6):duration[action] || 1.15)) {
+        resetVisitor(false)
+        nuzzle=null
         action=''; svg.removeAttribute('data-motion')
       }
-      if (Math.hypot(lookX-x,lookY-y)>.01 || (action && (action!=='press'||press<1)) || listen) schedule()
+      const settled=action==='press' && press===1 || nuzzle?.end===Infinity && u>1.15
+      if (Math.hypot(targetX-x,targetY-y,x-earX)>.01 || (action && !settled) ||
+          listen || voiceBlend || earBend!==bendTarget || elapsed<.93 || t<blinkEnd) schedule()
+      else if(breathing)driftTimer=setTimeout(schedule,66)
     }
     function schedule(){
+      clearTimeout(driftTimer)
       if (!raf && visible && !stage.paused && !motion.matches && actor.isConnected) raf=requestAnimationFrame(render)
     }
-    const butterfly = home ? svg.parentNode.querySelector('.fd-fly') : null
-    let flutter
-    function pose(name){
+    function pose(name,stroke){
       if (stage.paused || !visible) return
+      postponeReading()
+      interruptedAt=Infinity
       if (motion.matches) {
         // A single illustrated response, with no interpolation or idle loop.
         if(!['stretch','snack','win','hop','cuddle','wave','wink','shy','turn'].includes(name))return
@@ -407,16 +496,23 @@ ${hazel ? `
         stillTimer=setTimeout(sleep,1250)
         return
       }
-      if(origin.contains(actor) && butterfly?.animate && ['wave','left','right','cuddle','turn','wink','shy'].includes(name)){
+      if(name==='scent')scentSide=Math.random()<.5?-1:1
+      if(name==='perch'){
+        byEar=!roomForPaw()
+        resetAim()
+      }
+      if(action==='perch')resetVisitor(true)
+      else if(canVisit() && butterfly.animate && ['wave','left','right','cuddle','turn','wink','shy'].includes(name)){
         flutter?.cancel()
         const side=name==='left'?-1:1
         flutter=butterfly.animate([
           {translate:'0 0',rotate:'0deg'},
-          {translate:(-32*side)+'px -21px',rotate:'-24deg',offset:.32},
-          {translate:(-20*side)+'px -10px',rotate:'-8deg',offset:.72},
+          {translate:(-16*side)+'px -17px',rotate:'-24deg',offset:.32},
+          {translate:(-10*side)+'px -8px',rotate:'-8deg',offset:.72},
           {translate:'0 0',rotate:'0deg'}
         ],{duration:1190,id:'hop',easing:'ease-in-out'})
       }
+      nuzzle=stroke && {x:stroke.x,y:stroke.y,radius:stroke.radius,end:Infinity}
       action=name
       svg.dataset.motion=name
       start=performance.now()
@@ -430,14 +526,45 @@ ${hazel ? `
     }
     function aim(e){
       if (motion.matches||!visible) return
-      const r=(origin.contains(actor)?button:stage.rabbit)?.getBoundingClientRect()
-      if(!r)return
+      const r=(origin.contains(actor) ? (home?button:svg) : stage.rabbit).getBoundingClientRect()
       if(!r.width||!r.height)return
-      lookX=cap((e.clientX-r.left-r.width/2)/(r.width*.52))
-      lookY=cap((e.clientY-r.top-r.height*.56)/(r.height*.48))
+      const dx=e.clientX-r.left-r.width/2, dy=e.clientY-r.top-r.height*.52
+      // Preserve the direction of distant points instead of snapping every
+      // point beyond the garden to one of four corners.
+      const distance=Math.max(42,r.width*.58,Math.hypot(dx,dy))
+      lookX=dx/distance
+      lookY=dy/distance
+      if(nuzzle?.end===Infinity){
+        // Short glides are relative to the point of contact, even when
+        // stroking the outer ear. Keep the same inertia as ordinary gaze.
+        lookX=cap(lookX*.35+1.65*(e.clientX-nuzzle.x)/nuzzle.radius)
+        lookY=cap(lookY*.65+1.3*(e.clientY-nuzzle.y)/nuzzle.radius)
+      }
+      following=true
+      if(e.tap){
+        const now=performance.now()
+        tappedAt=now
+        if(interruptedAt===Infinity)interruptedAt=now
+        blinkAt=Math.max(blinkAt,now+500)
+        if(now-attention>650){
+          attention=now
+          gripSide=Math.sign(dx)
+        }
+      }
       breeze(lookX,lookY)
+      if(e.free){
+        clearTimeout(release)
+        release=setTimeout(resetAim,e.holdMs)
+      }
     }
-    function resetAim(){aimPoint=null;lookX=lookY=0;breeze(0,0);schedule()}
+    function resetAim(){
+      clearTimeout(release)
+      aimPoint=null
+      following=false
+      lookX=lookY=0
+      breeze(0,0)
+      schedule()
+    }
     function greet(pt){
       if(!home && origin.contains(actor)){
         pose('win')
@@ -492,23 +619,49 @@ ${hazel ? `
         vista.append(gust)
         gustEnd=setTimeout(clearGust,1550)
       })
-      on(area,'pointermove',e=>{
-        if (e.pointerType==='mouse' && !e.buttons && origin.contains(actor)) track(e)
-      })
-      on(area,'pointerleave',e=>{if(!e.buttons)resetAim()})
     }
-    function track(e){
+    function track(e,free=false,holdMs=1650){
       if(!visible || motion.matches || stage.paused)return
-      aimPoint=e
+      postponeReading()
+      if(!free)clearTimeout(release)
+      const tap=free && (e.type==='click' || e.type==='pointerup')
+      aimPoint={clientX:e.clientX,clientY:e.clientY,free,tap,holdMs}
+      if(tap){
+        cancelAnimationFrame(raf)
+        render(performance.now())
+        return
+      }
+      schedule()
+    }
+    function postponeReading(){
+      if(mini)readingAt=performance.now()+9000+Math.random()*6000
+    }
+    function wake(){
+      // Count idle time only while the card is visible and focused.
+      postponeReading()
+      blinkAt=performance.now()+2500+Math.random()*2400
       schedule()
     }
     function sleep(){
       clearTimeout(stillTimer)
+      clearTimeout(driftTimer)
+      clearTimeout(release)
+      following=false
+      attention=-Infinity
+      eyeX=eyeY=earX=blinkEnd=0
+      voiceBlend=singing=0
+      mouthTime=0
+      mouthActivity=1
+      bendTarget=earBend=0
+      nuzzle=null
+      interruptedAt=Infinity
+      tappedAt=-Infinity
       if(kind==='finish'){
         button.querySelector('[role=status]').hidden=true
         button.setAttribute('aria-expanded','false')
       }
       clearGust()
+      resetVisitor(false)
       action='';x=y=lookX=lookY=lean=stretch=0
       aimPoint=null
       flutter?.cancel()
@@ -523,32 +676,54 @@ ${hazel ? `
     }
     function listening(value){
       if(!mini||listen===value)return
+      postponeReading()
       listen=value
-      if(value)since=performance.now()
+      if(value){
+        since=performance.now()-(voiceBlend?singing*1000:0)
+        advancedAt=performance.now()
+        if(!voiceBlend)mouthActivity=1
+      }
       schedule()
     }
-    const watcher = typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(([entry])=>{
-      visible=entry.isIntersecting || !origin.contains(actor)
+    function setVisible(next){
+      if(visible===next)return
+      visible=next
       if(!visible)sleep()
-      else schedule()
+      else wake()
+      if(home)stage.rest()
+    }
+    const watcher = typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(([entry])=>{
+      setVisible(entry.isIntersecting || !origin.contains(actor))
     })
     watcher?.observe(svg)
     function mount(target=origin){
       if(actor.parentNode===target)return
+      if(action==='perch')sleep()
       resetAim()
       target.append(actor)
-      visible=true
+      setVisible(true)
       watcher?.disconnect()
       if(target===origin) watcher?.observe(svg)
     }
     if(kind==='finish')pose(svg.closest('.celebrate') ? 'win' : 'nod')
     if(mini){
+      postponeReading()
       listening(document.body.classList.contains('listening'))
       if(svg.closest('.grow'))pose('nod')
       if(svg.closest('.again'))pose('rest')
+      schedule()
     }
-    return {svg,button,actor,pose,greet,listening,mount,track,resetAim,sleep,schedule,
-      get ready(){return visible && !action && !listen},
+    return {svg,button,actor,pose,greet,listening,mount,track,resetAim,sleep,wake,
+      canVisit,
+      holdEar(side){
+        bendTarget=side?1:0
+        if(side)earSide=side
+        else if(nuzzle?.end===Infinity)nuzzle.end=Math.max(.32,(performance.now()-start)/1000)
+        schedule()
+      },
+      get gardenHidden(){return home && !visible},
+      interruptVisit(){if(action==='perch')pose('blink')},
+      get ready(){return visible && !action && !listen && !aimPoint && !following},
       tilt(a,b){lean=a;stretch=b;schedule()},
       destroy(){watcher?.disconnect();controller.abort();sleep();origin.append(actor)}}
 
@@ -602,12 +777,14 @@ ${hazel ? `
     }
     return Math.abs(v)<.9&&Math.abs(to-x)<.12?[to,0]:[x,v]
   }
-  // Solve at a fixed step, then give the compositor the entire flight.
+  // Solve at a fixed step. Keep the side turn on the same animation clock
+  // as the spring, so a new grab pauses or cancels both together.
   // The position is separate from the transform, including on a rotated edge.
   function settleReader(from,target){
     const dx=from.x-target.x, dy=from.y-target.y
     const sx=(from.w||from.width||target.w)/target.w
     const sy=(from.h||from.height||target.h)/target.h
+    const turning=from.edge==='' && target.edge
     const frames=[]
     let q=100, v=0
     for(let i=0;i<28;i++){
@@ -615,30 +792,43 @@ ${hazel ? `
       const x=(dx+(sx-1)*target.w/2)*f
       const y=(dy+(sy-1)*target.h/2)*f
       const squash=Math.min(Math.abs(v)/18000,.048)
-      frames.push({transform:`translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${(1+(sx-1)*f+squash).toFixed(4)},${(1+(sy-1)*f-squash).toFixed(4)})`})
+      const frame={transform:`translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${(1+(sx-1)*f+squash).toFixed(4)},${(1+(sy-1)*f-squash).toFixed(4)})`}
+      if(turning){
+        // Turn behind the leading shoulder, then tuck the book out of view.
+        frame['--yj-peek']=ease(i/15)
+        frame.clipPath=`inset(${-35*(1-ease((i-9)/10))}%)`
+      }
+      frames.push(frame)
       ;[q,v]=readerSpring(q,0,v,1/60)
     }
     frames.push({transform:'none'})
     return frames
   }
-  // Count meaningful reversals close to the held face. A sweep away from
-  // the rabbit stays a gaze gesture, even when a finger shakes slightly.
+  // Recognize one small out-and-back stroke in any direction. Once the
+  // pointer leaves this area, following it is the only response for this hold.
   function strokeReader(p,x,y,now){
-    if(p.petted)return false
-    const near=Math.abs(x-p.x)<p.radius && Math.abs(y-p.y)<p.radius*.65
-    if(!near || now-p.strokeStart>1800){
-      p.strokeX=x
-      p.strokeStart=now
-      p.turns=p.direction=0
+    if(p.leftEarArea)return false
+    const dx=x-p.x,dy=y-p.y
+    const distance=Math.hypot(dx,dy)
+    if(distance>p.radius){
+      p.leftEarArea=true
       return false
     }
-    const dx=x-p.strokeX
-    if(Math.abs(dx)<Math.max(10,p.radius*.19))return false
-    const direction=Math.sign(dx)
-    if(p.direction && p.direction!==direction)p.turns++
-    p.direction=direction
-    p.strokeX=x
-    if(p.turns<2)return false
+    if(p.petted)return false
+    const step=cap(p.radius*.22,8,12)
+    const tip=p.strokeTip
+    if(!tip || now-tip.since>1800){
+      p.strokeTip=distance>=step?{dx,dy,distance,since:now}:null
+      return false
+    }
+    // Measure the return along the outward stroke, ignoring sideways drift.
+    const progress=(dx*tip.dx+dy*tip.dy)/tip.distance
+    if(progress>tip.distance){
+      p.strokeTip={dx,dy,distance,since:tip.since}
+      return false
+    }
+    const drift=Math.abs(dx*tip.dy-dy*tip.dx)/tip.distance
+    if(drift>step || tip.distance-progress<Math.max(step,tip.distance/2))return false
     p.petted=true
     return true
   }
@@ -689,7 +879,7 @@ ${hazel ? `
     theme:'wink',daily:'wave',plan:'turn',resume:'wave',calendar:'turn',switch:'turn'
   }
   let hello,detach
-  function attach(main,motion,modal){
+  function attach(main,motion,modal,speechTime){
     detach?.()
     const controller=new AbortController()
     const on=(el,type,fn,capture=false)=>el.addEventListener(type,fn,{signal:controller.signal,capture})
@@ -704,9 +894,9 @@ ${hazel ? `
         </svg>
       </button>
       <span class="yj-whisper" hidden aria-hidden="true"></span>
-      <section id="yj-options" role="group" aria-label="陪读小兔" hidden>
+      <section id="yj-options" role="dialog" aria-modal="true" aria-label="陪读小兔" hidden>
         <div><strong></strong><button type="button" data-bunny="close" aria-label="关闭互动">×</button></div>
-        <p>长按后移动，我会跟着看。在耳边来回揉一揉试试。</p>
+        <p>按住耳朵，轻轻来回揉。</p>
         <div class="yj-actions">
           <button type="button" data-bunny="snack">喂胡萝卜</button>
           <button type="button" data-bunny="hop">跳一跳</button>
@@ -715,7 +905,7 @@ ${hazel ? `
           <button type="button" data-bunny="stretch">伸个懒腰</button>
           <button type="button" data-bunny="wink">眨眼暗号</button>
           <button type="button" data-bunny="mute"></button>
-          <button type="button" data-bunny="tuck">收起到侧边</button>
+          <button type="button" data-bunny="tuck">收至侧边</button>
           <button type="button" data-bunny="home" hidden>回到原位</button>
         </div>
       </section>`
@@ -735,44 +925,81 @@ ${hazel ? `
     let page,source,anchor,pressed,tap,spot,flight,moveFrame
     let idle,hide,holdTimer,visit,back,relayout
     let phase=0,chat=0,lastChat=-Infinity,activity=performance.now()
-    const stage={rabbit,say,paused:document.hidden || !document.hasFocus()}
+    const stage={rabbit,say,rest,speechTime,paused:document.hidden || !document.hasFocus()}
     const visiting=()=>!!lines[page] && !modal.open
     const editing=()=>document.activeElement?.matches('textarea,input,select,[contenteditable]')
     const name=()=>partner==='hazel'?'栗子':'小满'
     const available=()=>!stage.paused && !tucked && menu.hidden && !pressed && !editing()
+    let speechSlot
     function hush(){
       clearTimeout(hide)
       bubble.hidden=true
+      if(speechSlot){
+        speechSlot.classList.remove('yj-speaking')
+        bubble.classList.remove('yj-inline')
+      }
+      speechSlot=null
     }
-    function say(message){
+    function say(message,feedback=false){
       hush()
       if(!message || muted || !available() || !visiting() || !scene || main.inert)return
       const face=scene.actor.querySelector('.yj-head').getBoundingClientRect()
       if(!face.width || face.bottom<0 || face.top>innerHeight)return
       const boxes=obstacles(main)
+      // Leave room for a turning ear and for the butterfly's return flight.
+      boxes.push({left:face.left-7,right:face.right+7,top:face.top-12,bottom:face.bottom+4})
+      const wing=scene.svg.parentNode.querySelector('.fd-visitor')?.getBoundingClientRect()
+      if(wing?.width)boxes.push({left:wing.left-16,right:wing.right+10,top:wing.top-18,bottom:wing.bottom+3})
       bubble.textContent=message
       bubble.hidden=false
       const w=bubble.offsetWidth,h=bubble.offsetHeight
       const cx=(face.left+face.right-w)/2
       const cy=(face.top+face.bottom-h)/2
       const candidates=[
-        [cx,face.top-h-6],[face.left-w-10,cy],[face.right+10,cy],
-        [face.left-w-2,face.top-h],[face.right+2,face.top-h],
-        [face.right+6,face.top+2],[face.left-w-6,face.top+2]
+        [face.right+12,cy],[face.left-w-12,cy],[cx,face.top-h-16],
+        [face.right+18,(wing?.bottom || face.top)+7],
+        [face.left-w-12,face.top+2],[face.right+12,face.top+2],
+        [face.left-w-12,face.top-h-16],[face.right+12,face.top-h-16]
       ]
+      const garden=main.querySelector('.todayGrid .bookPlate')?.getBoundingClientRect()
+      if(garden)candidates.push([cx,garden.top-h-4])
       for(const [x,y] of candidates){
         const left=cap(x,6,document.documentElement.clientWidth-w-6)
-        if(!fits(boxes,left,y,w,h) || (left<face.right && left+w>face.left && y<face.bottom && y+h>face.top))continue
+        if(!fits(boxes,left,y,w,h))continue
         bubble.style.left=left+'px'
         bubble.style.top=y+'px'
         hide=setTimeout(hush,2600)
         return
       }
+      // On a crowded home screen, temporarily use the single-line group hint.
+      // Keep its size, so the study button stays under the user's finger.
+      const slot=feedback&&garden&&!spot&&main.querySelector('.todayGrid .taskDetail')
+      if(slot){
+        const r=slot.getBoundingClientRect()
+        bubble.classList.add('yj-inline')
+        const width=bubble.offsetWidth,height=bubble.offsetHeight
+        const left=(r.left+r.right-width)/2,top=(r.top+r.bottom-height)/2
+        const dock=document.querySelector('header nav')?.getBoundingClientRect()
+        const header=document.querySelector('header .top')?.getBoundingClientRect()
+        if(width<=r.width&&height<=Math.ceil(r.height)&&top>=(header?.bottom||0)&&
+            top+height<=(dock?.top>innerHeight/2?dock.top:innerHeight)){
+          speechSlot=slot
+          speechSlot.classList.add('yj-speaking')
+          bubble.style.left=left+'px'
+          bubble.style.top=top+'px'
+          hide=setTimeout(hush,2100)
+          return
+        }
+        bubble.classList.remove('yj-inline')
+      }
       bubble.hidden=true
     }
+    const idlePoses=['scent','read','right','rest','left','stretch','breathe']
+    const idleGroup=name=>name==='left' || name==='right' ? 'ear' : name
+    let previousIdle
     function rest(){
       clearTimeout(idle)
-      if(!visiting() || tucked || motion.matches || stage.paused || !scene)return
+      if(!visiting() || tucked || motion.matches || stage.paused || !scene || scene.gardenHidden)return
       idle=setTimeout(()=>{
         const now=performance.now()
         if(available() && scene.ready && now-activity>2100){
@@ -780,8 +1007,14 @@ ${hazel ? `
           if(speak){
             say(lines[page][chat++%lines[page].length])
             lastChat=now
+            scene.pose('wave')
+          }else{
+            const visit=phase++%6===0 && page==='home' && !main.inert && bubble.hidden &&
+              !gardenControl(document.activeElement) && scene.canVisit()
+            const choices=idlePoses.filter(name=>idleGroup(name)!==idleGroup(previousIdle))
+            previousIdle=visit?'perch':choices[Math.floor(Math.random()*choices.length)]
+            scene.pose(previousIdle)
           }
-          scene.pose(speak?'wave':['blink','read','right','blink','breathe','rest','left','stretch'][phase++%8])
         }
         rest()
       },3300+Math.random()*2350)
@@ -880,6 +1113,7 @@ ${hazel ? `
     function openMenu(origin){
       if(!visiting() || tucked)return
       if(!menu.hidden){closeMenu(true);return}
+      scene.interruptVisit()
       hush()
       clearTimeout(back)
       clearTimeout(visit)
@@ -890,16 +1124,32 @@ ${hazel ? `
       menu.querySelector('[data-bunny=home]').hidden=!spot || !source
       menu.hidden=false
       menu.scrollTop=0
-      const r=origin.getBoundingClientRect()
+      const r=scene.actor.getBoundingClientRect()
       const w=menu.offsetWidth,h=menu.offsetHeight
-      const left=cap(r.left+(r.width-w)/2,8,document.documentElement.clientWidth-w-8)
-      const header=document.querySelector('header')?.getBoundingClientRect()
-      const topMin=Math.max(8,Math.min((header?.bottom || 0)+6,innerHeight-h-8))
-      const top=r.bottom+h+14<=innerHeight?r.bottom+6:r.top-h-6
+      const width=document.documentElement.clientWidth
+      const center=(width-w)/2
+      const daily=main.querySelector('.todayGrid [data-act=daily]')?.getBoundingClientRect()
+      const bottom=innerHeight-h-8
+      const dock=document.querySelector('header nav')?.getBoundingClientRect()
+      const aboveDock=dock?.top>innerHeight/2?dock.top-h-10:bottom
+      const title=main.querySelector('.todayGrid h1')?.getBoundingClientRect()
+      const side=Math.max((r.top+r.bottom-h)/2,(title?.bottom || 0)+12)
+      const choices=[
+        [r.left-w-24,side],[r.right+24,side],
+        [center,aboveDock],[center,bottom],[center,r.top-h-8],[8,8],[width-w-8,8]
+      ]
+      const avoid=daily?[r,daily]:[r]
+      const [left,top]=choices.find(([x,y])=>x>=8 && x+w<=width-8 && y>=8 && y<=bottom &&
+        fits(avoid,x,y,w,h)) || [center,r.top>innerHeight-r.bottom?8:bottom]
       menu.style.left=left+'px'
-      menu.style.top=cap(top,topMin,innerHeight-h-8)+'px'
+      menu.style.top=top+'px'
       menu.querySelector('[data-bunny=snack]').focus({preventScroll:true})
     }
+    // Keep the backdrop in place through pointerup. Dismissing on pointerdown
+    // would let the synthesized click reach the control directly underneath.
+    on(layer,'click',e=>{
+      if(e.target===layer)closeMenu(true)
+    })
     on(more,'click',()=>openMenu(more))
     on(menu,'click',e=>{
       const action=e.target.closest('button')?.dataset.bunny
@@ -926,7 +1176,7 @@ ${hazel ? `
         return
       }
       scene.pose(action)
-      say({stretch:'一起歇一会儿',wink:'收到你的暗号啦',snack:'真甜呀！',win:'击掌！',hop:'跳起来啦',cuddle:'好暖和呀'}[action])
+      say({stretch:'一起歇一会儿',wink:'收到你的暗号啦',snack:'真甜呀！',win:'击掌！',hop:'跳起来啦',cuddle:'好暖和呀'}[action],true)
     })
     function unfold(){
       savePreference(muted,false)
@@ -941,8 +1191,18 @@ ${hazel ? `
     // Capture only on the rabbit. A stationary press follows the pointer,
     // moving immediately picks the rabbit up. The rest of the page can scroll.
     const handle=el=>el===rabbit || (visiting() && el?.matches('.greet') && el===scene?.button)
+    let surfaceTap,lastSurfaceTap
+    const inViewport=e=>e.clientX>=0 && e.clientX<innerWidth && e.clientY>=0 && e.clientY<innerHeight
+    const movedAway=e=>Math.hypot(e.clientX-surfaceTap.x,e.clientY-surfaceTap.y)>=8
     function down(e){
-      if(!menu.hidden && !menu.contains(e.target) && !anchor.contains(e.target))closeMenu()
+      surfaceTap=lastSurfaceTap=null
+      // WebKit may omit click on non-interactive surfaces. Only remember
+      // a primary touch here, without capturing it or changing native scroll.
+      if(e.pointerType==='touch' && e.isPrimary && attentive() && !layer.contains(e.target) &&
+         !e.target.closest('button,a,input,select,textarea,label,[contenteditable],[role="button"]')){
+        surfaceTap={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),scene}
+      }
+      if(!menu.hidden)return
       if(!layer.contains(e.target))hush()
       activity=performance.now()
       const el=e.target.closest('button')
@@ -964,7 +1224,7 @@ ${hazel ? `
       const x=e.clientX,y=e.clientY
       pressed={el,id:e.pointerId,x,y,side:(x-r.left)/r.width,high:(y-r.top)/r.height,
         px:x,py:y,time:performance.now(),vx:0,vy:0,
-        radius:cap(r.width*.76,36,84),strokeX:x,turns:0,direction:0}
+        radius:cap(r.width*.76,30,50)}
       try{el.setPointerCapture(e.pointerId)}catch{}
       if(tucked)return
       scene.pose('press')
@@ -972,8 +1232,7 @@ ${hazel ? `
       holdTimer=setTimeout(()=>{
         if(!pressed)return
         pressed.follow=true
-        pressed.strokeStart=performance.now()
-        scene.pose('left')
+        scene.holdEar(pressed.side<.5?-1:1)
       },380)
     }
     function dragFrame(p){
@@ -1000,7 +1259,13 @@ ${hazel ? `
       if(!p || p.id!==e.pointerId || tucked)return
       if(p.follow){
         scene.track(e)
-        if(strokeReader(p,e.clientX,e.clientY,performance.now()))scene.pose('cuddle')
+        if(p.leftEarArea)return
+        const samples=e.getCoalescedEvents?.()
+        for(const sample of samples?.length?samples:[e]){
+          if(strokeReader(p,sample.clientX,sample.clientY,sample.timeStamp))scene.pose('cuddle',p)
+          if(p.leftEarArea)break
+        }
+        if(p.leftEarArea)scene.holdEar(0)
         return
       }
       if(!p.drag && Math.hypot(e.clientX-p.x,e.clientY-p.y)<8)return
@@ -1037,6 +1302,7 @@ ${hazel ? `
       if(p.el.hasPointerCapture(p.id))p.el.releasePointerCapture(p.id)
       passenger.style.rotate=''
       scene.tilt(0,0)
+      scene.holdEar(0)
       scene.resetAim()
       if(!p.drag && flight?.playState==='paused')flight.play()
       if(cancel){
@@ -1060,7 +1326,11 @@ ${hazel ? `
         restoreFocus(p.hadFocus)
         scene.pose('nod')
       }else if(p.follow){
-        scene.pose(p.petted?'wink':'cuddle')
+        // A long stroke may outlast the idle interval. Count from release
+        // so an unrelated idle pose can't interrupt the return to rest.
+        activity=performance.now()
+        if(strokeReader(p,e.clientX,e.clientY,e.timeStamp))scene.pose('cuddle')
+        else if(!p.petted)scene.pose('blink')
         say(p.petted?'再摸摸耳朵嘛':'在看你呀')
       }else if(document.elementFromPoint(e.clientX,e.clientY)?.closest('button')===p.el){
         tap=p
@@ -1082,13 +1352,45 @@ ${hazel ? `
       }
     })
     on(document,'pointerdown',down,true)
+    const attentive=()=>scene && !tucked && !stage.paused && !motion.matches && !pressed &&
+      !main.inert && !modal.open && menu.hidden && (!spot || !rabbit.hidden)
+    // A swipe that comes back to its starting point is still a swipe.
+    on(document,'pointermove',e=>{
+      if(surfaceTap && surfaceTap.id===e.pointerId && movedAway(e))surfaceTap=null
+      if(!e.buttons && (e.pointerType==='mouse' || e.pointerType==='pen') && inViewport(e) && attentive())
+        scene.track(e,true)
+    },true)
     on(document,'pointermove',move,true)
-    on(document,'pointerup',e=>end(e),true)
-    for(const type of ['pointercancel','lostpointercapture'])on(document,type,e=>end(e,true),true)
+    on(document,'pointerup',e=>{
+      if(surfaceTap && surfaceTap.id===e.pointerId){
+        if(scene===surfaceTap.scene && attentive() && !movedAway(e) &&
+           performance.now()-surfaceTap.time<380){
+          lastSurfaceTap={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),scene}
+          scene.track(e,true)
+        }
+        surfaceTap=null
+      }
+      end(e)
+    },true)
+    for(const type of ['pointercancel','lostpointercapture'])on(document,type,e=>{
+      surfaceTap=null
+      end(e,true)
+    },true)
     on(document,'contextmenu',e=>{if(handle(e.target.closest('button')))e.preventDefault()},true)
     on(document,'keydown',e=>{
       if(e.isComposing || e.altKey || e.metaKey || e.ctrlKey)return
       activity=performance.now()
+      if(!menu.hidden){
+        // Keep study shortcuts and Escape from reaching the page under the dialog.
+        e.stopPropagation()
+        if(e.key==='Tab'){
+          e.preventDefault()
+          const buttons=Array.from(menu.querySelectorAll('button:not([hidden])'))
+          const index=buttons.indexOf(e.target)+(e.shiftKey?-1:1)
+          buttons[(index+buttons.length)%buttons.length].focus()
+        }
+        if(e.key!=='Escape')return
+      }
       if(e.key==='Escape' && (pressed || !menu.hidden)){
         e.preventDefault()
         end(null,true)
@@ -1121,6 +1423,7 @@ ${hazel ? `
 
     function suspend(){
       stage.paused=true
+      surfaceTap=lastSurfaceTap=null
       tap=null
       end(null,true)
       hush()
@@ -1134,7 +1437,7 @@ ${hazel ? `
       if(stage.paused || !scene)return
       activity=performance.now()
       if(spot || tucked || !source)align()
-      if(!tucked || !visiting())scene.schedule()
+      if(!tucked || !visiting())scene.wake()
       rest()
     }
     function align(){
@@ -1150,7 +1453,10 @@ ${hazel ? `
       }
     }
     function layout(){
+      surfaceTap=null
+      if(!pressed && !motion.matches)scene?.resetAim()
       if(!visiting() || stage.paused)return
+      scene?.interruptVisit()
       activity=performance.now()
       end(null,true)
       closeMenu()
@@ -1180,9 +1486,20 @@ ${hazel ? `
     // without reading the word, scoring a response or dispatching a second click.
     on(window,'click',e=>{
       const [action,grade]=(e.target.closest('[data-act]')?.dataset.act || '').split(' ')
-      if(!action || action==='greet' || action==='go' || modal.open || tucked || pressed)return
+      if(modal.open || tucked || pressed || layer.contains(e.target) || action==='greet')return
+      const duplicate=e.pointerType==='touch' && lastSurfaceTap && lastSurfaceTap.scene===scene &&
+        e.pointerId===lastSurfaceTap.id &&
+        performance.now()-lastSurfaceTap.time<300
+      lastSurfaceTap=null
       queueMicrotask(()=>{
-        if(!modal.open && !main.inert)scene?.pose(action==='grade' ? ({0:'cuddle',1:'nod',2:'win',skip:'wink'}[grade]||'nod') : reactions[action] || 'nod')
+        if(modal.open || main.inert || !scene)return
+        const nextWord=action==='grade' && grade==='2' && scene.svg.dataset.kind==='word'
+        // Acknowledge the grade first. Later pointer input keeps its full priority.
+        if(!duplicate && e.detail && inViewport(e) && attentive())scene.track(e,true,nextWord?180:undefined)
+        if(nextWord)return scene.pose('nextWord')
+        if(!action || action==='go')return
+        scene.pose(action==='grade' ? ({0:'cuddle',1:'nod',2:'win',skip:'wink'}[grade]||'nod') :
+          reactions[action] || 'nod')
       })
     })
     function refresh(){
@@ -1339,10 +1656,16 @@ export const YajiField = (() => {
   const voyage = svg('0 0 350 108',`${shore}
     <g transform="translate(204 52) scale(.96 1.55)">${paperBoat}</g>
     <path stroke="var(--fd-glow)" d="M204 87h34m-23 5h12"/>`,'finishLake','preserveAspectRatio="none"')
-  const butterfly = svg('0 0 55 48', `<g stroke="#894b2d" stroke-width="2" stroke-linejoin="round">
-     <g class="fd-wing"><path fill="#ffaa37" d="M27 27Q-4 25 5 4Q20 1 27 27M27 27Q7 22 11 39Q20 46 27 27"/><path d="M10 10L17 17" stroke="#ffe3a3" stroke-width="4" stroke-linecap="round"/></g>
-     <g class="fd-wing"><path fill="#ffd056" d="M28 27Q59 25 50 4Q35 1 28 27M28 27Q48 22 44 39Q35 46 28 27"/><path d="M39 16L44 10" stroke="#fff2b2" stroke-width="4" stroke-linecap="round"/></g>
-     <path d="M21 12Q27 18 27 27Q28 17 34 12" fill="none"/><ellipse cx="27" cy="27" rx="1.6" ry="8" fill="#5f3927"/></g>`,'fd-fly')
+  const butterfly = svg('0 0 640 394', `<g transform="translate(480 56)">
+    <g class="fd-visitor"><g transform="rotate(20)" stroke="var(--wing-ink)" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+      <g class="fd-wing">${[-1,1].map(side=>`<g transform="scale(${side} 1)">
+        <path d="M1 0C12-7 21 1 15 10Q8 18 1 4Z" fill="var(--wing-shadow)"/>
+        <path d="M1 2C1-9 11-24 21-21C29-5 14 4 1 2Z" fill="var(--wing-light)"/>
+        <path d="M7-4Q14-6 18-14M9 6L11 7" fill="none" stroke="#fffbe2" stroke-width="3.5"/>
+      </g>`).join('')}</g>
+      <path d="M-7-14Q0-11 0-5Q0-11 7-14M0-4V8" fill="none"/>
+      <ellipse cy="1" rx="2.1" ry="7" fill="var(--wing-ink)" stroke="none"/>
+    </g></g></g>`,'fd-fly')
   // Tiny linocuts remain distinct at a bookshelf width of 48px.
   const jackets = {
     cet4: `<circle cx="58" cy="16" r="12" fill="#ffe999"/><path d="M0 24L25 8L53 35L85 16V63H0" fill="#fff" opacity=".27"/>

@@ -5,9 +5,9 @@
     let account = false
     try { account = !!localStorage.getItem('yaji-bgnltihr-auth-v1') } catch {}
     const paths = navigator.serviceWorker?.controller
-      ? ['words.json?v=37tide22i', 'uk.tsv?v=34yaji1']
-      : ['starter.json?v=37tide22i']
-    if (account && !navigator.serviceWorker?.controller) paths.push('glosses.json?v=37tide22i')
+      ? ['words.json?v=37tide24pages1', 'uk.tsv?v=34yaji1']
+      : ['starter.json?v=37tide24pages1']
+    if (account && !navigator.serviceWorker?.controller) paths.push('glosses.json?v=37tide24pages1')
     for (const path of paths) {
       const link = document.createElement('link')
       link.rel = 'preload'

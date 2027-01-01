@@ -74,7 +74,7 @@ async function verifiedAsset(path, hash, priority, format, batch) {
 
 export async function fullVocabulary(priority) {
   const [words, ipa] = await Promise.all([
-    verifiedAsset('./data/words.json?v=37tide22i', release?.words, priority, 'json'),
+    verifiedAsset('./data/words.json?v=37tide24pages1', release?.words, priority, 'json'),
     verifiedAsset('./data/uk.tsv?v=34yaji1', release?.uk, priority, 'text'),
   ])
   return {
@@ -97,7 +97,7 @@ export async function starterVocabulary(state, canonical, account = false) {
 
 async function loadStarter(state, canonical, batch, account) {
   const { heads, clips, chunkSize, chunks, sample } =
-    await verifiedAsset('./data/starter.json?v=37tide22i', release.starter, 'high', 'json', batch)
+    await verifiedAsset('./data/starter.json?v=37tide24pages1', release.starter, 'high', 'json', batch)
   const index = Object.create(null)
   const words = Object.create(null)
   const ipa = Object.create(null)
@@ -136,7 +136,7 @@ async function loadStarter(state, canonical, batch, account) {
   const loading = new Map()
   function block(id, control) {
     if (!loading.has(id)) {
-      const path = './data/cards-' + id + '.json?v=37tide22i'
+      const path = './data/cards-' + id + '.json?v=37tide24pages1'
       loading.set(id, verifiedAsset(path, chunks[id], 'high', 'json', control)
         .then(include).finally(() => loading.delete(id)))
     }
@@ -154,7 +154,7 @@ async function loadStarter(state, canonical, batch, account) {
     // Used by early Chinese search and the complete account validator.
     // It is aligned with heads by build order, never by user search text.
     if (!glossTask) {
-      glossTask = verifiedAsset('./data/glosses.json?v=37tide22i', release.glosses,
+      glossTask = verifiedAsset('./data/glosses.json?v=37tide24pages1', release.glosses,
         'high', 'json', account ? batch : new AbortController()).then(rows => {
         if (rows.length !== heads.length) throw Error('Incomplete definitions')
         catalog.glosses = rows

@@ -1,7 +1,11 @@
 const prefix = 'vocabulary-garden:' + self.registration.scope + ':'
-const cacheName = prefix + 'app-v37tide22prod2'
+// Rebuilds can share module URLs. Stage them outside the active cache so
+// an interrupted install cannot mix new files with the previous release.
+const shellRevision = /* shell revision */ ''
+const cacheName = prefix + 'app-v37tide24pages1' + shellRevision
 // A changed pack must receive a new filename. The other downloads stay valid.
 const audioCache = prefix + 'audio-v1'
+const sentenceCache = prefix + 'sentences-v1'
 const shell = [
   './',
   'index.html',
@@ -10,7 +14,6 @@ const shell = [
   'exam.js',
   'startup.js',
   'data/starter.json',
-  'data/glosses.json',
   'tide.js',
   'buddy.js',
   'appearance.js',
@@ -34,6 +37,21 @@ const shell = [
   'data/lines-us.json',
   'data/lines-gb.json',
   'assets/field.webp',
+  'assets/chestnut-body.webp',
+  'assets/chestnut-face.webp',
+  'assets/chestnut-foot.webp',
+  'assets/chestnut-left.webp',
+  'assets/chestnut-paw.webp',
+  'assets/chestnut-right.webp',
+  'assets/chestnut-sprig.webp',
+  'assets/daisy-body.webp',
+  'assets/daisy-face.webp',
+  'assets/daisy-foot.webp',
+  'assets/daisy-left.webp',
+  'assets/daisy-paw.webp',
+  'assets/daisy-right.webp',
+  'assets/daisy-sprig.webp',
+  'assets/reader-book.webp',
   'assets/moon.webp',
   'assets/DMSerifText.woff2',
   'assets/Nunito.woff2',
@@ -1805,12 +1823,12 @@ async function prepareVoiceUpdates() {
 }
 const shellHashes = /* shell hashes */ null
 function shellURL(path) {
-  if (['data/words.json', 'data/uk.tsv', 'engine.js',
-    'cloud/access.mjs', 'cloud/profile.mjs'].includes(path) || /^data\/(audio|voice-|lines-)/.test(path))
-    return path + '?v=37tide22i'
-  if (['app.js', 'appearance.js', 'startup.js', 'data/starter.json', 'style.css', 'buddy.js', 'tide.js',
-    'sound.js', 'storage.js', 'cloud/panel.mjs', 'cloud/auth.mjs'].includes(path))
-    return path + '?v=37tide22i'
+  if (['data/uk.tsv',
+    'cloud/access.mjs'].includes(path) || /^data\/(audio|voice-|lines-)/.test(path))
+    return path + '?v=34yaji1'
+  if (['app.js', 'exam.js', 'appearance.js', 'startup.js', 'data/starter.json', 'data/words.json', 'style.css', 'buddy.js', 'tide.js',
+    'engine.js', 'sound.js', 'storage.js', 'cloud/profile.mjs', 'cloud/panel.mjs', 'cloud/auth.mjs'].includes(path))
+    return path + '?v=37tide24pages1'
   return path
 }
 
@@ -1827,12 +1845,18 @@ async function installShell() {
     while (queue.length) {
       const path = queue.shift()
       const url = shellURL(path)
+      const tagContent = shellHashes && ['data/words.json', 'data/uk.tsv'].includes(path)
+      let verifiedBytes
       async function valid(response) {
         if (response?.status !== 200) return false
         if (!shellHashes) return true
-        const bytes = await response.clone().arrayBuffer()
+        // Tagged assets need a new Response. Reuse the exact bytes we hash
+        // instead of handing a cloned stream back to the constructor.
+        const bytes = await (tagContent ? response : response.clone()).arrayBuffer()
         const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-        return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') === shellHashes[path]
+        if (Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') !== shellHashes[path]) return false
+        if (tagContent) verifiedBytes = bytes
+        return true
       }
       let response
       if (shellHashes) {
@@ -1852,10 +1876,10 @@ async function installShell() {
         response = await fetch(url, { cache: 'reload', priority: 'low' })
         if (!await valid(response)) throw Error('Incomplete application asset: ' + path)
       }
-      if (shellHashes && ['data/words.json', 'data/uk.tsv'].includes(path)) {
+      if (tagContent) {
         const headers = new Headers(response.headers)
         headers.set('X-Yaji-Content', shellHashes[path])
-        response = new Response(response.body, { headers })
+        response = new Response(verifiedBytes, { headers })
       }
       await cache.put(url, response)
     }
@@ -1916,18 +1940,39 @@ self.addEventListener('activate', (event) =>
       await migrateSpeech().catch(() => console.warn('旧版离线语音未能全部迁移，请重新下载'))
       await refreshSpeech().catch(() => console.warn('新增语音包稍后可在设置中下载'))
       for (const key of await caches.keys()) {
-        if (key.startsWith(prefix) && key !== cacheName && key !== audioCache)
+        if (key.startsWith(prefix) && key !== cacheName && key !== audioCache && key !== sentenceCache)
           await caches.delete(key)
       }
       await self.clients.claim()
     })(),
   ),
 )
+async function savedSentence(request, expected) {
+  const cache = await caches.open(sentenceCache)
+  const hit = await cache.match(request)
+  if (!hit) return
+  const length = Number(hit.headers.get('Content-Length'))
+  if (hit.status === 200 && length > 0 && length <= 32768) {
+    const bytes = await hit.clone().arrayBuffer()
+    if (bytes.byteLength === length) {
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+      if (Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') === expected) return hit
+    }
+  }
+  await cache.delete(request)
+}
 self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return
   event.respondWith(
     (async () => {
+      const relative = request.url.slice(self.registration.scope.length)
+      const sentence = /^data\/start-([a-f0-9]{64})\.mp3$/.exec(relative)
+      if (sentence) {
+        // An unavailable disk cache must not suppress a live download.
+        const saved = await savedSentence(request, sentence[1]).catch(() => null)
+        return saved || fetch(request, { cache: 'no-store' })
+      }
       const speech = new URL(request.url).pathname.endsWith('.bin')
       const cache = await caches.open(speech ? audioCache : cacheName)
       // Content-addressed packs use exact URLs. Avoid scanning the whole

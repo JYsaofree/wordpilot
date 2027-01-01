@@ -1,7 +1,9 @@
 let soundId = 0
 let activeSound, ranges
 const voiceIndexes = new Map()
-let starterClips
+// Full-catalog and file:// boots skip the starter index. The build embeds
+// just the bounded sentence rows until a richer verified index is available.
+let starterClips = globalThis.crypto?.subtle ? /* standalone sentences */ null : undefined
 export function setStarterClips(clips) {
   starterClips = clips
 }
@@ -26,10 +28,12 @@ export function clearReplay() {
   lastPack = undefined
   localReplay = undefined
   shortcutPack = undefined
-  pendingSentence?.abort()
+  pendingSentence?.request.abort()
   warmedSentence = undefined
   replay.clear()
   replaySize = 0
+  // Settings waits for any in-flight write before deleting the disk cache.
+  return sentenceWrite
 }
 function forget(id) {
   const bytes = replay.get(id)
@@ -56,8 +60,27 @@ function remember(id, bytes, pack, url) {
 }
 
 export function silence() {
+  stopSound()
+}
+
+// Only recordings have a media clock. Device speech has start/end events.
+export function speechTime() {
+  return activeSound?.audio?.currentTime
+}
+
+// Only used at the stall deadline. A full progress bar alone does not
+// establish that the player is waiting to dispatch the final event.
+export function speechEnding() {
+  const media = activeSound?.audio
+  if (!media || media.error || media.seeking) return false
+  if (media.ended) return true
+  return !media.paused && media.readyState >= 2 && Number.isFinite(media.duration) &&
+    media.currentTime > 0 && Math.abs(media.duration - media.currentTime) <= .04
+}
+
+function stopSound(keep) {
   soundId++
-  pendingSentence?.abort()
+  if (pendingSentence !== keep) pendingSentence?.request.abort()
   if (!activeSound) return
   const { audio, url, abort, update, synthetic } = activeSound
   activeSound.stopFrames?.()
@@ -82,7 +105,7 @@ async function boundedAsset(path, signal, wait, range, prefetchBytes, slice) {
     if (range) headers.Range = range
     const priority = prefetchBytes ? 'low' : signal ? 'high' : 'auto'
     const response = await fetch(path, { signal: control.signal, headers, priority })
-    if (prefetchBytes && (response.status !== 206 || Number(response.headers.get('Content-Length')) !== prefetchBytes)) {
+    if (prefetchBytes && (response.status !== (range ? 206 : 200) || Number(response.headers.get('Content-Length')) !== prefetchBytes)) {
       control.abort()
       throw Error('Sentence range unavailable')
     }
@@ -109,8 +132,12 @@ async function boundedAsset(path, signal, wait, range, prefetchBytes, slice) {
       timer = setTimeout(stop, wait)
       const { value, done } = await reader.read()
       if (done) return new Blob(chunks).arrayBuffer()
-      chunks.push(value)
       received += value.byteLength
+      if (prefetchBytes && received > prefetchBytes) {
+        control.abort()
+        throw Error('Oversized sentence')
+      }
+      chunks.push(value)
       if (prefix && received >= slice.end) {
         reader.cancel().catch(() => {})
         return new Blob(chunks).slice(slice.offset, slice.end).arrayBuffer()
@@ -188,21 +215,54 @@ async function recordingHash(bytes) {
   return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('')
 }
 
+const canFetchRange = () => !navigator.serviceWorker?.controller
+
+// The same scope and content-addressed keys survive shell upgrades.
+let sentenceWrite = Promise.resolve()
+function storePlayedSentence(digest, length, bytes) {
+  if (!navigator.serviceWorker?.controller || length <= 0 || length > 32768 ||
+      bytes.byteLength !== length || !/^[a-f0-9]{64}$/.test(digest)) return
+  const epoch = replayEpoch
+  sentenceWrite = sentenceWrite.then(async () => {
+    const scope = new URL('./', location.href).href
+    const url = new URL('data/start-' + digest + '.mp3', scope).href
+    if (await recordingHash(bytes) !== digest || epoch !== replayEpoch) return
+    const cache = await caches.open('vocabulary-garden:' + scope + ':sentences-v1')
+    if (epoch !== replayEpoch) return
+    await cache.put(url, new Response(bytes, {
+      headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(bytes.byteLength) },
+    }))
+    // FIFO, at most 24 x 32 KiB. Do not read every recording on each play.
+    const keys = await cache.keys()
+    for (const key of keys.slice(0, -24)) await cache.delete(key)
+  }).catch(() => {
+    // Quota and interrupted writes cannot interrupt the current playback.
+  })
+}
+
 async function audioClip(signal, pack, offset, end, length, digest, prefetch = false, standalone = false) {
   const path = './data/' + pack
   async function verified(clip) {
     return clip.byteLength === end - offset && await recordingHash(clip) === digest
   }
   async function shortcut(parent) {
-    const bytes = await boundedAsset('./data/start-' + digest + '.mp3', parent, 1800)
+    const bytes = await boundedAsset('./data/start-' + digest + '.mp3', parent, 1800,
+      undefined, prefetch ? end - offset : undefined)
     if (!await verified(bytes) || parent.aborted) return null
-    if (epoch === replayEpoch) shortcutPack = pack
+    if (!prefetch && epoch === replayEpoch) shortcutPack = pack
     return bytes
   }
   const epoch = replayEpoch
+  // A controlling worker may serve the whole pack even for a Range request.
+  if (digest && standalone && !canFetchRange()) {
+    const bytes = await shortcut(signal).catch(() => null)
+    if (signal?.aborted) throw signal.reason
+    if (bytes) return { bytes }
+    if (prefetch) return
+  }
   // Before the offline worker takes over, request just the original MP3
   // slice. Some static servers ignore Range and return the entire pack.
-  if (digest && !navigator.serviceWorker?.controller) {
+  if (digest && canFetchRange()) {
     // After this pack ignored Range and a verified MP3 worked, avoid
     // downloading its prefix again for each subsequent sentence.
     const direct = standalone && !prefetch && shortcutPack === pack
@@ -242,22 +302,33 @@ async function audioClip(signal, pack, offset, end, length, digest, prefetch = f
   return { bytes: clip, pack: match && { name: pack, buffer } }
 }
 
-// Once the word is playing, use its listening time for one small, verified
-// sentence. A speculative request must never fall back to a whole pack.
-async function warmSentence(clip) {
-  if (!clip || warmedSentence?.clip === clip || navigator.connection?.saveData || navigator.serviceWorker?.controller) return
-  const [pack, start, end, size, digest] = clip
+// Share one speculative slot with word playback. Dictation can also use
+// a standalone verified slice after the offline worker takes control.
+export function prepareDictation(key, accent) {
+  return warmSentence(starterClips?.[accent]?.['s:' + key], true)
+}
+
+function warmSentence(clip, dictation = false) {
+  if (!clip || warmedSentence?.clip === clip || navigator.connection?.saveData) return
+  const [pack, start, end, size, digest, standalone] = clip
+  if (!canFetchRange() && !(dictation && standalone)) return
   const id = [pack, start, end, size].join(':')
-  if (replay.has(id) || end - start > 32768) return
+  if (!digest || replay.has(id) || end - start > 32768) return
+  pendingSentence?.request.abort()
   const request = new AbortController()
-  pendingSentence = request
-  try {
-    const result = await audioClip(request.signal, pack, start, end, size, digest, true)
-    if (result && !request.signal.aborted) warmedSentence = { clip, bytes: result.bytes }
-  } catch {
-    // Interrupted or unavailable. A deliberate tap uses the normal player.
-  } finally {
-    if (pendingSentence === request) pendingSentence = undefined
+  const warm = pendingSentence = { clip, request, dictation }
+  warmedSentence = undefined
+  warm.ready = audioClip(request.signal, pack, start, end, size, digest, true, standalone)
+    .then(result => {
+      if (result && !request.signal.aborted) warmedSentence = { clip, bytes: result.bytes, request }
+    }).catch(() => {
+      // Interrupted or unavailable. A deliberate tap uses the normal player.
+    }).finally(() => {
+      if (pendingSentence === warm) pendingSentence = undefined
+    })
+  return () => {
+    request.abort()
+    if (warmedSentence?.request === request) warmedSentence = undefined
   }
 }
 
@@ -283,7 +354,12 @@ function setMediaSpeed(slot, speed) {
   if (slot.speed !== speed) slot.onRateFallback?.(slot.speed)
 }
 
-async function playClip(slot, bytes, source, speed) {
+function mediaFraction(player) {
+  return player.duration > 0 && Number.isFinite(player.duration)
+    ? Math.max(0, Math.min(1, player.currentTime / player.duration)) : 0
+}
+
+async function playClip(slot, bytes, source, speed, onStart) {
   if (slot.id !== soundId) return
   slot.url = localReplay?.bytes === bytes ? localReplay.url :
     URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }))
@@ -295,9 +371,9 @@ async function playClip(slot, bytes, source, speed) {
   if (sequence?.player) {
     player.onplaying = player.onwaiting = player.onpause = player.ontimeupdate = null
     player.onerror = player.onended = null
-    // Blob URLs are disposed on end. A portable data URL is still valid.
-    if (player.src === slot.url && player.ended) player.currentTime = 0
-    else player.src = slot.url
+    // Start a fresh media timeline even for the same portable data URL.
+    // Seeking from the previous end can race play() in WebKit.
+    player.src = slot.url
   }
   if (sequence) sequence.player = player
   try { player.preservesPitch = true } catch {}
@@ -306,8 +382,7 @@ async function playClip(slot, bytes, source, speed) {
   // or a stall resumes the current position, never an artificial zero.
   let frame = null, running = false, started = false
   const live = () => activeSound === slot && slot.audio === player && soundId === slot.id
-  const fraction = () => player.duration > 0 && Number.isFinite(player.duration)
-    ? Math.max(0, Math.min(1, player.currentTime / player.duration)) : 0
+  const fraction = () => mediaFraction(player)
   const paint = () => {
     if (running && live() && !player.paused && !player.ended) slot.progress?.(fraction())
   }
@@ -324,25 +399,46 @@ async function playClip(slot, bytes, source, speed) {
   }
   player.onplaying = () => {
     if (!live() || player.paused) return
+    onStart?.()
+    onStart = undefined
     started = true
     running = true
     speechLifecycle(slot, 'playing', source, fraction())
     if (running && slot.progress && frame === null) frame = requestAnimationFrame(tick)
   }
+  let startupWaiting = false
   player.onwaiting = () => {
-    if (live() && !player.paused)
+    if (live() && !player.paused) {
+      if (!started) startupWaiting = true
       speechLifecycle(slot, started ? 'buffering' : 'loading', source, fraction())
+    }
   }
   player.onpause = () => {
     if (live() && player.paused && !player.ended && started)
       speechLifecycle(slot, 'paused', source, fraction())
   }
   player.ontimeupdate = paint
-  player.onended = () => speechLifecycle(slot, 'ended', source, 1)
+  const requestedAt = sequence && performance.now()
+  player.onended = () => {
+    if (!live()) return
+    // WebKit can deliver the old end just before restarting at zero.
+    // Keep the progress watchdog active until real playback or interruption.
+    if (sequence && Number.isFinite(player.duration) &&
+        performance.now() - requestedAt < player.duration * 500 / slot.speed) return
+    speechLifecycle(slot, 'ended', source, 1)
+  }
   // Bound media startup independently from network and from native TTS.
   let deadline
   const stopped = new Promise((_, reject) => {
-    deadline = setTimeout(() => reject(Error('Audio start timed out')), 3200)
+    const timeout = () => reject(Error('Audio start timed out'))
+    // When a sentence is already waiting for its local decoder, switching
+    // sources discards the pending play and may lose WebKit activation.
+    // Allow one short grace period. A rejected play still fails immediately.
+    deadline = setTimeout(() => {
+      if (slot.progress && startupWaiting && !started && live() && !player.error && !player.paused)
+        deadline = setTimeout(timeout, 1600)
+      else timeout()
+    }, 3200)
   })
   try { await Promise.race([player.play(), stopped]) } finally { clearTimeout(deadline) }
   player.onerror = () => {
@@ -379,7 +475,13 @@ export async function togglePause() {
     speechLifecycle(slot, 'paused', slot.source)
   } catch (error) {
     if (slot.intent !== intent || (error?.name === 'AbortError' && slot.audio?.paused)) return
-    if (slot === activeSound && slot.replayKey && error?.name !== 'NotAllowedError') invalidate(slot.replayKey)
+    if (error?.name === 'NotAllowedError') {
+      // A refused resume leaves the paused recording usable on the next tap.
+      if (slot.audio?.paused && !slot.audio.ended)
+        return speechLifecycle(slot, 'paused', error.name, mediaFraction(slot.audio))
+      return speechLifecycle(slot, 'error', error.name)
+    }
+    if (slot === activeSound && slot.replayKey) invalidate(slot.replayKey)
     speechLifecycle(slot, 'error')
   }
 }
@@ -436,33 +538,48 @@ function nativePlayback(slot, text, preferred, speed) {
 }
 
 export async function speak(key, text, settings, update, { phrase = false, speed = 1, quiz = false, builtin = true, progress, onRateFallback, sequence } = {}) {
-  silence()
-  const epoch = replayEpoch
-  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update, progress, speed, onRateFallback, sequence }
   const { accent } = settings
   const sentence = builtin && !quiz ? starterClips?.[accent]?.['s:' + key] : undefined
+  const preparing = phrase && pendingSentence?.dictation && pendingSentence.clip === sentence &&
+    !pendingSentence.request.signal.aborted ? pendingSentence : undefined
+  stopSound(preparing)
+  const epoch = replayEpoch
+  const slot = activeSound = { key, id: soundId, abort: new AbortController(), update, progress, speed, onRateFallback, sequence }
   if (warmedSentence?.clip !== sentence) warmedSentence = undefined
   const live = () => slot.id === soundId && activeSound === slot
   update('loading')
   async function play(pack, start, end, source, size, digest, standalone = false) {
     if (!live()) return
     const id = [pack, start, end, size].join(':')
+    if (preparing && digest) {
+      await preparing.ready
+      if (!live()) return
+    }
     const warm = phrase && digest ? warmedSentence?.bytes : undefined
     if (warm) warmedSentence = undefined
     const cached = replay.get(id) ?? warm
+    // Preserve the pack route for ordinary controlled word taps and file://.
+    const shortcut = standalone && (canFetchRange() || phrase && navigator.serviceWorker?.controller)
     const recording = cached ? { bytes: cached } :
-      await audioClip(slot.abort.signal, pack, start, end, size, digest, false, standalone)
+      await audioClip(slot.abort.signal, pack, start, end, size, digest, false, shortcut)
     if (!live()) return
     try {
-      await playClip(slot, recording.bytes, source, slot.speed)
+      const persist = phrase && standalone && digest ? () => {
+        if (epoch === replayEpoch) storePlayedSentence(digest, end - start, recording.bytes)
+      } : undefined
+      await playClip(slot, recording.bytes, source, slot.speed, persist)
       if (live() && epoch === replayEpoch) {
         slot.replayKey = id
         remember(id, recording.bytes, recording.pack, slot.url)
         if (digest && !phrase) warmSentence(sentence)
       }
     } catch (err) {
-      // A permission refusal leaves the cached recording intact.
-      if (live() && err?.name !== 'NotAllowedError') invalidate(id)
+      // A manual retry can reuse verified bytes even if the browser blocked
+      // the very first play. Respect cache clears while play() was pending.
+      if (live() && epoch === replayEpoch) {
+        if (err?.name !== 'NotAllowedError') invalidate(id)
+        else if (warm || (!cached && (digest || recording.pack))) remember(id, recording.bytes, recording.pack, slot.url)
+      }
       if (slot.sequence) slot.sequence.player = null
       slot.stopFrames?.()
       slot.stopFrames = undefined

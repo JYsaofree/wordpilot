@@ -423,8 +423,6 @@ h2 {
 }
 .budGarden .greet:active,.budGarden button.greet.fingerDown { transform:none; scale:1; filter:none }
 [data-theme=dark] .yj-sun, :root:not([data-theme=dark]) .yj-moon { display:none }
-[data-theme=dark] .yj-live [id^="yjFur"] stop:first-child { stop-color:#fffaf4 }
-[data-theme=dark] .yj-live [id^="yjFur"] stop:nth-child(2) { stop-color:#f9efdf }
 .budGarden .greet span { bottom:min(92%, calc(112.5% - 2.8em)) }
 .greet[data-tip]::before {
   content:"摸摸头";
@@ -454,10 +452,16 @@ h2 {
 }
 .thinking button.companion { opacity:1; width:54px; height:48px; display:grid; place-items:center }
 .thinking button.companion .yj-live { width:46px; height:52px }
+/* The speaker sits outside the round button. Keep its target still on hover and press. */
+.thinking button.companion:has(.yj-tone) { transform:none }
+.companion:is(:focus-visible,:active) .yj-tone { outline:1px solid currentColor }
+@media (hover:hover) {
+  .companion:hover .yj-tone { outline:1px solid currentColor }
+}
 .companion .yj-tone {
   background:var(--soft); color:var(--accent); width:21px; height:21px;
   display:grid; place-items:center; position:absolute;
-  top:2px; right:-6px; border-radius:50%; pointer-events:none;
+  top:2px; right:-6px; border-radius:50%;
 }
 .companion .yj-tone svg { width:14px; height:14px }
 .listening .companion .yj-tone { background:var(--accent); color:var(--card) }
@@ -863,6 +867,19 @@ nav svg, .tools svg, .pron svg, .listenLine svg, .recallHints svg,
 .bookInfo small { font-weight: 400 }
 .bookInfo .bar { height: 4px; margin: 9px 0 0 }
 .bookInfo .bar i { min-width: 3px }
+.bookPicker .bookrow > .inline { min-width: 0 }
+.bookPicker .bookInfo b { font-size: 17px; line-height: 1.4; text-wrap: balance }
+.bookPicker .bookInfo small { display: block; font-variant-numeric: tabular-nums }
+.bookPicker .bookrow + .bookrow { border-top: 1px solid var(--line) }
+.bookPicker .bookrow button { min-height: 44px; min-width: 44px }
+@media (max-width: 389px) {
+  .bookPicker .bookrow { gap: 5px }
+  .bookPicker .bookrow > .inline { gap: 12px }
+  .bookPicker .bookrow .cover { width: 44px; font-size: 11px; padding-top: 10px }
+  .bookPicker .bookInfo b { font-size: 16px }
+  .bookPicker .bookInfo small { font-size: 12px; text-wrap: balance }
+  .bookPicker .bookrow .textGreen { gap: 3px }
+}
 @media (max-width: 1050px) and (min-width: 701px) {
   .books.shelves { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
@@ -1897,6 +1914,34 @@ dialog h1 {
   width: 21px;
   height: 21px;
   cursor: pointer;
+}
+/* Keep the native label, keyboard behavior and high-contrast control. */
+@media (forced-colors: none) {
+  #settings [type="checkbox"] {
+    appearance: none;
+    flex: none;
+    width: 44px;
+    height: 26px;
+    margin: 0;
+    padding: 3px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--muted);
+  }
+  #settings [type="checkbox"]::before {
+    content: "";
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--card);
+  }
+  #settings [type="checkbox"]:checked { background: var(--accent) }
+  #settings [type="checkbox"]:checked::before { transform: translateX(18px) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-life=full] #settings [type="checkbox"] { transition: background-color .16s }
+  [data-life=full] #settings [type="checkbox"]::before { transition: transform .2s cubic-bezier(.18,.82,.25,1) }
 }
 .correction {
   text-align: left;
@@ -2955,7 +3000,7 @@ body[data-page="study"] main {
   border: 1px solid transparent;
 }
 .pron button.preferred { background: var(--soft); border-color: transparent; color: var(--accent) }
-.pron[data-playback=playing] .preferred, .example[data-playback=playing] .listenLine {
+.pron[data-playback=playing] .preferred {
   color: white;
   background: var(--green);
 }
@@ -3061,7 +3106,8 @@ body[data-page="study"] main {
 }
 .companion:focus-visible { transform: translateY(-3px) rotate(3deg) }
 .companion:active { transform: scale(.95) }
-.listening .companion { transform: rotate(11deg) translateY(-5px) }
+/* The live reader tilts its head. Keep the illustrated ground and feet together. */
+.listening .companion:where(.quietPlay) { transform: rotate(11deg) translateY(-5px) }
 .listening .ear { background: var(--green); color: white; animation: echo 1s ease-out 2 }
 @keyframes echo {
   from { box-shadow: 0 0 0 0 #17ab794a }
@@ -3085,7 +3131,7 @@ body[data-page="study"] main {
   .ear { width: 23px; height: 23px }
 }
 .thinking .link, .clues .link { min-height: 44px; margin: 0; color: var(--accent) }
-.thinking.grow .companion, .corrected, .finish .trophy img { animation: bloom .48s ease-out }
+.thinking.grow .companion.quietPlay, .corrected, .finish .trophy img { animation: bloom .48s ease-out }
 .thinking.again .companion { rotate: -5deg }
 .listening .tag svg, .tag svg { transition: transform .2s ease-out }
 .listening .tag svg { transform: rotate(20deg) scale(1.12) }
@@ -3118,6 +3164,18 @@ body[data-page="study"] main {
 }
 .lesson .actions .link { flex: none; min-width: 104px }
 .lesson .grade { max-width: 222px }
+.grade small { position: relative }
+.grade small:has(.gradeHint) > span:first-child { visibility: hidden }
+.gradeHint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 700;
+  pointer-events: none;
+}
 .lesson .grade2, .listenLine { background: var(--green); color: white }
 @media (hover: hover) and (pointer: fine) {
   .lesson .grade:hover { box-shadow: inset 0 0 0 2px currentColor }
@@ -3379,7 +3437,7 @@ button:active { transition-duration: .1s }
   .tools [data-act=settings]:hover svg { transform: rotate(55deg) }
 
   .companion:hover:not(:active) { transform: translateY(-4px) rotate(5deg) }
-  .listening .companion:hover:not(:active) { transform: translateY(-5px) rotate(11deg) }
+  .listening .companion:where(.quietPlay):hover:not(:active) { transform: translateY(-5px) rotate(11deg) }
   .pron button:hover svg, .listenLine:hover svg, .recallHints button:hover svg {
     transform: scale(1.2) rotate(-9deg);
   }
@@ -3438,8 +3496,7 @@ button:active { transition-duration: .1s }
 [data-theme=dark] .danger, [data-theme=dark] .correction mark { background: #522e38; color: #ffb9b2 }
 [data-theme=dark] .correction > div:last-of-type mark { background: var(--pool); color: var(--accent) }
 
-[data-theme=dark] .lesson .grade2, [data-theme=dark] .listenLine,
-[data-theme=dark] .example[data-playback=playing] .listenLine {
+[data-theme=dark] .lesson .grade2, [data-theme=dark] .listenLine {
   background: var(--accent);
   color: var(--fd-on);
 }
@@ -3455,7 +3512,7 @@ button:active { transition-duration: .1s }
 [data-theme=dark] ::placeholder { color: var(--muted); opacity: 1 }
 [data-theme=dark] dialog { border: 1px solid var(--line); box-shadow: 0 24px 80px #0008 }
 [data-theme=dark] #toast { background: var(--ink); color: var(--bg) }
-[data-theme=dark] :is(input,textarea,select):not(#query) { border-color: #707070; background-color: #101010 }
+[data-theme=dark] :is(input:not([type=checkbox],[type=radio]),textarea,select):not(#query) { border-color: #707070; background-color: #101010 }
 [data-theme=dark] :is(input,textarea,select):focus { border-color: var(--accent) }
 [data-theme=dark] .accessTabs [aria-pressed=true] { background: var(--soft); color: var(--accent) }
 [data-theme=dark] .keyBlock { background: var(--bg) }
@@ -4096,8 +4153,7 @@ header .top nav .dropLens::before {border-radius:inherit;background:radial-gradi
 .todayGrid .bookCaption small {color:var(--fd-sky-ink)}
 .todayGrid .bookTitle::before {content:'';width:9px;height:13px;background:var(--fd-now);border-radius:2px;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}
 .todayGrid .bookCaption .link {color:var(--fd-now);gap:4px}
-body .primary,body .lesson .grade2, body .listenLine, [data-theme=dark] body :is(.primary,.lesson .grade2,.listenLine),
-[data-theme=dark] body .example[data-playback=playing] .listenLine {
+body .primary,body .lesson .grade2, body .listenLine, [data-theme=dark] body :is(.primary,.lesson .grade2,.listenLine) {
   background:linear-gradient(170deg,var(--fd-btn-top),var(--fd-btn-bottom));color:var(--fd-on);border-color:transparent;
   box-shadow:inset 0 1px var(--hair);
 }
@@ -4124,8 +4180,20 @@ body .hero .primary.big:active,body .hero .primary.big.fingerDown {box-shadow:0 
 .fd-house {position:absolute;width:7.3%;right:6%;bottom:40%;overflow:visible;translate:var(--drift,0px) var(--lift,0px);transition:translate .8s ease-out}
 .fd-wash {background:linear-gradient(92deg,var(--fd-wash) 1%,color-mix(in srgb,var(--fd-wash) 95%,transparent) 26%,color-mix(in srgb,var(--fd-wash) 83%,transparent) 37%,transparent 62%)}
 .fd-drift i {position:absolute;display:block;width:9px;height:6px;left:var(--x);bottom:var(--y);border-radius:80% 0 80% 0;background:#fffacc;opacity:.62}
-.fd-fly{position:absolute;left:67%;top:22%;width:8%;filter:drop-shadow(0 2px 1px #7852351f)}
-.fd-wing{transform-origin:center;transform-box:fill-box}
+.fd-fly {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  --wing-ink:#844d29;
+  --wing-light:#ffcf59;
+  --wing-shadow:#ff9342;
+}
+[data-theme=dark] .fd-fly {
+  --wing-ink:#466286;
+  --wing-light:#d8eeff;
+  --wing-shadow:#90c1ee;
+}
 [data-theme=dark] .fd-light {background:radial-gradient(ellipse 45% 64% at 80% 65%,#62799c83,transparent),linear-gradient(125deg,#15334c,transparent)}
 [data-theme=dark] .fd-orbit{background:transparent;box-shadow:inset 18px -11px 0 #ffebae;filter:drop-shadow(0 0 15px #ffe8ab60)}
 [data-theme=dark] .fd-wind {opacity:.23}
@@ -4213,7 +4281,6 @@ body .cover::after{content:none}
 .fd-drift{top:30%;left:47%}
 .fd-sky{top:3%;left:33%}
 .fd-birds {color:var(--fd-mid)}
-.fd-fly {top:15%;left:68%}
 .fd-post .fd-stamp{stroke:#995c30}
 .fd-envelope {overflow:visible}
 [data-page=home] .quick, [data-page=home] .journal{margin-top:clamp(22px,3.4vh,36px)}
@@ -4270,7 +4337,6 @@ main .shelf .bookrow>.sub{border-radius:14px}
 @media(max-width:700px) {
  .fd-sky{left:0;mask-image:linear-gradient(90deg,black 4%,transparent 25% 75%,black 98%)}
  .fd-drift{left:0;top:38%}
- .fd-fly{top:14%;left:65%;width:8%}
  .fd-birds{left:5%}
  .fd-cloud:nth-child(3){left:-20%}
  .fd-cloud:nth-child(1){right:-13%;top:46%}
@@ -4300,8 +4366,6 @@ main .shelf .bookrow>.sub{border-radius:14px}
  main .shelf .volume{gap:10px}
  .shelf .cover{min-width:46px}
 }
-@keyframes fdFlight{0%,100%{transform:translate(0,0) rotate(18deg)}30%{transform:translate(54%,-28%) rotate(34deg)}60%{transform:translate(18%,33%) rotate(-16deg)}80%{transform:translate(-24%,12%) rotate(-27deg)}}
-@keyframes fdFlutter{50%{transform:scaleX(.48) scaleY(1.06)}}
 @keyframes fdBlink{50%{opacity:.32;scale:.78}}
 @keyframes fdClouds{from{translate:-2.8% 0}to{translate:3.2% -5%}}
 @keyframes fdFloat{0%,100%{translate:0 0;rotate:0deg}52%{translate:0 -4px;rotate:-4deg}}
@@ -4312,8 +4376,6 @@ main .shelf .bookrow>.sub{border-radius:14px}
 @keyframes fdStamp{from{transform:scale(1.33) rotate(25deg);opacity:0}}
 @keyframes fdDay{from{transform:translateY(55%) scale(.31);opacity:.3}64%{transform:translateY(-5%) scale(1.06)}}
 @media (prefers-reduced-motion:no-preference) {
- .fd-wing{animation:fdFlutter .44s ease-in-out infinite}
- .fd-fly{animation:fdFlight 7.6s ease-in-out infinite}
  .fd-sky i{animation:fdBlink 3.8s var(--d) ease-in-out infinite}
  .fd-wind{animation:fdClouds 22s ease-in-out alternate infinite}
  .fd-drift i{animation:fdBeam var(--f) var(--d) ease-in-out infinite}
@@ -4710,10 +4772,17 @@ body .lesson .wordSide.revealed .response .meaning, body .lesson .response .exam
       opacity: 0;
       transform: translateY(12px) scale(.982);
       pointer-events: none;
-      transition: opacity .17s ease, transform .22s cubic-bezier(.2,.76,.21,1),
+      --dialog-motion: transform .22s cubic-bezier(.2,.76,.21,1),
         display .22s allow-discrete, overlay .22s allow-discrete;
+      transition: opacity .17s ease, var(--dialog-motion);
     }
-    dialog[open] { opacity: 1; transform: none; pointer-events: auto }
+    /* Keep the page text behind an opaque surface from the first frame. */
+    dialog[open] {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+      transition: var(--dialog-motion);
+    }
     dialog::backdrop {
       opacity: 0;
       transition: opacity .22s ease, display .22s allow-discrete, overlay .22s allow-discrete;
@@ -4721,7 +4790,7 @@ body .lesson .wordSide.revealed .response .meaning, body .lesson .response .exam
     dialog[open]::backdrop { opacity: 1 }
     dialog:not([open])::backdrop { pointer-events: none }
     @starting-style {
-      dialog[open] { opacity: 0; transform: translateY(12px) scale(.982) }
+      dialog[open] { transform: translateY(12px) scale(.982) }
       dialog[open]::backdrop { opacity: 0 }
     }
   }
@@ -5082,12 +5151,12 @@ body.navFolded:not([data-page=study]) .top::after {opacity:0}
   box-shadow:var(--dock-shade);font-weight:700
 }
 .flowDock.isPocket{left:var(--dock-side);width:var(--pocket-size);height:var(--pocket-size)}
-/* Keep all seven day columns reachable when a narrow stats page scrolls. */
+/* Keep the folded dock off content while scrolling between exercises. */
 @media (max-width:700px) {
-  :root body[data-page=stats].navFolded.scrolled header {background-color:var(--card)}
-  body[data-page=stats].navFolded .top .brand {margin-left:calc(var(--pocket-size) + 8px)}
-  body[data-page=stats].navFolded .top .brandMark {display:none}
-  body[data-page=stats] .flowDock.isPocket {
+  :root body:is([data-page=stats],[data-page=library],[data-page=practice],[data-page=home]).navFolded.scrolled header {background-color:var(--card)}
+  body:is([data-page=stats],[data-page=library],[data-page=practice],[data-page=home]).navFolded .top .brand {margin-left:calc(var(--pocket-size) + 8px)}
+  body:is([data-page=stats],[data-page=library],[data-page=practice],[data-page=home]).navFolded .top .brandMark {display:none}
+  body:is([data-page=stats],[data-page=library],[data-page=practice],[data-page=home]) .flowDock.isPocket {
     --plinth:var(--card);
     bottom:auto;
     top:calc(env(safe-area-inset-top) + 4px);
@@ -5765,7 +5834,7 @@ body .lesson .response .earPrompt[data-playback=playing] .listenLine span::befor
   .finish .headlines { margin-top: 4px; gap: 4px }
   .finish .sprigTrail { margin-top: 12px }
   .finish .scoreStrip { margin-block: 10px }
-  .finish .scoreStrip:not(:has(> :nth-child(3))) > div {
+  .finish .scoreStrip:not(:has(> :nth-child(4))) > div {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -5777,6 +5846,15 @@ body .lesson .response .earPrompt[data-playback=playing] .listenLine span::befor
   .finish .inline { margin-block: 12px }
   .finish .inline button { scroll-margin-block: 70px 90px }
   .finish .inline + .groupCheck { margin-top: 12px }
+  /* On short phones, let the next action follow the headline scores.
+     Keep the full breakdown and skip rule together below the actions. */
+  .finish[data-mode=learn]:has(.groupCheck):is(:has(.headlines > b + b), :has(.scoreStrip > :nth-child(4))) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finish[data-mode=learn] > :is(.finishScene, .sprigTrail, .inline, .groupCheck) { order: -1 }
+  .finish[data-mode=learn] > .inline { width: 100% }
+  .finish[data-mode=learn] > .inline:has(+ .groupCheck) { margin-bottom: 0 }
 }
 @media(max-height:600px){
   body .lesson .response .earPrompt:has(#earTranscript:not([hidden])) {gap:3px;padding-block:4px}
@@ -5930,6 +6008,7 @@ body .foldDialog .modalTitle {
 [data-theme=dark] .spellPair.changed > span + span {color:var(--accent); background:var(--pool)}
 .spellPair.changed > span:empty {border:1px dashed; background:none; margin:1px; height:calc(var(--row) - 2px)}
 .correction #retypeStatus:not(.textGreen) {color:var(--muted)}
+.correction #retype :focus-visible {outline-offset:-2px}
 @media (max-width:420px), (max-height:650px) {
   .spellColumns {font-size:17px}
   .spellCompare {--row:23px;gap:7px}
@@ -5996,6 +6075,16 @@ body .foldDialog .modalTitle {
   .groupCheck > button[aria-expanded=false] small { grid-area: 2 / 1 / auto / 3; padding-left: 25px }
   .groupCheck > button[aria-expanded=false] > svg { grid-area: 1 / 3 / 3 }
   .groupCheck > button[aria-expanded=false] b { grid-column: 1 / 3 }
+  @media (max-height: 540px) {
+    .groupCheck > button[aria-expanded=false] small {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+  }
   /* Chromium can enlarge glyphs without enlarging em-based layout lengths. */
   .checkRows :is(summary,.checkFull) small { max-width: 76px }
   .checkModes { margin-inline: 6px }
@@ -6034,7 +6123,7 @@ body .foldDialog .modalTitle {
   .yj-still {width:46px;height:58px}
 }
 body .lesson .wordSide .response .thinking button.companion:has([data-partner]) .yj-tone {
-  right:-3px;top:-5px;width:21px;height:21px;pointer-events:none
+  right:-3px;top:-5px;width:21px;height:21px
 }
 body .lesson .wordSide .response .thinking button.companion:has([data-partner=hazel]) .yj-tone {right:-4px;top:-7px}
 
@@ -6056,13 +6145,43 @@ header .top .flowDock.isPocket.scrubbing nav {
 .backupCaution{border-inline-start:3px solid #cf9353;padding:6px 12px;margin-top:16px;line-height:1.65}
 body[data-page=home] .quick>.row{display:flex;flex-wrap:wrap;gap:4px}
 .quickLinks{display:flex;align-items:center;gap:clamp(9px,3vw,20px);margin-inline-start:auto}
-.quickLinks .examQuick{position:relative;isolation:isolate;min-height:44px;display:inline-flex;gap:5px;padding:0 11px;
-  align-items:center;background:none;color:var(--accent);font-size:14px;font-weight:650}
-.quickLinks .examQuick::before{content:'';position:absolute;inset:5px 0;z-index:-1;border-radius:14px;background:var(--soft)}
-.quickLinks .examQuick:is(:hover,:focus-visible)::before {box-shadow:inset 0 0 0 1px var(--accent)}
+main button.examQuick {
+  margin:15px 0 0;padding:13px 17px;gap:15px;
+  background:linear-gradient(110deg,color-mix(in srgb,#ecc275 22%,var(--card)),var(--card) 92%);
+  border-color:var(--hair);box-shadow:0 3px 12px #44300f09
+}
+main .examQuick i {
+  display:grid;place-items:center;width:38px;height:44px;padding:0 0 0 3px;
+  background:#276556;color:#fff4ce;position:relative
+}
+main .examQuick i::after {
+  content:'';position:absolute;right:7px;bottom:-4px;width:7px;height:11px;
+  background:#f1b960;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)
+}
+main .examQuick small{margin-top:2px;font-size:13px;line-height:1.5;text-wrap:balance}
+main .examQuick .examRange{display:inline;white-space:nowrap}
+main .examQuick>svg{color:var(--accent)}
+[data-life=full] main .examQuick>svg{transition:transform .22s ease-out}
+[data-life=full] main .examQuick:is(:focus-visible,.fingerDown,:hover)>svg{transform:translateX(4px)}
+body[data-page=home] main .examQuick+.quick{margin-top:10px}
+@media(max-width:900px) and (max-height:725px){
+  body[data-page=home] main{display:flex;flex-direction:column}
+  body[data-page=home] main>.examQuick{order:-1;margin:0 0 10px;padding-block:8px}
+}
+@media(max-width:700px) and (max-height:650px){
+  body[data-page=home] main>.examQuick{
+    padding:6px 12px;margin-bottom:4px;min-height:48px;line-height:1.25
+  }
+  .examQuick:not(.continuing) small,main .examQuick i{display:none}
+  main .examQuick small{line-height:1.25}
+  body[data-page=home] main:has(>.examQuick.continuing) .taskDetail:has(>span:only-child){
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+  }
+}
 @media(max-width:365px) {
-  .quickLinks .examQuick,.quickLinks .link{font-size:13px}
-  .quickLinks .examQuick{padding:0 8px}
+  main button.examQuick{padding:10px 12px;gap:10px}
+  main .examQuick b{font-size:15px;text-wrap:balance}
+  .quickLinks .link{font-size:13px}
   .quickLinks .link{padding:0;gap:0}
   .quickLinks{gap:7px}
 }
@@ -6280,6 +6399,7 @@ dialog.pairBook{width:min(556px,94vw);padding:18px 22px}
 .pairSplit section{background:var(--soft);border-radius:16px;padding:12px 14px 18px}
 .pairSplit section+section{background:var(--sky)}
 .pairSplit .row{gap:2px;flex-wrap:wrap}
+.pairIntro {flex-wrap:wrap; column-gap:10px; row-gap:0}
 .pairSplit .pairWord{font-size:clamp(18px,4vw,24px)}
 .pairSplit section>div[lang]{font:700 17px/1.4 var(--latin);margin:12px 0 4px}
 .pairSplit p{color:var(--muted);font-size:14px}
@@ -6486,13 +6606,16 @@ dialog.orderDialog{width:min(550px,94vw);padding:18px 22px}
 .orderLevel b,.orderLevel svg{color:var(--accent)}
 .orderLevel span{flex:1}
 .orderFine,.orderKeys{display:block;text-align:center;padding:14px 0 4px}
-.orderMeter span{display:flex;gap:4px}
-.orderMeter i{width:19px;height:5px;border-radius:5px;background:var(--line)}
+.orderMeter span{display:flex;gap:4px;min-width:0}
+.orderMeter i{width:19px;min-width:5px;height:5px;border-radius:5px;background:var(--line)}
+.orderMeter small{flex:none}
 .orderMeter .filled{background:var(--accent)}
 .orderMeter .now{background:var(--clay)}
 .orderZh{margin:12px 0;text-wrap:pretty}
 .orderTray,.orderBank{display:flex;align-content:center;align-items:center;flex-wrap:wrap;gap:7px}
-.orderTray{border-radius:16px;min-height:118px;background:var(--soft);padding:12px}
+.orderTray{border-radius:16px;height:119px;overflow-y:auto;align-content:flex-start;background:var(--soft);padding:12px}
+.orderTray:has(span){align-items:center;align-content:center}
+.orderTray button{max-width:100%;overflow-wrap:anywhere}
 .orderTray b{color:var(--accent);font:22px var(--serif)}
 .orderTray span{font-size:14px;color:var(--muted);padding-left:6px}
 .orderBank button,.orderTray button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;padding:6px 11px;color:var(--ink);background:var(--card);font:700 17px/1.35 var(--latin);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 0 var(--line)}
@@ -6520,15 +6643,20 @@ dialog.orderDialog{width:min(550px,94vw);padding:18px 22px}
 @media(max-width:600px){
   .orderKeys,.orderBank button small{display:none}
   dialog.orderDialog{padding:12px 16px}
-  .orderTray{min-height:114px;padding:10px}
+  .orderTray{height:114px;padding:10px}
+  .orderTray.orderLong{height:164px}
   .orderScene .example{padding:12px}
   .orderTray,.orderBank{gap:6px}
   .orderBank button,.orderTray button{padding:5px 9px}
 }
 @media(max-width:360px){
   button.orderLaunch{padding:12px;gap:11px}
+  .orderLevel{padding:12px 10px;gap:8px;flex-wrap:wrap}
+  .orderLevel span{flex:1 0 max-content}
+  .orderTools{gap:5px;flex-wrap:wrap}
+  .orderTools small{flex:1 0 max-content}
+  .orderTools button{padding:0 2px}
   .orderBank button,.orderTray button{font-size:16px;padding-inline:8px}
-  .orderTray.orderLong{min-height:164px}
   .orderScene .orderZh{font-size:17px}
 }
 @media(hover:hover){
@@ -7211,8 +7339,25 @@ header .top .flowDock.canReturn.isPocket.scrubbing nav :is(button.current,.flowI
 
 
 /* A three-sentence session on the practice page. All motion is decorative. */
-.studioTitle {margin-block:clamp(12px,2vh,23px) 14px}
-.studioResume {margin-bottom:14px}
+.studioTitle {margin-block:clamp(12px,2vh,23px) 14px;flex-wrap:wrap;row-gap:14px}
+.studioCode {display:none}
+.studioTitle .studioResume {margin-top:0}
+button[data-act=switch].actionSaved {box-shadow:inset 0 0 0 2px var(--accent)}
+header [data-act=settings].actionSaved {background:var(--soft);color:var(--accent)}
+header [data-act=settings].actionSaved svg {display:none}
+header [data-act=settings].actionSaved::after {
+  content:"";
+  width:16px;
+  height:9px;
+  border:solid currentColor;
+  border-width:0 0 3px 3px;
+  transform:translateY(-2px) rotate(-45deg);
+}
+@media(prefers-reduced-motion:no-preference) {
+  [data-life=full] [data-act=switch] {transition:box-shadow .18s}
+  [data-life=full] header [data-act=settings].actionSaved::after {animation:savedMark .22s ease-out}
+}
+@keyframes savedMark {from {opacity:0;scale:.65}}
 button.studioLaunch {
   position:relative;isolation:isolate;overflow:hidden;width:100%;text-align:left;
   padding:clamp(20px,2.3vw,30px) 0;justify-content:flex-start;gap:0;border-radius:22px;
@@ -7352,6 +7497,13 @@ dialog.dictationDialog{width:min(520px,94vw);padding:18px 22px}
 .dictPlayIcon i{width:14px;height:14px;border-radius:3px;background:currentColor}
 .dictWave{display:flex;align-items:center;justify-content:space-between;height:48px;flex:1;min-width:0}
 .dictWave i{background:currentColor;border-radius:5px;width:1.9%;min-width:2px;height:var(--h)}
+/* Only the mask and underline track progress. Inheriting every frame on
+   all 29 bars grows WebKit's style allocations during repeated playback. */
+@property --played {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
 .dictAudio .dictWave{color:#d3fbe8;mask-image:linear-gradient(to right,#000 var(--played,0%),#0007 var(--played,0%))}
 .dictAudio[data-audio=idle] .dictWave{mask-image:none}
 .dictStatus{font-size:14px;font-weight:600;min-width:4em;text-align:right}
@@ -7361,8 +7513,8 @@ dialog.dictationDialog{width:min(520px,94vw);padding:18px 22px}
 .dictTuning button[aria-pressed=true]{color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent)}
 .dictTuning .dictSpeed{border:1px solid var(--line);min-width:102px;font-variant-numeric:tabular-nums}
 .dictError:not(:empty){margin-top:6px;color:var(--clay)}
-.dictScene textarea{display:block;min-height:84px;margin:0 0 6px;font:500 18px/1.55 var(--latin);border-radius:15px;padding:12px 14px}
-.dictScene textarea::placeholder{font:400 15px/1.55 sans-serif;color:var(--muted)}
+.dictScene textarea{display:block;min-height:84px;margin:0 0 12px;font:500 18px/1.55 var(--latin);border-radius:15px;padding:12px 14px}
+.dictScene textarea::placeholder{font:400 15px/1.55 var(--latin);color:var(--muted)}
 .dictActions{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-top:12px}
 .dictActions .link{padding:0 9px;color:var(--accent)}
 .dictActions .primary{flex:1;min-height:48px}
@@ -7550,7 +7702,6 @@ body[data-page=home] main .quick .drills .drill,
 body[data-page=home] main .quick .drills .drill:is(:hover,.fingerDown,:focus-visible) {
   background:color-mix(in srgb,var(--chalk) var(--wash),var(--card));
 }
-[data-page=home] .quickLinks .examQuick::before { background:transparent }
 body[data-page=home] main .quick .quickLinks .link { font-size:14px }
 @media (max-width:700px) {
   body[data-page=home] main .quick .drills {
@@ -7601,9 +7752,6 @@ body[data-page=home] main .quick .quickLinks .link { font-size:14px }
   background:var(--accent);
   color:var(--fd-on);
   box-shadow:0 0 0 5px #a8ceff14;
-}
-[data-theme=dark] .dictPlayer .dictAudio .dictWave::after {
-  background:linear-gradient(var(--accent),var(--accent)) left/var(--played,0%) 100% no-repeat,var(--muted);
 }
 .listenIntro h3{margin:11px 0 2px;letter-spacing:.035em}
 .listenIntro p{color:#dcf8e9;line-height:1.6;font-size:13px;text-wrap:balance}
@@ -7701,9 +7849,12 @@ body[data-page=home] main .quick .quickLinks .link { font-size:14px }
 .dictPlayer .dictPlayIcon{flex:none;box-shadow:0 0 0 4px #fff4c712,inset 0 1px #fff4ca}
 .dictPlayer .dictWave{position:relative;height:48px;padding-bottom:4px}
 .dictPlayer .dictWave i{height:min(94%,var(--h))}
-.dictAudio:is([data-audio=playing],[data-audio=ended],[data-audio=gap]) .dictWave::after{
-  content:"";position:absolute;inset:auto 0 0;height:2px;border-radius:4px;
-  background:linear-gradient(90deg,#a4f5d4,#ffe4a5) left/var(--played,0%) 100% no-repeat,#e6fff568
+/* Paint the line on the mask owner. WebKit can lag a frame or more
+   when an inherited pseudo-element reads the registered percentage. */
+.dictAudio:is([data-audio=playing],[data-audio=buffering],[data-audio=ended],[data-audio=gap]) .dictWave{
+  background:
+    linear-gradient(90deg,var(--wave-colors,#a4f5d4,#ffe4a5)) left bottom/var(--played,0%) 2px no-repeat,
+    linear-gradient(var(--wave-track,#e6fff568) 0 0) left bottom/100% 2px no-repeat
 }
 .dictPlayer .dictError:empty{display:none}
 .dictPlayer .dictError:not(:empty){flex-basis:100%}
@@ -7769,7 +7920,7 @@ body[data-page=home] main .quick .quickLinks .link { font-size:14px }
 @media(prefers-reduced-motion:no-preference){
   :root[data-life=full] .dictAudio[data-audio=gap] .dictWave i{animation:dictBreath 1.6s ease-in-out infinite}
   :root[data-life=full] .dictAudio[data-audio=gap] .dictCount{animation:dictCue .2s ease-out}
-  :root[data-life=full] .dictAudio[data-audio=gap] .dictWave::after{transition:background-size .32s ease-out}
+  :root[data-life=full] .dictAudio[data-audio=gap] .dictWave{transition:--played .32s ease-out}
 }
 
 @media(prefers-reduced-motion:no-preference){
@@ -8368,27 +8519,27 @@ dialog.shelfDialog .siftPages small {font-variant-numeric:tabular-nums}
    with their current sync state, keyboard actions and theme preference. */
 .readingTools { display: none }
 @media (max-width: 899px) {
-  body[data-page=study]:has(.lesson > .dailyCard):has(.readingTools[aria-expanded=false]) header {
+  body[data-page=study]:has(.lesson .readingTools[aria-expanded=false]) header {
     display: none;
   }
-  .lesson:has(> .dailyCard) > .section {
+  .lesson[data-view] > .section {
     grid-template-columns: 44px minmax(0, 1fr) auto 44px;
     column-gap: 2px;
   }
-  .lesson:has(> .dailyCard) > .section .readingTools {
+  .lesson[data-view] > .section .readingTools {
     display: flex;
     grid-area: 1 / 4;
     min-height: 44px;
     color: var(--ink);
   }
   .lesson .readingTools[aria-expanded=true] { background: var(--soft) }
-  body .lesson:has(> .dailyCard) > .section > .link {
+  body .lesson[data-view] > .section > .link {
     min-width: 44px;
     justify-content: center;
   }
-  body .lesson:has(> .dailyCard) > .section .wordPager { background: transparent; box-shadow: none }
-  body .lesson:has(> .dailyCard) > .section > b { color: var(--muted); font-weight: 500 }
-  body .lesson:has(> .dailyCard) > .bar { height: 3px }
+  body .lesson[data-view] > .section .wordPager { background: transparent; box-shadow: none }
+  body .lesson[data-view] > .section > b { color: var(--muted); font-weight: 500 }
+  body .lesson[data-view] > .bar { height: 3px }
 }
 
 /* Daily study — the valley stays mounted while the reading panel turns. */
@@ -8583,7 +8734,7 @@ body .lesson .section .gradeReceipt.dailyReceipt {
 [data-theme=dark] .lesson .section .dailyReceipt.receipt0 { --study-receipt: #472e2f; --study-rating: #ffbfb2 }
 [data-theme=dark] .lesson .section .dailyReceipt.receipt1 { --study-receipt: #433827; --study-rating: #ffda94 }
 @media (max-width: 490px) {
-  body .lesson:has(> .dailyCard) > .section { min-height: 48px }
+  body .lesson[data-view] > .section { min-height: 48px }
   body .lesson .section .gradeReceipt.dailyReceipt {
     flex-direction: column;
     gap: 0;
@@ -8616,9 +8767,145 @@ body .lesson .section .gradeReceipt.dailyReceipt {
   body .lesson .dailyCard .response .recallHints button { padding-inline: 3px }
   .lesson .dailyCard .linePaces:not([hidden]) { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)) }
 }
-/* Share a real grid row instead of absolutely centering over larger Chinese text. */
+/* Fit the mode name to the space left by the pager, including large fonts. */
+.lesson[data-view] > .section > b { container: lesson-title / inline-size }
+.lesson .shortTitle { display: none }
+/* Browser minimum font settings can enlarge glyphs without changing em. */
+@container lesson-title (width < 90px) {
+  .lesson .fullTitle { display: none }
+  .lesson .shortTitle { display: inline }
+}
+
+/* Keep the answer and its feedback together above the fixed next button. */
+.otherReadings { display: none }
+@media (max-width: 539px) and (max-height: 610px) {
+  /* Keep the exercise result and audio controls together, even when the
+     sentence wraps. The lesson header already carries the item counter. */
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 44px;
+    align-items: center;
+    padding-block: 5px 0;
+  }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace > .row { display: contents }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace .trail,
+  .lesson .paper:has(.feedback:not(.correction)) .tag svg { display: none }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace .icon { grid-area: 1 / 3 }
+  .lesson .flash .paper:has(.feedback:not(.correction)) .wordFace h1 {
+    grid-area: 1 / 2;
+    font-size: clamp(28px, 8.5vw, 36px);
+    margin: 0;
+    padding-inline: 4px;
+  }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace:has(.longWord) .tag {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .lesson .flash .paper:has(.feedback:not(.correction)) .wordFace h1.longWord {
+    grid-area: 1 / 1 / auto / 3;
+    font-size: clamp(23px, 7.6vw, 32px);
+  }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace :is(.pron,.wordStatus) {
+    grid-column: 1 / -1;
+    margin: 4px 0 0;
+    min-height: 0;
+  }
+  /* The scenery doubles as reserved space for word playback feedback.
+     Clearing it to play a sentence must not move the pause target. */
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace .wordStatus {
+    justify-self: center;
+    margin: 2px 0;
+    min-height: 28px;
+    line-height: 28px;
+  }
+}
+@media (max-width: 539px) and (max-height: 610px),
+       (min-width: 540px) and (max-width: 899px) and (max-height: 440px) {
+  .lesson .pron .variants { display: none }
+  .lesson .otherReadings { display: block; color: var(--muted) }
+  .lesson .otherReadings span { display: inline-block; max-width: 100% }
+  .lesson .paper:has(.feedback) .pron button { overflow-wrap: anywhere }
+  /* Let long definitions flow below the player along with the transcript. */
+  .lesson .response:has(.feedback:not(.correction)) .detail {
+    display: flex;
+    flex-direction: column;
+  }
+  .lesson .response:has(.feedback:not(.correction)) .example { display: contents }
+  .lesson .response:has(.feedback:not(.correction)) .example > .proseLabel { display: none }
+  .lesson .response:has(.feedback:not(.correction)) .example > :is(.listenRow,.linePaces,.sentenceMeter) {
+    order: -1;
+    margin-block-start: 0;
+  }
+  .lesson .response:has(.feedback:not(.correction)) .example .listenRow button {
+    padding-inline: 3px;
+    flex: 1 0 auto;
+  }
+  .lesson .response:has(.feedback:not(.correction)) .example .listenRow svg { display: none }
+  .lesson .response:has(.feedback:not(.correction)) .sentenceMeter {
+    scroll-margin-block-end: 6px;
+    padding-block: 5px 8px;
+    line-height: 1.25;
+  }
+  .lesson .response:has(.feedback:not(.correction)) .sentenceMeter progress { margin: 0 }
+  body .lesson .response:has(.feedback:not(.correction)) .example > span:lang(en) {
+    font-size: 18px;
+    line-height: 1.38;
+  }
+}
+@media (max-width: 420px) and (max-height: 610px) {
+  .lesson .paper:has(.feedback) { scroll-padding-block-end: 4px }
+  .lesson .paper:has(.feedback) .pron button { line-height: 1.3 }
+  .lesson .feedback:not(.correction) { line-height: 1.3; padding-block: 6px }
+  .lesson .flash .paper:has(.correction) .wordFace h1 { font-size: 30px }
+  .lesson .paper:has(.correction) .wordFace .pron { margin-block: 3px 0 }
+  .lesson .paper:has(.correction) .pron button { padding-block: 2px; line-height: 1.25 }
+  .lesson .paper:has(.correction) .wordStatus:empty { min-height: 0 }
+  /* Two nested unfold translations would scroll the answer 12px too far. */
+  .lesson .response:has(.correction) { padding-top: 4px; animation-name: shadeIn }
+  .lesson .flash .feedback.correction { animation: none }
+  .lesson .correction #retypeStatus { display: block; line-height: 1.25 }
+}
+@media (min-width: 540px) and (max-width: 899px) and (max-height: 440px) {
+  .lesson .paper:has(.feedback) {
+    display: grid;
+    grid-template-columns: 44% minmax(0, 1fr);
+    align-items: start;
+  }
+  .lesson .paper:has(.feedback) .wordFace {
+    min-width: 0;
+    container-type: inline-size;
+  }
+  .lesson .flash .paper:has(.feedback) .wordFace h1 {
+    font-size: clamp(24px, 13cqi, 36px);
+    margin-block: 2px;
+  }
+  .lesson .response:has(.feedback) { padding: 6px 8px }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    padding: 2px 6px 0;
+  }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace > .row { display: contents }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace :is(.tag,.trail) { display: none }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace .icon { grid-area: 1 / 2 }
+  .lesson .flash .paper:has(.feedback:not(.correction)) .wordFace h1 {
+    grid-area: 1 / 1;
+    margin: 0;
+    font-size: clamp(22px, 11cqi, 30px);
+  }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace :is(.pron,.wordStatus) {
+    grid-column: 1 / -1;
+    margin: 0;
+    min-height: 0;
+    justify-self: center;
+  }
+  .lesson .paper:has(.feedback:not(.correction)) .wordFace .wordStatus {
+    min-height: 28px;
+    line-height: 28px;
+  }
+}
 @media (max-width: 420px) {
-  .lesson:has(> .dailyCard) > .section > b { white-space: normal; text-wrap: balance; line-height: 1.08 }
   .lesson .dailyCard .wordFace:has(.foldPair) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) 44px;
@@ -8639,7 +8926,7 @@ body .lesson .section .gradeReceipt.dailyReceipt {
   body .lesson .dailyCard .wordFace .tag { padding-inline: 3px; margin-inline-start: -3px }
 }
 @media (max-width: 899px) {
-  .lesson:has(> .dailyCard) > .section > .link span {
+  .lesson[data-view] > .section > .link span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -8648,8 +8935,8 @@ body .lesson .section .gradeReceipt.dailyReceipt {
   }
 }
 @media (max-width: 389px) {
-  .lesson:has(> .dailyCard) > .section .browseAll { word-spacing: -.22em; padding: 0 }
-  .lesson:has(> .dailyCard) > .section .browseAll svg { display: none }
+  .lesson[data-view] > .section .browseAll { word-spacing: -.22em; padding: 0 }
+  .lesson[data-view] > .section .browseAll svg { display: none }
   body .lesson .dailyCard .wordFace .foldPair button { padding-inline: 2px; line-height: 1.04 }
   .lesson .dailyCard .wordFace:has(.foldPair) :is(.foldPair,.tag) svg { display: none }
   body .lesson .dailyCard .actions .grade { padding: 4px 1px }
@@ -9025,6 +9312,26 @@ dialog.statsDay { width: min(420px, 94vw); font-variant-numeric: tabular-nums }
   .statsDay .wide { padding: 8px; margin-top: 8px }
 }
 
+/* Cover the scrollport all the way up to the dialog edge. */
+dialog:is(.bookPicker, .settingsDialog) {
+  padding-top: 0;
+  scroll-padding-top: 74px;
+}
+dialog:is(.bookPicker, .settingsDialog):has(#title) .modalTitle {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  box-shadow: 0 1px var(--line);
+  margin: 0 0 10px;
+  padding: 8px 0;
+  gap: 6px;
+}
+dialog:is(.bookPicker, .settingsDialog) .modalTitle .icon { width: 44px; height: 44px }
+.settingsDialog .modalTitle .icon { order: -1 }
+.settingsDialog .modalTitle .primary { padding: 6px 12px; flex-shrink: 0 }
+.settingsDialog #title { font-size: 17px; text-align: center }
+
 /* Dictionary entry opened from a list or a related word. */
 dialog.wordDialog {
   --word-gutter: clamp(12px, 4vw, 24px);
@@ -9040,8 +9347,6 @@ dialog.wordDialog:has(#title) .modalTitle {
   padding: 6px var(--word-gutter);
   box-shadow: 0 1px var(--line);
 }
-/* Keep the slide, but prevent the page text showing through Tide's opacity keyframes. */
-dialog:is(.wordDialog, .recallDialog)[open]:not([data-closing]) { opacity: 1 !important }
 dialog.wordDialog .modalTitle .icon,
 dialog.wordDialog .wordTitle .icon { width: 44px; height: 44px }
 dialog.wordDialog .returnWord { white-space: nowrap; gap: 4px }
@@ -9056,7 +9361,7 @@ dialog.wordDialog .wordTitle h1 {
   line-height: 1.2;
   text-wrap: balance;
 }
-dialog.wordDialog .wordTitle h1.longWord { font-size: clamp(22px, 7vw, 32px) }
+dialog.wordDialog .wordTitle h1.longWord { font-size: clamp(27px, 8vw, 34px) }
 dialog.wordDialog .wordTitle .icon {
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -9144,7 +9449,7 @@ dialog.wordDialog .wordActions button { flex: 1 1 auto; padding-inline: 12px }
 [data-theme=dark] .trends .trendTabs .chosen { color:var(--accent) }
 
 /* Keep a single reading column and use rules only between adjacent rows. */
-dialog.wordDialog .example > span:lang(en) { line-height:1.5; text-wrap:pretty }
+dialog.wordDialog .example > span:lang(en) { font-size: clamp(19px, 1.05rem, 24px); line-height:1.5; text-wrap:pretty }
 dialog.wordDialog .meaning { font-weight:600 }
 body .lesson .dailyCard .detail .example .plain,
 dialog.wordDialog .example .plain { text-decoration-color:currentColor; text-underline-offset:.17em }
@@ -9335,6 +9640,25 @@ dialog.recallDialog { padding: clamp(14px, 4vw, 26px); max-width: 460px }
 .yj-layer .yj-rover:not([data-tucked=true]):active {transform:none}
 .budGarden .greet[hidden],.budGarden .yj-more[hidden],.yj-layer [hidden] {display:none!important}
 .studioReader.yj-away {visibility:hidden}
+.studioSail {
+  position:absolute;
+  left:50%;
+  top:52%;
+  translate:-50% -50%;
+  height:58%;
+  width:auto;
+  stroke:none;
+  opacity:0;
+}
+.studioScene:has(.yj-away) .studioSail,
+.yj-sheltered .studioSail { opacity:1 }
+@media (prefers-reduced-motion:no-preference) {
+  [data-life=full] .studioSail { transition:opacity .3s ease }
+  [data-life=full] .studioScene:has(.yj-away) .studioSail {
+    animation:studioSailIn .75s ease-out;
+  }
+}
+@keyframes studioSailIn { from { transform:translateX(-9px) rotate(-4deg) } }
 .budGarden .yj-more {
   position:absolute;
   z-index:2;
@@ -9387,10 +9711,16 @@ main[data-transition=exit] ~ .yj-layer {display:none}
   transform-origin:50% 57%;
   filter:drop-shadow(0 2px 2px #321c131f);
 }
-.yj-layer [data-edge=left] .yj-passenger {transform:translateX(-25%) rotate(51deg)}
-.yj-layer [data-edge=right] .yj-passenger {transform:translateX(25%) rotate(-51deg)}
+@property --yj-peek {
+  syntax:"<number>";
+  inherits:true;
+  initial-value:1;
+}
+.yj-layer [data-edge=left] .yj-passenger {transform:translateX(calc(-25% * var(--yj-peek,1))) rotate(calc(51deg * var(--yj-peek,1)))}
+.yj-layer [data-edge=right] .yj-passenger {transform:translateX(calc(25% * var(--yj-peek,1))) rotate(calc(-51deg * var(--yj-peek,1)))}
 .yj-layer .yj-rover:is([data-edge=left],[data-edge=right]):not([data-tucked=true]) {
-  overflow:clip;
+  overflow:visible;
+  clip-path:inset(0);
   border-radius:0;
 }
 .yj-layer .yj-pad,.yj-layer [data-tucked=true] .yj-passenger {display:none}
@@ -9416,35 +9746,105 @@ main[data-transition=exit] ~ .yj-layer {display:none}
   line-height:1.35;
   border-radius:18px 18px 18px 6px;
 }
-.yj-layer .yj-whisper {white-space:nowrap}
+.yj-layer .yj-whisper {white-space:nowrap;padding:5px 9px}
+.todayGrid .taskDetail.yj-speaking {opacity:0}
+.yj-layer .yj-whisper.yj-inline {
+  font-size:13px;
+  line-height:1.15;
+  padding:1px 8px;
+  font-weight:600;
+  color:var(--accent);
+}
+@media (max-width:350px) {
+  .yj-layer .yj-whisper {font-size:13px;line-height:1.2;padding:3px 7px}
+}
 .yj-layer #yj-options {
   pointer-events:auto;
-  width:min(312px,calc(100% - 16px));
+  width:min(360px,calc(100% - 16px));
   max-height:calc(100% - 16px);
   overflow:auto;
   overscroll-behavior:contain;
-  padding:10px 14px 14px;
+  padding:6px 12px 12px;
   border-radius:22px;
+  box-shadow:0 8px 32px #142d2529,0 2px 6px #142d2514;
 }
-#yj-options>div:first-child {display:flex;align-items:center;justify-content:space-between}
+#yj-options>div:first-child {display:flex;align-items:center;justify-content:space-between;padding-left:4px}
 #yj-options strong {font-size:16px}
-#yj-options p {margin:0 0 12px;color:var(--muted)}
-#yj-options .yj-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#yj-options p {margin:0 4px 12px;color:var(--muted)}
+#yj-options .yj-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #yj-options button {
   min-height:44px;
   border-radius:14px;
   background:var(--soft);
-  padding:5px;
+  padding:4px 2px;
+  font-size:14px;
   font-weight:600;
   line-height:1.25;
   touch-action:manipulation;
 }
-#yj-options button:hover {color:var(--accent)}
+#yj-options button:is(:hover,:active) {color:var(--accent)}
+#yj-options button:active {transform:none}
+#yj-options .yj-actions button:active {color:var(--card);background:var(--accent)}
 #yj-options [data-bunny=close] {width:44px;font-size:22px;background:none}
-#settings .buddyChoice>label {display:flex;align-items:center;justify-content:flex-start;gap:8px}
-#settings .buddyChoice>label input {flex:none}
-.yj-layer:has(#yj-options:not([hidden])) {z-index:31}
+@media (max-height:650px), (max-width:350px) {
+  .yj-layer #yj-options {padding:2px 8px 8px}
+  #yj-options p {display:none}
+  #yj-options .yj-actions {gap:4px}
+}
+#settings .buddyChoice>label input {order:1; flex:none}
+.yj-layer:has(#yj-options:not([hidden])) {z-index:31;pointer-events:auto}
+.yj-layer:has(#yj-options:not([hidden])) .yj-rover {pointer-events:none}
 #yj-options [data-bunny=home] {grid-column:1/-1}
+@media (min-width:500px) and (max-width:900px) and (max-height:430px) {
+  body[data-page=home] main .todayGrid.hero {
+    --pad:12px;
+    padding:0;
+    min-height:0;
+    grid-template-columns:52% 48%;
+    grid-template-rows:auto auto auto auto;
+    margin-top:3px;
+  }
+  body[data-page=home] main .todayGrid.hero .fd-view {grid-area:1/1/4/3;inset:0}
+  body[data-page=home] main .todayGrid.hero .fd-birds {display:none}
+  body[data-page=home] main .todayGrid.hero .todayHeading {
+    margin:0;
+    width:100%;
+    padding:0 var(--pad);
+    justify-content:space-between;
+    gap:4px;
+  }
+  body[data-page=home] main .todayGrid.hero .dateline {display:none}
+  body[data-page=home] main .todayGrid.hero .sprigArt {width:42px}
+  body[data-page=home] main .todayGrid.hero .agenda {
+    margin:0;
+    padding:0;
+    justify-self:center;
+    text-align:center;
+  }
+  body[data-page=home] main .todayGrid.hero .agenda h1 {font-size:23px}
+  body[data-page=home] main .todayGrid.hero .taskDetail {margin-top:3px;font-size:13px}
+  body[data-page=home] main .todayGrid.hero .primary.big {
+    grid-area:3/1;
+    min-height:46px;
+    margin:9px var(--pad) 12px;
+    width:calc(100% - 2 * var(--pad));
+    align-self:end;
+  }
+  body[data-page=home] main .todayGrid.hero .bookPlate {
+    grid-area:1/2/4/3;
+    width:min(99%,258px);
+    min-width:0;
+    margin:36px auto 6px;
+    align-self:end;
+  }
+  body[data-page=home] main .todayGrid.hero .bookCaption {
+    grid-area:4/1/5/3;
+    width:100%;
+    justify-content:space-between;
+    padding:6px var(--pad);
+  }
+  body[data-page=home] .yj-layer #yj-options {width:min(54vw,335px)}
+}
 .yj-sheltered :is(.yj-actor,.studioReader) {visibility:hidden}
 body .lesson .response .thinking button.companion.quietPlay {
   width:52px;
@@ -9454,9 +9854,9 @@ body .lesson .response .thinking button.companion.quietPlay {
   color:var(--accent);
 }
 @media (prefers-reduced-motion:no-preference) {
-  [data-life=full] :is(#yj-options,.yj-whisper):not([hidden]) {animation:checkReveal .18s ease-out}
-  [data-life=full] #yj-options button {transition:scale .14s ease-out,background-color .14s}
-  [data-life=full] #yj-options button:active {scale:.94}
+  [data-life=full] :is(#yj-options,.yj-whisper:not(.yj-inline)):not([hidden]) {animation:checkReveal .18s ease-out}
+  [data-life=full] .yj-whisper.yj-inline:not([hidden]) {animation:shadeIn .18s ease-out}
+  [data-life=full] #yj-options button {transition:background-color .12s,color .12s}
 }
 dialog .budGarden .greet {touch-action:pan-y pinch-zoom}
 
@@ -9525,11 +9925,16 @@ dialog.dictationDialog .dictScene .dictActions button.primary:disabled {
   font-variant-numeric:tabular-nums;
 }
 
-/* Context recall. The native dialog remains the only scroll container. */
+/* Context recall. Keep controls outside the scrolling prompt at large minimum fonts. */
 dialog.contextDialog{width:min(536px,94vw);padding:clamp(14px,4vw,24px);overscroll-behavior:contain}
-.contextDialog .modalTitle{margin-bottom:8px}
+dialog.contextDialog[open]{display:flex;flex-direction:column}
+.contextDialog .modalTitle{flex:none;margin-bottom:8px}
+.contextBoard{display:flex;flex-direction:column;min-height:0}
+.ctxScene,.ctxRead{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+.ctxScene{min-height:0;grid-template-rows:minmax(76px,1fr)}
+.ctxRead{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;align-content:start;padding:4px;margin:-4px}
+.ctxRead :is(#ctxZh,#ctxCue,.ctxCompare){scroll-margin-block:10px}
 .contextDialog .modalTitle button{width:44px;height:44px}
-.ctxScene{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
 .ctxMeter,.ctxTools,.ctxEntry{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .ctxMeter b{font-size:14px;color:var(--accent)}
 .ctxPage{position:relative;background:linear-gradient(155deg,var(--soft),var(--card));border:1px solid var(--line);border-radius:22px;padding:20px 18px 16px}
@@ -9551,7 +9956,16 @@ dialog.contextDialog{width:min(536px,94vw);padding:clamp(14px,4vw,24px);overscro
 @keyframes ctxLeafIn{from{opacity:.55;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 :root[data-life=full] .ctxScene,:root[data-life=full] #ctxCue span{animation:ctxLeafIn .22s ease-out}
 @media(max-width:375px),(max-height:530px){
-  .ctxScene{gap:8px}
+  dialog.contextDialog{max-width:94vw;padding:8px 12px 12px}
+  .contextDialog .modalTitle{margin-bottom:4px}
+  .ctxScene,.ctxRead{gap:8px}
+  .contextDialog .ctxMeter{line-height:1.25}
+  .contextDialog .ctxTools{flex-wrap:nowrap}
+  .contextDialog .ctxTools button{padding-inline:4px;text-wrap:balance}
+  .contextDialog .ctxEntry input{padding-inline:8px}
+  .contextDialog .ctxEntry button{padding-inline:12px}
+  .contextDialog .ctxContinue button{flex-basis:0;min-width:0;padding-inline:4px}
+  .contextDialog .ctxCompare .spellCompare{--row:max(23px,1.2rem)}
   .ctxPage{padding:12px}
   .ctxTools button{padding:6px 8px;font-size:13px}
   .ctxPage h3{font-size:18px;margin:5px 0}
@@ -9590,12 +10004,142 @@ body[data-page=home] main .quick .quickLinks{flex-wrap:wrap;min-width:0}
   body[data-page=home] main .todayGrid .todayHeading .link{padding-inline:5px}
   body[data-page=home] main .todayGrid .bookTitle small{flex-basis:100%}
 }
-@media(max-height:520px){body[data-page=home] main .todayGrid .bookPlate{max-width:184px}}
+@media (max-width:700px) and (max-height:580px) {
+  body[data-page=home] main .todayGrid .todayHeading { margin-top:6px }
+  body[data-page=home] main .todayGrid .dateline { display:none }
+  body[data-page=home] main .todayGrid .agenda { margin-top:4px }
+  body[data-page=home] main .todayGrid .taskDetail { margin-top:6px }
+  body[data-page=home] main .todayGrid .bookPlate {
+    min-width:0;
+    width:clamp(222px,calc(100svh - 286px),266px);
+    margin-top:13px;
+  }
+  body[data-page=home] main .todayGrid.hero .primary.big { min-height:46px }
+  body[data-page=home] main .todayGrid .bookCaption { padding-block:3px; min-height:50px }
+  body[data-page=home] main .todayGrid + .todayPath { margin-top:2px }
+  body[data-page=home] main .todayGrid:has(+ .todayPath) .todayHeading { margin-top:1px }
+  body[data-page=home] main .todayGrid:has(+ .todayPath) .agenda { margin-top:0 }
+  body[data-page=home] main .todayGrid:has(+ .todayPath) .taskDetail:has(> span:only-child) {
+    position:absolute;
+    clip-path:inset(50%);
+    width:1px;
+    height:1px;
+    overflow:hidden;
+  }
+}
 body .ctxLaunch{width:100%;border:1px solid var(--line);border-radius:18px;display:flex;align-items:center;gap:14px;text-align:left;justify-content:flex-start;padding:17px 19px;margin-block:12px;background:var(--card);color:var(--ink)}
 .ctxLaunch>span:first-child{font:italic 32px var(--serif);letter-spacing:-.07em;color:var(--accent);background:var(--soft);padding:6px 13px;border-radius:15px}
 .ctxLaunch small{display:block;color:var(--muted);line-height:1.6;margin-top:3px}
 .ctxLaunch>svg{margin-left:auto;color:var(--muted)}
 :root[data-life=full] .ctxLaunch:is(:hover,:focus-visible)>svg{translate:4px 0;transition:translate .22s}
+body[data-page=practice] .ctxLaunch {
+  border:0;
+  padding-block:12px;
+  font-size:17px;
+}
+body[data-page=practice] .ctxLaunch small { font-size:14px }
+@media (max-width:700px) {
+  body[data-page=practice] main .studioShortcuts.drills {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:0;
+    background:var(--card);
+    border-radius:20px;
+    padding:5px;
+  }
+  body[data-page=practice] main .studioShortcuts.drills .drill {
+    background:none;
+    box-shadow:none;
+    flex-direction:row;
+    justify-content:flex-start;
+    text-align:left;
+    font-size:15px;
+    min-height:66px;
+    gap:9px;
+    padding:9px clamp(7px,3vw,16px);
+  }
+  body[data-page=practice] main .studioShortcuts.drills .drill .fd-tool {
+    width:clamp(34px,10vw,42px);
+    flex-shrink:0;
+  }
+  body[data-page=practice] main .studioShortcuts.drills .drill:last-child {
+    grid-column:1/-1;
+    min-height:60px;
+  }
+  body[data-page=practice] main .studioShortcuts .drill:last-child div {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:6px;
+    flex:1;
+  }
+  body[data-page=practice] main .studioShortcuts .drill:last-child small {
+    position:static;
+    clip-path:none;
+    width:auto;
+    height:auto;
+    margin:0;
+    font-size:13px;
+  }
+  body[data-page=practice] main .studioShortcuts.drills .drill:is(:focus-visible,:active,.fingerDown) {
+    background:var(--soft);
+  }
+}
+@media (max-height:580px) and (max-width:700px) {
+  body[data-page=practice] main .studioTitle { margin:5px 0 9px }
+  .studioTitle:has(.studioResume) h1 {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  .studioTitle:has(.studioResume) [data-act=switch] span:first-child { display:none }
+  .studioTitle:has(.studioResume) .studioCode { display:inline }
+  .studioTitle:has(.studioResume) button { padding-inline:10px; gap:5px }
+  .studioTitle button.studioResume { width:auto; background:transparent; padding-left:0 }
+  .studioTitle:has(.studioResume) [data-act=switch] { order:1 }
+  body[data-page=practice] main button.studioLaunch { padding-block:11px }
+  .studioText span,body[data-page=practice] main .ctxLaunch small { display:none }
+  .studioLaunch .studioText strong { margin-top:6px }
+  body[data-page=practice] main .ctxLaunch { margin:9px 0 0; padding-block:7px }
+  .ctxLaunch > span:first-child { font-size:24px; padding-block:2px }
+  .ctxLaunch > span:nth-child(2) { display:flex; flex-wrap:wrap; align-items:center; gap:0 8px }
+  body[data-page=practice] main div.studioHeading { margin:7px 0 4px }
+  body[data-page=practice] main .studioShortcuts.drills .drill { min-height:54px; padding-block:6px }
+  @media (max-width:360px) {
+    body[data-page=practice] main .studioShortcuts.drills .drill {
+      padding-inline:5px;
+      gap:6px;
+    }
+    body[data-page=practice] main .studioShortcuts.drills .drill .fd-tool { width:29px }
+  }
+  dialog.dictationDialog:has(.dictScene textarea) { padding-block:8px }
+  .dictScene:has(textarea) .dictMeter { margin-bottom:6px }
+  .dictScene textarea { min-height:68px; height:4.75em; padding-block:8px }
+  .dictScene:has(textarea) .dictActions { margin-top:6px }
+}
+@media (min-height:581px) and (max-height:880px) and (max-width:700px) {
+  body[data-page=practice] main .studioShortcuts.drills .drill { min-height:56px; padding-block:6px }
+  body[data-page=practice] main .studioTitle { margin-block:8px 12px }
+  body[data-page=practice] main h2.studioHeading { margin-block:13px 8px }
+  .studioPair :is(button.orderLaunch,button.pairLaunch) {
+    display:flex;
+    gap:5px;
+    padding:12px 8px;
+    min-height:68px;
+    background:var(--card);
+    border:0;
+  }
+  .studioPair :is(button.orderLaunch,button.pairLaunch) > i {
+    margin:0;
+    flex:none;
+    width:43px;
+    scale:.66;
+    transform-origin:left;
+  }
+  .studioPair :is(button.orderLaunch,button.pairLaunch) > svg { display:none }
+  .studioPair :is(button.orderLaunch,button.pairLaunch) span { font-size:15px }
+}
 :root[data-life=full] :is(#settings select,#settings input,.contextBoard input){transition:box-shadow .18s,background .18s,border-color .18s}
 :root[data-life=full] :is(#settings select,#settings input,.contextBoard input):focus-visible{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 15%,transparent)}
 
@@ -9704,16 +10248,26 @@ body .ctxLaunch{width:100%;border:1px solid var(--line);border-radius:18px;displ
   box-shadow:inset 0 0 0 1px var(--line)
 }
 [data-theme=dark] .dictPlayer .dictAudio { background:linear-gradient(124deg,#242424,#171717);box-shadow:inset 0 0 0 1px #414141 }
-[data-theme=dark] .dictPlayer .dictAudio .dictWave::after { background:linear-gradient(90deg,#8dbbff,#f7d9b5) left/var(--played,0%) 100% no-repeat,#dadada44 }
+[data-theme=dark] .dictPlayer .dictAudio .dictWave { --wave-colors:#8dbbff,#f7d9b5; --wave-track:#dadada44 }
 .listenLake .listenBoat { transform-origin:178px 30px }
 .dictPlayer .dictAudio[data-audio=gesture] .dictPlayIcon { background:#ffe2a3;color:#292318 }
 .dictPlayer:has([data-audio=gesture]) .dictSeries { box-shadow:inset 0 0 0 1.5px var(--accent) }
-.dictPlayer .dictReadout { font-variant-numeric:tabular-nums }
+/* Keep the waveform and transport aligned across rate changes and buffering. */
+.dictPlayer .dictReadout {
+  font-variant-numeric:tabular-nums;
+  font-size:14px;
+  flex:0 0 5.6em;
+  min-width:0
+}
+.dictPlayer .dictStatus { overflow-wrap:anywhere }
 .dictPlayer .dictError:empty, .dictPlayer .dictError:not(:empty) {
   display:block; flex:0 0 100%; min-height:1.5em; margin:4px 0 0; line-height:1.5;
   font-size:13px; text-align:center; overflow-wrap:anywhere
 }
 .dictPlayer:has([data-audio=gesture]) .dictError { color:var(--accent); font-weight:600 }
+/* Leave the bottom of the reserved message row clear of the textarea focus ring. */
+.dictPlayer:has(+ textarea) { padding-bottom:8px }
+.dictPlayer:has(+ textarea) .dictTuning { margin-bottom:4px }
 .dictTuning,.ctxEntry,.ctxContinue { scroll-margin-block:8px }
 .contextDialog .ctxPage {
   --paper-ink:var(--accent);
@@ -9773,7 +10327,7 @@ body .ctxLaunch{width:100%;border:1px solid var(--line);border-radius:18px;displ
 
 /* The compact tools stay reachable even in landscape. */
 @media (max-width:899px) and (max-height:500px) {
-  body[data-page=study]:has(.lesson > .dailyCard):has(.readingTools[aria-expanded=true]) header { display:block }
+  body[data-page=study]:has(.lesson .readingTools[aria-expanded=true]) header { display:block }
 }
 .readingTools svg circle { transform-box:fill-box; transform-origin:center }
 .readingTools[aria-expanded=true] circle:nth-child(2) { scale:1.38 }
@@ -9801,3 +10355,808 @@ body .ctxLaunch{width:100%;border:1px solid var(--line);border-radius:18px;displ
   [data-life=full] .dailyCard .studyMore[open] > :not(summary) { animation:studyNoteIn .21s ease-out }
 }
 @keyframes studyNoteIn { from { opacity:.45; transform:translateY(-4px) } }
+
+/* Learning statistics • one shoreline for the day, one shared scale for both weeks. */
+[data-page=stats] .statsSummary {
+  --lakeSky:#f8efd7; --lakeSun:#f2b356; --lakeLight:#fff9e5;
+  --lakeFar:#b1cabb; --lakeMid:#74a89a; --lakeWater:#95cabb;
+  --lakePine:#245f54; --lakeLeaf:#a3bf78;
+  border-radius:22px; background:var(--card); overflow-wrap:anywhere;
+}
+[data-theme=dark] [data-page=stats] .statsSummary {
+  --lakeSky:#18212e; --lakeSun:#dceeff; --lakeLight:#c4dffc;
+  --lakeFar:#4c657f; --lakeMid:#304860; --lakeWater:#35556d;
+  --lakePine:#101c28; --lakeLeaf:#7eabc2;
+}
+[data-page=stats] .statsShore {
+  position:relative; overflow:hidden; isolation:isolate; border-radius:inherit;
+  display:flex; align-items:center; min-height:108px; padding:10px 36px;
+  background:linear-gradient(110deg,var(--card),var(--lakeSky));
+}
+[data-page=stats] .statsLake {
+  display:block; position:absolute; z-index:-1; inset:auto 0 0 auto;
+  height:100%; width:auto; stroke:none; pointer-events:none;
+  mask-image:linear-gradient(to right,transparent 7%,#000 40%);
+}
+[data-page=stats] .statsRun { font-size:14px; color:var(--muted); font-weight:600 }
+[data-page=stats] .statsRun div { color:var(--accent) }
+[data-page=stats] .statsRun b { font:800 40px/1.12 var(--latin); letter-spacing:-1px }
+[data-page=stats] .statsNumbers {
+  margin:0; padding:16px 26px 8px; display:grid; gap:6px;
+  grid-template-columns:repeat(3,minmax(0,1fr)); text-align:center;
+}
+[data-page=stats] .statsNumbers dt { color:var(--muted); font-size:clamp(13px,.87rem,16px) }
+[data-page=stats] .statsNumbers dd { margin:3px 0 0; font:750 1.4rem/1.2 var(--latin) }
+[data-page=stats] .statsRecall { margin:0 20px; padding-bottom:4px }
+[data-page=stats] .statsRecall summary { padding-inline:14px }
+[data-page=stats] .statsRecall details { margin:0; padding:0; border:0 }
+[data-page=stats] .statsRecall summary {
+  display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
+  cursor:pointer; min-height:44px; font-size:clamp(13px,.87rem,16px); color:var(--muted);
+}
+[data-page=stats] .statsRecall summary::-webkit-details-marker { display:none }
+[data-page=stats] .statsRecall summary span {
+  display:inline-flex; align-items:center; gap:4px; color:var(--accent);
+}
+[data-page=stats] .statsRecall [open] summary svg { rotate:180deg }
+[data-page=stats] .statsRecall details small { display:block; line-height:1.8; padding-bottom:12px }
+[data-page=stats] .statsRecall .link { min-height:44px }
+[data-page=stats] .statsRecall .row { flex-wrap:wrap }
+[data-page=stats] .statsRecall p { margin:3px 0 8px; color:var(--muted) }
+
+[data-page=stats] .insights { gap:18px; align-items:start }
+[data-page=stats] .insights .panel { margin:0; border:0; box-shadow:none; background:var(--card) }
+[data-page=stats] :is(.trends,.calendar,.futureReviews,.statsRecall) :is(button,summary) {
+  scroll-margin-block:88px 116px;
+}
+[data-page=stats] .trends { gap:12px }
+[data-page=stats] .trends .trendTabs { padding:3px }
+[data-page=stats] .trends .trendTabs button { font-size:clamp(13px,.87rem,16px) }
+[data-page=stats] .trends .weekSwitch { position:relative; gap:0 }
+[data-page=stats] .trends .weekSwitch button,
+[data-page=stats] .trends .weekSwitch button[aria-pressed=true] {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:none; border:0; border-radius:10px; box-shadow:none;
+  padding:6px 3px 12px; min-height:66px; gap:2px;
+}
+[data-page=stats] .trends .weekSwitch button :is(small,b) { margin:0; text-align:center; text-shadow:none }
+[data-page=stats] .trends .weekSwitch button strong {
+  font-size:15px; font-weight:500; line-height:1.3; min-height:1.65em;
+  display:flex; align-items:center; color:var(--muted);
+}
+[data-page=stats] .trends .weekSwitch button span { font-size:clamp(13px,.87rem,16px); color:var(--muted) }
+[data-page=stats] .trends .weekSwitch [aria-pressed=true] :is(b,span) { color:var(--shade) }
+[data-page=stats] .trends .weekSwitch button small { font-size:clamp(12px,.8rem,14px) }
+[data-page=stats] .trends .weekSwitch::after {
+  content:""; position:absolute; left:10%; width:30%; height:3px; bottom:0;
+  background:var(--weekNow); border-radius:95% 50% 80% 45%; pointer-events:none;
+}
+[data-page=stats] .trends .weekSwitch:has(button+button[aria-pressed=true])::after {
+  left:60%; background:var(--weekThen);
+}
+[data-page=stats] .trends .weekReading { margin:0; justify-content:space-around }
+[data-page=stats] .trends .weekBars {
+  height:152px; flex-basis:152px;
+  background:linear-gradient(var(--line),var(--line)) left bottom 28px / 100% 1px no-repeat;
+}
+[data-page=stats] .trends .weekBars button b { min-height:1.55em; font-size:clamp(12px,.82rem,14px) }
+[data-page=stats] .trends .weekBars button small { font-size:clamp(12px,.82rem,14px) }
+/* The hold animation belongs to the press origin. Once dragging, only the
+   moving column should carry the touch highlight. */
+[data-page=stats] .trends .weekBars.scrubbing button.fingerDown:not(:focus-visible),
+[data-page=stats] .calendar .heat.pulling button.fingerDown:not(:focus-visible) {
+  animation:none; outline:none; scale:none; filter:none;
+}
+[data-page=stats] .trends .weekBars .blankDay b { background:none }
+[data-page=stats] .trends .weekBars button span { height:94px }
+[data-page=stats] .trends .weekBars i { width:min(26%,16px) }
+[data-page=stats] .trends .weekBars.scrubbing::before {
+  background:color-mix(in srgb,var(--focusTone) 15%,var(--card));
+}
+[data-page=stats] .trends .weekPair { background:var(--gray); box-shadow:none; gap:0 }
+[data-page=stats] .trends .weekPair button { background:none; min-height:54px; padding-block:7px }
+[data-page=stats] .trends .weekPair button time { font-size:clamp(12px,.8rem,14px) }
+[data-page=stats] .trends .weekPair button b { font-size:clamp(15px,1rem,18px) }
+[data-page=stats] .trends .weekBars.scrubbing + .weekPair button b { color:var(--tone) }
+[data-page=stats] .calendar .monthCount { padding:0; background:none; font-size:14px }
+[data-page=stats] .calendar .monthNav { background:none }
+[data-page=stats] .calendar .monthNav button.icon { background:var(--gray); border-radius:50% }
+[data-page=stats] .calendar .heat {
+  touch-action:pan-y pinch-zoom; translate:var(--monthPull,0) 0;
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+[data-page=stats] .calendar .heat button {
+  min-height:44px; border-radius:50% 50% 50% 22%; font-size:clamp(15px,1rem,18px);
+}
+[data-page=stats] .calendar .heat :is(.heat0,.future):not(.currentDay,[aria-description]) {
+  background:none; box-shadow:none;
+}
+[data-page=stats] .calendar .heat button:active,
+[data-page=stats] .trends .weekPair button:active { background:var(--soft); color:var(--accent) }
+@media (hover:hover) {
+  [data-page=stats] .trends :is(.weekSwitch,.weekPair) button:hover,
+  [data-page=stats] .calendar .heat button.heat0:hover { background:var(--soft) }
+}
+@media (min-width:760px) {
+  [data-page=stats] .statsSummary {
+    display:grid; grid-template-columns:minmax(330px,42%) minmax(0,1fr); align-items:center;
+  }
+  [data-page=stats] .statsShore { grid-row:span 2; height:100%; min-height:144px; padding-left:28px }
+  [data-page=stats] .statsLake { max-height:150px; max-width:80%; height:auto; width:100% }
+  [data-page=stats] .statsNumbers { padding:20px 10px 12px }
+  [data-page=stats] .statsRecall { margin:0 32px; padding-bottom:10px }
+  [data-page=stats] .trends .weekBars { height:186px; flex-basis:186px }
+  [data-page=stats] .trends .weekBars button span { height:128px }
+}
+@media (max-width:599px) {
+  [data-page=stats] .trends .weekBars { margin-inline:clamp(0px,calc(25vw - 80px),14px) }
+}
+@media (max-width:365px) {
+  [data-page=stats] .statsShore { min-height:90px; padding-inline:38px }
+  [data-page=stats] .statsLake { max-width:74%; height:auto }
+  [data-page=stats] .statsNumbers { padding-inline:34px; gap:3px }
+  [data-page=stats] .statsNumbers dt { font-size:14px }
+  [data-page=stats] .statsNumbers dd { font-size:24px }
+  [data-page=stats] .statsRecall { margin-inline:18px }
+  [data-page=stats] .statsRecall summary { padding-inline:18px; font-size:15px }
+  [data-page=stats] .trends { gap:9px }
+  [data-page=stats] .trends .trendTabs button { padding-inline:4px; font-size:14px }
+  [data-page=stats] .trends .weekSwitch button { padding-inline:1px }
+  [data-page=stats] .trends .weekSwitch button b { font-size:18px }
+  [data-page=stats] .trends .weekBars { height:130px; flex-basis:130px }
+  [data-page=stats] .trends .weekBars button span { height:72px }
+  [data-page=stats] .trends .weekPair button time { font-size:13px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-life=full] [data-page=stats] .statsRecall summary svg { transition:rotate .2s ease }
+  [data-life=full] [data-page=stats] .statsRecall details[open] small { animation:statsInk .22s ease-out }
+  [data-life=full] [data-page=stats] .calendar .heat:not(.pulling) { transition:translate .17s ease-out }
+  [data-life=full] [data-page=stats] .calendar .heat button:active { scale:.94 }
+  [data-life=full] [data-page=stats] .trends .weekBars:active .inspectDay b { translate:0 -3px }
+  [data-life=full] [data-page=stats] .trends .weekBars button b { transition:translate .12s ease }
+  [data-life=full] [data-page=stats] .trends .weekSwitch:has(~ [data-change=period])::after {
+    animation:statsWeekStroke .28s cubic-bezier(.22,.76,.22,1);
+  }
+  [data-life=full] [data-page=stats] .trends .weekSwitch:has(button+button[aria-pressed=true]) {
+    --strokeFrom:-166.667%;
+  }
+}
+@keyframes statsWeekStroke { from { translate:var(--strokeFrom,166.667%) 0 } }
+@media (max-width:700px) {
+  [data-page=stats] main > .title { margin:10px 0 12px }
+  [data-page=stats] .statsShore { min-height:92px }
+  [data-page=stats] .statsNumbers { padding-block:12px 4px }
+  [data-page=stats] .trends { gap:8px }
+  [data-page=stats] .trends .weekBars { height:134px; flex-basis:134px }
+  [data-page=stats] .trends .weekBars button span { height:76px }
+}
+@media (max-width:700px) and (max-height:580px) {
+  [data-page=stats] main > .title { margin:4px 0 6px }
+  [data-page=stats] .statsShore { min-height:74px; padding-block:4px }
+  [data-page=stats] .statsLake { height:100% }
+  [data-page=stats] .statsRun b { font-size:32px }
+  [data-page=stats] .insights .trends { padding-top:9px; gap:5px }
+  [data-page=stats] .trends .weekSwitch button,
+  [data-page=stats] .trends .weekSwitch button[aria-pressed=true] {
+    flex-direction:row;
+    flex-wrap:wrap;
+    gap:0 7px;
+    min-height:44px;
+    padding:4px 1px 8px;
+  }
+  [data-page=stats] .trends .weekSwitch button span { white-space:nowrap }
+  [data-page=stats] .trends .weekSwitch button small { display:none }
+  [data-page=stats] .trends .weekReading { margin-top:9px }
+}
+
+/* Library • a single open desk above the shelves */
+[data-page=library] .libraryTitle {margin-bottom:8px;flex-wrap:wrap;gap:4px 12px}
+[data-page=library] .libraryTitle .link {
+  min-height:44px;
+  margin:0 0 0 auto;
+  color:var(--accent);
+  font-size:15px;
+  gap:6px;
+}
+[data-page=library] main .wordFolders {
+  gap:0;
+  margin:0 0 17px;
+  border-radius:0;
+  border-block:1px solid var(--line);
+  background:none;
+  box-shadow:none;
+}
+[data-page=library] main .wordFolders .personal {
+  position:relative;
+  flex-wrap:wrap;
+  gap:3px 7px;
+  padding:8px 3px;
+  min-height:56px;
+  border:0;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+  translate:none;
+}
+[data-page=library] main .wordFolders .personal span {
+  padding:0;
+  min-width:0;
+  overflow-wrap:anywhere;
+  color:var(--muted);
+  background:none;
+  font-size:14px;
+}
+[data-page=library] .shelfDesk {
+  grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);
+  gap:0 clamp(24px,4vw,64px);
+  align-items:stretch;
+}
+[data-page=library] main .shelfDesk > :is(.articleEntry,.examEntry,.siftEntry) {
+  margin:0;
+  border:none;
+  background:none;
+  border-radius:0;
+  box-shadow:none;
+  min-height:52px;
+}
+[data-page=library] main .shelfDesk .siftEntry {
+  background:linear-gradient(115deg,#e2efe4,#fff3d4);
+  border-radius:26px;
+  padding:22px 0 22px clamp(18px,2.5vw,38px);
+  min-height:212px;
+}
+[data-theme=dark] [data-page=library] .shelfDesk .siftEntry {
+  background:linear-gradient(115deg,#17191c,#1a2936);
+}
+[data-page=library] .shelfDesk .shelfCopy {max-width:43%;gap:8px}
+[data-page=library] .shelfDesk .shelfCopy b {font-size:clamp(23px,2.1vw,31px)}
+[data-page=library] .shelfDesk .shelfCopy small {font-size:14px;line-height:1.55}
+[data-page=library] .shelfDesk .shelfCopy strong {
+  font-size:15px;
+  margin-top:10px;
+  padding:0;
+  gap:7px;
+  color:var(--accent);
+  background:none;
+  box-shadow:none;
+  white-space:normal;
+}
+[data-page=library] .shelfDesk :is(.examEntry,.articleEntry) {
+  display:flex;
+  padding:15px 2px;
+  gap:18px;
+}
+[data-page=library] main .shelfDesk .articleEntry {border-top:1px solid var(--line)}
+[data-page=library] .shelfDesk :is(.examEntry,.articleEntry) > span {
+  display:grid;
+  gap:5px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+[data-page=library] .shelfDesk :is(.examEntry,.articleEntry) small {
+  font-weight:400;
+  line-height:1.6;
+  text-wrap:pretty;
+}
+[data-page=library] .shelfDesk :is(.examEntry,.articleEntry) > svg {color:var(--muted)}
+[data-page=library] .shelfDesk :is(.examEntry,.articleEntry) i {
+  font-size:12px;
+  padding:0;
+  width:36px;
+  height:43px;
+  display:grid;
+  place-items:center;
+}
+
+/* Lakeshore • the moon and the rabbit keep their proportions as the shore widens. */
+:is([data-page=library] .shelfDesk,dialog.bookPages) .bookValley {
+  --boat:#9e5139;
+  --peaks:#a6cabe;
+  --grove:#78b498;
+  --meadow:#c1d983;
+  --water:#84cace;
+  --leaves:#307967;
+  background:linear-gradient(#97d8e1,#fff3cd 49%,#f6dda7);
+  mask-image:linear-gradient(90deg,transparent,#000 32%);
+}
+[data-theme=dark] :is([data-page=library] .shelfDesk,dialog.bookPages) .bookValley {
+  --boat:#273450;
+  --peaks:#546986;
+  --snow:#ccdef2;
+  --grove:#2c435d;
+  --meadow:#425b73;
+  --water:#729bb8;
+  --leaves:#a5c6e0;
+  background:radial-gradient(circle at 26% 12%,#fff9dd 1px,transparent 2px),
+    radial-gradient(circle at 86% 22%,#d2eeff 1px,transparent 2px),
+    radial-gradient(circle at 64% 8%,#d2eeff 1px,transparent 2px),
+    linear-gradient(#111c2d,#536d91 58%);
+}
+[data-page=library] .shelfDesk .bookValley {width:70%}
+:is([data-page=library] .shelfDesk,dialog.bookPages) .bookValley::before {
+  width:12%;
+  left:26%;
+  top:13%;
+}
+:is([data-page=library] .shelfDesk,dialog.bookPages) .bookValley > svg:first-child {height:100%}
+[data-page=library] .shelfDesk .bookValley .yj-still {
+  width:39%;
+  left:45%;
+  max-height:79%;
+  bottom:12%;
+  filter:drop-shadow(0 4px 3px #17333940);
+}
+
+/* Keep each selection action separate from its book's full browse label. */
+[data-page=library] .shelfHeading {margin:32px 0 2px;gap:10px;font-size:20px}
+[data-page=library] .shelfHeading::after {content:none}
+[data-page=library] main .books.shelves {
+  --ledge:#dec9a4;
+  --shelfShadow:#76491015;
+  --jacketWidth:77px;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:0;
+}
+[data-theme=dark] [data-page=library] main .books.shelves {
+  --ledge:#434950;
+  --shelfShadow:#0009;
+}
+:root [data-page=library] main .books.shelves > .shelf {
+  position:relative;
+  padding:26px clamp(12px,1.6vw,26px) 10px;
+  margin:0;
+  translate:none;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  background:none;
+}
+[data-page=library] .shelves .bookrow::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 0;
+  height:5px;
+  pointer-events:none;
+  background:linear-gradient(to bottom,color-mix(in srgb,var(--ledge),var(--card) 45%),var(--ledge));
+  box-shadow:0 4px 8px var(--shelfShadow);
+}
+[data-page=library] .shelves .bookrow {
+  gap:4px 9px;
+  flex-wrap:wrap;
+}
+[data-page=library] .shelves button {scroll-margin-block:84px 96px}
+[data-page=library] .shelves .bookrow .volume {
+  flex:1 0 max-content;
+  gap:clamp(14px,1.55vw,24px);
+  max-width:100%;
+  min-width:0;
+}
+[data-page=library] .shelves .volume .bookInfo {
+  flex:1 1 auto;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+[data-page=library] .shelves .volume .bookInfo b {font-size:17px;line-height:1.45}
+[data-page=library] .shelves .volume .bookInfo small {
+  /* Let the book title decide when the selection action needs a new line. */
+  contain:inline-size;
+  font-size:14px;
+  line-height:1.65;
+  font-weight:400;
+  text-wrap:balance;
+}
+[data-page=library] .shelves .bookrow > :is(.sub,.textGreen) {
+  align-self:center;
+  margin-left:auto;
+  padding:0 4px;
+  min-width:48px;
+  min-height:46px;
+  font-size:14px;
+  background:none;
+  box-shadow:none;
+  border:0;
+  border-radius:10px;
+  color:var(--accent);
+  gap:3px;
+}
+[data-page=library] .shelves .bookrow > .sub {font-weight:500}
+[data-page=library] .shelves .reading .bookInfo b {color:var(--accent)}
+[data-page=library] .shelves .shelf .cover {
+  width:var(--jacketWidth);
+  padding:17px 7px 0 10px;
+  border-radius:3px 7px 7px 3px;
+  font-size:15px;
+  letter-spacing:.03em;
+  rotate:-2deg;
+  box-shadow:1px 1px #fffae8,2px 2px #cbbfa6,3px 3px #f6efd8,4px 4px var(--cover),6px 6px 9px #2b302737;
+  background:linear-gradient(116deg,#ffffff17,transparent 48%,#0001),var(--cover);
+}
+[data-page=library] .shelves .shelf:nth-child(even) .cover {rotate:1.5deg}
+[data-page=library] .shelves .shelf .cover::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(90deg,#18211f4a,#fff2 6%,#0003 9%,#fff2 11%,transparent 14%),
+    repeating-linear-gradient(23deg,transparent 0 2px,#fff1 2px 3px,transparent 3px 5px);
+  border:1px solid #ffffff38;
+  border-radius:inherit;
+}
+[data-page=library] .shelves .shelf .cover::after {
+  content:"";
+  position:absolute;
+  inset:6px 5px 4px 10px;
+  width:auto;
+  height:auto;
+  rotate:none;
+  background:none;
+  border-radius:1px 3px 3px 1px;
+  border:1px solid #fff3c14f;
+  border-block-color:#ffefb88f;
+  box-shadow:none;
+}
+[data-page=library] .shelves .reading .cover::after {
+  border-top:3px double #ffe9b3;
+}
+[data-page=library] .shelves .shelf .fd-etch {transform:none}
+[data-page=library] main .sourceLink {margin-block:32px 16px;min-height:44px}
+
+@media (max-width:1080px) {
+  [data-page=library] main .books.shelves {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:740px) {
+  [data-page=library] .shelfDesk {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+  [data-page=library] main .shelfDesk .siftEntry {min-height:166px;padding-block:19px}
+  [data-page=library] .shelfDesk .bookValley {mask-image:linear-gradient(90deg,transparent 10%,#000 35%)}
+  [data-page=library] .shelfDesk .shelfCopy {max-width:44%}
+  [data-page=library] .shelfDesk .shelfCopy strong {margin-top:4px}
+  [data-page=library] .shelfDesk .shelfCopy small {font-size:13px}
+  [data-page=library] main .shelfDesk :is(.examEntry,.articleEntry) {
+    display:grid;
+    grid-template-columns:auto 1fr;
+    grid-column:auto;
+    align-content:start;
+    column-gap:10px;
+    row-gap:8px;
+    border:0;
+    padding:20px 1px 0;
+  }
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry) > span {display:contents}
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry) i {width:29px;height:34px;font-size:11px}
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry) b {font-size:16px}
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry) small {grid-area:auto/1/auto/-1;font-size:13px}
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry) > svg {display:none}
+  [data-page=library] .shelfHeading {margin-top:25px;font-size:18px}
+  [data-page=library] main .books.shelves {grid-template-columns:minmax(0,1fr);--jacketWidth:64px}
+  :root [data-page=library] main .books.shelves > .shelf {padding:21px 4px 14px}
+  [data-page=library] .shelves .bookrow::after {
+    height:4px;
+    bottom:4px;
+    mask-image:linear-gradient(90deg,transparent,var(--ink) 5% 23%,transparent 48%);
+  }
+  [data-page=library] .shelves .bookrow .volume {gap:19px}
+  [data-page=library] .shelves .volume .bookInfo b {font-size:16px}
+  [data-page=library] .shelves .volume .bookInfo small {font-size:13px}
+  [data-page=library] .shelves .shelf .cover {padding-top:15px;font-size:13px}
+}
+@media (max-width:360px) {
+  [data-page=library] main .shelfDesk .siftEntry {padding-left:14px}
+  [data-page=library] .shelfDesk .shelfCopy {max-width:46%}
+  [data-page=library] .shelfDesk .shelfCopy small {max-width:106px}
+  [data-page=library] .shelfDesk .shelfCopy strong {gap:4px}
+  [data-page=library] main .shelfDesk :is(.examEntry,.articleEntry) {
+    grid-column:1/-1;
+    display:flex;
+    gap:15px;
+  }
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry) > span {display:block}
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry) small {display:block;margin-top:3px}
+  [data-page=library] .shelfDesk .examEntry i {width:auto;min-width:31px}
+  [data-page=library] .shelves .bookrow .volume {gap:15px;flex-basis:100%}
+  [data-page=library] .shelves .shelf .cover {width:84px}
+  [data-page=library] .shelves .bookrow::after {mask-image:none}
+}
+
+/* A moving sail follows the active filter. The native radios stay full width. */
+dialog.bookPages:has(#query) {
+  width:min(620px,95vw);
+  scrollbar-gutter:stable;
+  padding-inline:clamp(14px,3vw,30px);
+  scroll-padding-top:218px;
+  scrollbar-color:var(--line) transparent;
+}
+dialog.bookPages:has(#query) .modalTitle {
+  padding:14px 0 0;
+  gap:13px 12px;
+  box-shadow:none;
+  border-bottom:1px solid var(--line);
+}
+dialog.bookPages #title {font-size:21px;gap:14px}
+dialog.bookPages #title .bookValley {
+  max-width:160px;
+  height:58px;
+  border-radius:68% 32% 48% 52% / 72% 52% 48% 28%;
+  mask-image:none;
+}
+dialog.bookPages .modalTitle:has([value=fresh]:checked) .lakeSail {translate:40px 0}
+dialog.bookPages .modalTitle:has([value=studied]:checked) .lakeSail {translate:80px 0}
+dialog.bookPages .modalTitle:has([value=errors]:checked) .lakeSail {translate:120px 0}
+dialog.bookPages .bookScopes {background:none}
+dialog.bookPages .bookScopes::before {
+  inset:auto auto -1px 2px;
+  height:3px;
+  scale:.62 1;
+  box-shadow:none;
+  background:var(--accent);
+}
+dialog.bookPages .bookScopes label {
+  font-size:15px;
+  min-height:47px;
+  line-height:1.4;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+dialog.bookPages .bookScopes label:active {
+  color:var(--accent);
+  background:radial-gradient(ellipse at center,var(--soft),transparent 72%);
+}
+dialog.bookPages #results > small[role=status] {margin:18px 0 2px;font-size:14px}
+dialog.bookPages #results > small[role=status]::after {content:none}
+dialog.bookPages #results > .result {
+  padding-inline:0;
+  gap:5px;
+  border-color:color-mix(in srgb,var(--line),transparent 40%);
+}
+dialog.bookPages #results > .result > button:first-child {padding:17px 0;min-height:48px}
+dialog.bookPages #results > .result > button:first-child > div {font-size:23px}
+dialog.bookPages #results > .result small {margin-top:6px;line-height:1.65;font-size:15px}
+dialog.bookPages #results > .result .icon {height:46px;width:46px}
+dialog.bookPages .bookMiss > span {
+  background:linear-gradient(to top,var(--soft),transparent);
+  box-shadow:none;
+}
+dialog.bookPages .bookMiss h3 {text-wrap:balance}
+dialog.bookPages .bookMiss small {font-size:15px;line-height:1.65;max-width:20em;text-wrap:pretty}
+@media (max-width:450px) {
+  dialog.bookPages #title .bookValley {max-width:122px;height:51px}
+  dialog.bookPages:has(#query) .modalTitle {gap:9px;padding-top:11px}
+  dialog.bookPages #results > .result {gap:1px}
+  dialog.bookPages #results > .result > button:first-child {padding-block:15px}
+  dialog.bookPages #results > .result > button:first-child > div {font-size:21px}
+  dialog.bookPages #results > .result small {font-size:14px}
+  dialog.bookPages #results > .result:has([data-act^="remove "]) {
+    display:grid;
+    grid-template-columns:1fr auto auto auto;
+    padding-block:6px;
+  }
+  dialog.bookPages #results > .result:has([data-act^="remove "]) > button:first-child {
+    grid-column:1/-1;
+    padding-block:5px;
+  }
+  dialog.bookPages .result:has([data-act^="remove "]) > button:nth-child(2) {grid-column:2}
+}
+@media (max-width:360px) {
+  dialog.bookPages #title .bookValley,
+  dialog.bookPages .searchbar > svg {display:none}
+  dialog.bookPages .searchbar input {padding:2px 0;min-height:44px}
+  dialog.bookPages #results > .result .icon {width:44px}
+  dialog.bookPages .bookScopes label {min-height:48px}
+}
+@media (max-height:510px) {
+  dialog.bookPages:has(#query) {height:91dvh;max-height:91dvh;scroll-padding-top:4px}
+  dialog.bookPages:has(#query) .modalTitle {padding-top:6px;gap:5px}
+  dialog.bookPages #results > small[role=status] {margin-top:12px}
+  dialog.bookPages #results > .result > button:first-child {padding-block:11px}
+  dialog.bookPages .bookMiss {padding:16px 0;gap:6px}
+  dialog.bookPages .bookMiss > span {display:none}
+}
+
+@media (hover:hover) {
+  [data-page=library] main .wordFolders .personal:hover,
+  [data-page=library] .shelves .bookrow > :is(.sub,.textGreen):hover {background:var(--soft)}
+  [data-page=library] .shelfDesk :is(.examEntry,.articleEntry):hover b {color:var(--accent)}
+  dialog.bookPages .bookScopes label:hover {color:var(--accent)}
+}
+[data-page=library] .shelves .bookrow > button:active,
+[data-page=library] .wordFolders .personal:active {background:var(--soft)}
+@media (prefers-reduced-motion:no-preference) {
+  [data-life=full] dialog.bookPages .lakeSail {transition:translate .42s cubic-bezier(.22,.72,.24,1)}
+  [data-life=full] dialog.bookPages .bookScopes::before {transition:left .32s cubic-bezier(.22,.72,.24,1)}
+  [data-life=full] [data-page=library] .shelfDesk :is(.lakeBirds,.lakeSail) {
+    transition:translate .55s cubic-bezier(.22,.72,.24,1);
+  }
+  [data-life=full] [data-page=library] .siftEntry:is(:hover,:focus-visible,.fingerDown) .lakeBirds {translate:11px -4px}
+  [data-life=full] [data-page=library] .siftEntry:is(:hover,:focus-visible,.fingerDown) .lakeSail {translate:16px 0}
+  [data-life=full] [data-page=library] .shelves .shelf .volume:is(:hover,:focus-visible,.fingerDown) .cover {
+    translate:1px -6px;
+    rotate:0deg;
+    box-shadow:1px 1px #fffae8,2px 2px #cbbfa6,3px 3px #f6efd8,4px 4px var(--cover),7px 12px 13px #22322b30;
+  }
+}
+
+/* Personal quick practice. The action order stays identical in compact and wide layouts. */
+body[data-page=home] main .quick .quickLinks{gap:12px}
+body[data-page=home] main .quick .quickLinks .link{padding-inline:2px;gap:4px}
+body[data-page=home] main .quick .quickLinks .link[data-act=pinEdit]{color:var(--muted)}
+body[data-page=home] main .quick .quickLinks .link.actionSaved{color:var(--accent);background:var(--soft)}
+body[data-page=home] main .quick .drills.pinRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;background:none}
+body[data-page=home] main .quick .pinRow .drill{
+  min-width:0;white-space:normal;overflow-wrap:anywhere;isolation:isolate;
+  border-radius:18px;border:1px solid var(--quiet-edge);box-shadow:0 3px 10px var(--fd-shadow);
+  background:linear-gradient(130deg,color-mix(in srgb,var(--chalk) 21%,var(--card)),var(--card) 85%);
+}
+[data-theme=dark] body[data-page=home] main .quick .pinRow .drill{background:var(--card);border-color:#313131}
+body[data-page=home] main .quick .pinRow .drill:focus-visible{outline-offset:1px}
+.pinEditor [data-tool=spell],.pinEditor [data-key=spell]{--pen:#196053}
+.pinEditor :is([data-tool=listen],[data-tool=random],[data-key=listen],[data-key=random]){--pen:#25516e}
+.pinEditor :is([data-tool=blank],[data-tool=stars],[data-key=blank],[data-key=stars]){--pen:#89633f}
+.pinEditor :is([data-tool=dictation],[data-tool=errors],[data-key=dictation],[data-key=errors]),
+body[data-page=home] main .quick .pinRow [data-act=dictation]{--pen:#8f4639;--chalk:#ffa689}
+body[data-page=home] main .quick .pinRow [data-act="start stars"]{--pen:#89633f;--chalk:#ffda79}
+dialog.pinPicker{width:min(500px,95%);padding:19px 22px;max-height:94dvh;overflow:auto;--pen:#295951}
+.pinPicker .modalTitle{margin-bottom:5px}
+.pinPicker .pinExplain,.pinPicker .pinHint{color:var(--muted);font-size:14px;line-height:1.55}
+.pinPicker .pinHint{font-weight:680;margin:14px 0 6px;color:var(--accent)}
+.pinTray,.pinCatalog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pinTray{margin-top:14px}
+.pinEditor button{min-height:44px;white-space:normal;overflow-wrap:anywhere;font-weight:640}
+.pinEditor .fd-tool{width:34px;height:34px;flex:none;pointer-events:none}
+.pinTray button{display:flex;flex-direction:column;gap:3px;justify-content:center;background:var(--gray);border-radius:15px;font-size:14px;padding:10px 1px;min-width:0}
+.pinTray button[aria-pressed=true]{color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.pinCatalog{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}
+.pinCatalog button{display:flex;gap:8px;justify-content:flex-start;padding:6px;min-width:0;font-size:15px;border-radius:12px}
+.pinCatalog button span{text-align:left;line-height:1.4;min-width:0}
+.pinCatalog button .fd-tool{width:28px;height:28px}
+.pinCatalog button b{margin-left:auto;font-size:12px;min-width:1.55em;color:var(--accent);font-variant-numeric:tabular-nums}
+.pinCatalog button b:not(:empty){background:var(--soft);border-radius:99px}
+.pinCatalog button[aria-pressed=true]{color:var(--accent);background:var(--soft)}
+.pinFoot{display:flex;gap:12px;align-items:center;padding-top:13px;margin-top:8px;border-top:1px solid var(--line)}
+.pinFoot .primary{flex:1}
+.pinFoot [data-reset]{color:var(--muted);min-width:25%;font-size:14px}
+@media (hover:hover){
+ .pinEditor button:not(.primary):hover{background:var(--soft)}
+ body[data-page=home] main .quick .pinRow .drill:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+}
+@media (max-width:860px){
+ body[data-page=home] main .quick .drills.pinRow{gap:6px}
+ body[data-page=home] main .quick .drills.pinRow .drill{flex-direction:column;gap:4px;justify-content:center;
+  padding:7px 1px;min-height:73px;border-radius:15px;font-size:clamp(13px,3.6vw,15px);line-height:1.4;text-align:center}
+ body[data-page=home] main .quick .drills.pinRow .drill>svg.fd-tool{width:35px;height:35px;scale:1}
+ body[data-page=home] main .quick .drills.pinRow .drill small{display:none}
+ body[data-page=home] main .quick{margin-top:9px}
+ body[data-page=home] main .quick>.row{margin:0 0 4px}
+}
+@media(max-width:480px){
+ dialog.pinPicker{padding:10px 14px 16px}
+ .pinTray button{font-size:13px}
+ .pinCatalog{gap:4px}
+ .pinCatalog button{gap:5px;padding:5px 4px;font-size:14px}
+}
+@media(max-width:350px){
+ body[data-page=home] main .quick .quickLinks{gap:6px}
+ .pinCatalog button .fd-tool{width:23px;height:23px}
+ .pinTray{gap:4px}
+}
+@media(max-height:590px){
+ dialog.pinPicker{max-height:96dvh;padding-block:6px 9px}
+ .pinPicker .pinExplain{font-size:13px}
+ .pinPicker .pinCatalog{row-gap:1px}
+ .pinPicker .modalTitle{margin-bottom:0}
+ .pinTray{margin-top:8px}
+ .pinTray button{padding-block:6px}
+ .pinPicker .pinHint{margin:7px 0 4px}
+ .pinFoot{padding-top:8px;margin-top:5px}
+}
+@media(prefers-reduced-motion:no-preference){
+ [data-life=full] .pinEditor button{transition:background .18s,box-shadow .22s,transform .16s}
+ [data-life=full] .pinEditor button:active{transform:scale(.96)}
+}
+
+/* Group results double as selectors. Keep the original counters legible on narrow screens. */
+.finish .scoreStrip.pickScores{gap:7px;grid-template-columns:repeat(auto-fit,minmax(min(100%,63px),1fr))}
+.pickScores button{
+  --score:var(--accent);display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;
+  align-content:center;gap:2px;min-height:62px;padding:9px 2px;min-width:0;color:var(--ink);
+  border-radius:16px;background:color-mix(in srgb,var(--score) 7%,var(--card));
+  border:1px solid color-mix(in srgb,var(--score) 15%,var(--card))
+}
+.pickScores .wrong{--score:var(--red)}
+.pickScores .unclear{--score:var(--gold-ink)}
+.pickScores .skipped{--score:var(--muted)}
+.pickScores button small {display:flex;gap:1px;align-items:center;justify-content:center;line-height:1.32;color:inherit}
+.pickScores button svg{color:var(--score);flex:none}
+dialog.batchDialog{
+  width:min(488px,95vw);max-height:min(88dvh,760px);overflow:hidden;
+  padding:12px 18px 16px;grid-template-rows:auto minmax(0,1fr);
+}
+dialog.batchDialog[open],.batchSheet{display:grid}
+.batchDialog .modalTitle{margin-bottom:3px}
+.batchDialog .modalTitle h2{display:flex;align-items:center;gap:8px}
+.batchDialog .modalTitle h2 svg{color:var(--accent)}
+.batchSheet{min-height:0;grid-template-rows:auto minmax(0,1fr) auto}
+.batchToolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 1px 6px}
+.batchToolbar button{padding:2px 5px;min-height:40px;font-weight:630;font-size:14px;color:var(--accent)}
+.batchToolbar button:first-child{margin-right:auto;background:var(--soft);padding:0 13px;border-radius:13px}
+.batchSheet button:disabled{opacity:.55;cursor:default}
+.batchList{border-block:1px solid var(--line);grid-row:2;overflow:auto;overscroll-behavior:contain;scroll-padding-block:6px}
+.batchRow{display:flex;align-items:center;gap:2px;margin-block:6px;padding:2px 3px 2px 0;border-radius:15px}
+.batchRow:has([aria-pressed=true]){background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+.batchPick{display:flex;justify-content:flex-start;gap:11px;align-items:center;flex:1;min-width:0;padding:9px 2px 9px 11px;text-align:left;border-radius:14px}
+.batchEntry{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.batchEntry>span:first-child{display:flex;align-items:center;gap:3px 8px;flex-wrap:wrap}
+.batchEntry strong{font:750 19px/1.25 var(--latin);min-width:0}
+.batchEntry small{font-size:12px;line-height:1.5;color:var(--muted);font-weight:580}
+[data-mark="0"] .batchEntry small{color:var(--red)}
+[data-mark="1"] .batchEntry small{color:var(--gold-ink)}
+.batchMeaning{display:block;font-size:14px;line-height:1.5;color:var(--muted);font-weight:450}
+.batchTick{flex:none;width:21px;height:21px;display:grid;place-items:center;border-radius:7px;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.batchTick svg{opacity:0;stroke-width:3}
+.batchPick[aria-pressed=true] .batchTick{color:var(--card);background:var(--accent);box-shadow:none}
+.batchPick[aria-pressed=true] .batchTick svg{opacity:1}
+.batchPick[disabled] .batchTick{height:2px;width:16px;margin-inline:2.5px}
+.batchHear{position:relative;width:44px;height:44px;border-radius:50%;color:var(--accent);flex-shrink:0;padding:0}
+.batchHear:is(:hover,:focus-visible,[data-playback=playing],[data-playback=loading]){background:var(--soft)}
+.batchFoot{display:grid;gap:6px;text-align:center;padding-top:11px}
+.batchFoot .primary{margin:0;min-height:48px}
+.batchFoot small,.batchFoot .wordStatus{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
+.batchFoot .wordStatus:empty{display:none}
+.batchFoot .wordStatus:not(:empty){color:var(--accent);order:1}
+.batchFoot .wordStatus:not(:empty)~small{display:none}
+.batchSheet .batchPick:focus-visible,.batchHear:focus-visible{outline-offset:-2px}
+@media(hover:hover){
+ .pickScores button:hover{border-color:var(--score)}
+ .batchRow:hover{box-shadow:inset 0 0 0 1px var(--line)}
+}
+@media(max-width:400px){
+ .finish .scoreStrip.pickScores{gap:4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,54px),1fr))}
+ .pickScores button{border-radius:12px}
+ .finish .pickScores button small{font-size:13px}
+ .pickScores:has(>:nth-child(4)) small svg{width:11px}
+ dialog.batchDialog{padding:9px 11px 12px}
+ .batchPick{padding-left:8px;gap:9px}
+}
+@media(max-height:600px){
+ dialog.batchDialog{max-height:95dvh;padding-block:5px 8px}
+ .batchFoot{padding-top:6px;gap:3px}
+ .batchToolbar{padding-bottom:4px}
+ .batchRow{margin-block:3px}
+ .pickScores button{min-height:48px;padding-block:5px}
+}
+@media(prefers-reduced-motion:no-preference){
+ [data-life=full] :is(.batchTick,.batchRow,.pickScores button,.batchHear){transition:background .18s ease,scale .17s ease,border-color .2s}
+ [data-life=full] :is(.pickScores button,.batchHear,.batchPick:not(:disabled) .batchTick):active{scale:.94}
+ [data-life=full] .batchPick[aria-pressed=true] .batchTick svg{animation:batchInk .24s ease-out}
+ [data-life=full] .batchHear[data-playback=playing] svg{animation:batchBeat .52s ease-in-out infinite alternate}
+}
+@keyframes batchInk{0%{scale:.2;rotate:-15deg}65%{scale:1.2}}
+@keyframes batchBeat{to{scale:1.16}}
+
+
+
+/* Long daily glosses keep whole senses together, with the example in reach. */
+.dailyCard .meaning:has(+ .senseToggle[aria-expanded=false]) .senseTail,
+.dailyCard .senseToggle[aria-expanded=false] span:last-of-type,
+.dailyCard .senseToggle[aria-expanded=true] span:first-of-type {display:none}
+body .lesson .dailyCard.revealed .response .meaning:has(+ .senseToggle) {
+  margin-bottom:4px;
+  font-size:clamp(17px,4.9vw,21px);
+  line-height:1.5;
+  font-weight:550;
+}
+.dailyCard .senseToggle {
+  display:flex; clear:both; align-items:center; gap:6px; min-height:44px;
+  padding:4px 8px; margin-inline-start:-8px; color:var(--accent);
+  background:transparent; border:0; font-size:14px; font-weight:650;
+  scroll-margin-block:4px;
+}
+.dailyCard .senseToggle[aria-expanded=true] svg {transform:rotate(180deg)}
+.dailyCard .senseToggle:is(:active,:focus-visible) {background:var(--soft)}
+
+@media(prefers-reduced-motion:no-preference){
+ [data-life=full] .senseToggle svg{transition:transform .2s ease}
+ [data-life=full] .meaning:has(+.senseToggle[aria-expanded=true]) .senseTail{animation:unfoldSenses .19s ease both}
+}
+@keyframes unfoldSenses{from{opacity:.18}to{opacity:1}}
+@media(max-height:360px){
+ dialog.batchDialog[open]{overflow:auto;display:block}
+ .batchSheet{display:block}
+}

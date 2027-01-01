@@ -928,6 +928,43 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   const closingDialogs = new Map()
   const preparedDialogs = new WeakSet()
   const nativeDialogExit = CSS.supports('overlay', 'auto')
+  // Chromium stops hit testing a closed top-layer dialog before the fade.
+  // Keep its footprint over the page, without holding focus or delaying close.
+  function shieldExit(event) {
+    if (event.newState !== 'closed' || reduced.matches) return
+    const dialog = event.currentTarget
+    const {left, top, width, height} = dialog.getBoundingClientRect()
+    const shield = document.createElement('div')
+    shield.setAttribute('aria-hidden', 'true')
+    Object.assign(shield.style, {
+      position:'fixed', zIndex:2147483647, left:left+'px', top:top+'px',
+      width:width+'px', height:(height+12)+'px', touchAction:'none',
+    })
+    const contacts = new Set()
+    let faded = false
+    function removeIfIdle() {
+      if (faded && !contacts.size) shield.remove()
+    }
+    function finishFade() {
+      faded = true
+      removeIfIdle()
+    }
+    shield.addEventListener('pointerdown', e => {
+      contacts.add(e.pointerId)
+      shield.setPointerCapture(e.pointerId)
+    })
+    shield.addEventListener('lostpointercapture', e => {
+      contacts.delete(e.pointerId)
+      // The compatibility click can follow pointerup in the same frame.
+      requestAnimationFrame(removeIfIdle)
+    })
+    document.body.append(shield)
+    requestAnimationFrame(() => {
+      const fade = dialog.getAnimations().find(a => a.transitionProperty === 'opacity')
+      if (dialog.open || !fade) return finishFade()
+      afterExit(fade, 220, finishFade)
+    })
+  }
   function prepareDialog(dialog) {
     clearBloom(dialog)
     if (gesture?.kind === 'pocket') cancel()
@@ -940,6 +977,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     dialog.classList.toggle('dialogFallback', !nativeDialogExit)
     if (preparedDialogs.has(dialog)) return
     preparedDialogs.add(dialog)
+    if (nativeDialogExit) dialog.addEventListener('beforetoggle', shieldExit)
     dialog.addEventListener('cancel', event => {
       if (nativeDialogExit || reduced.matches || event.defaultPrevented || dialog.querySelector('[data-act=close]')?.disabled) return
       event.preventDefault()
@@ -949,7 +987,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   function openDialog(dialog) {
     dialog.showModal()
     if (!nativeDialogExit) animate(dialog, [
-      {opacity:0,transform:'translateY(26px) scale(.948)'}, {opacity:1,transform:'none'}
+      {transform:'translateY(16px) scale(.982)'}, {transform:'none'}
     ],220)
   }
   function closeDialog(dialog) {
@@ -994,8 +1032,8 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
   let dialogDirection = 1
   function dialogIn(dialog) {
     animate(dialog, [
-      {opacity:.39, translate:(dialogDirection * 24)+'px 0'},
-      {opacity:1, translate:'none'}
+      {translate:(dialogDirection * 24)+'px 0'},
+      {translate:'none'}
     ],190)
     dialogDirection = 1
   }
@@ -1007,7 +1045,7 @@ export function installTide({main, modal, routes, go, reduced, browse}) {
     dialogNext = render
     modal.inert = true
     modal.dataset.transition = 'exit'
-    const animation = modal.animate([{opacity:1,translate:'none'},{opacity:.36,translate:(-dir*9)+'px 0'}], {duration:50,fill:'forwards',easing:'cubic-bezier(.25,0,.75,.4)'})
+    const animation = modal.animate([{translate:'none'},{translate:(-dir*9)+'px 0'}], {duration:50,fill:'forwards',easing:'cubic-bezier(.25,0,.75,.4)'})
     dialogChange = animation
     afterExit(animation, 52, () => {
       if (dialogChange === animation) finishDialogChange()

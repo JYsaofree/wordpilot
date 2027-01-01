@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "verify:complete": "node tests/schedule.mjs && node tests/playback.mjs && node tools/pages.mjs"
+    "verify:complete": "node tests/schedule.mjs && node tests/playback.mjs && node --test tests/course-batch.mjs tests/course-recall.mjs tests/exam-units.mjs tests/grading-flow.mjs tests/motion-contact.mjs && node tools/pages.mjs"
   }
 }

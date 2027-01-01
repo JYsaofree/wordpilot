@@ -16,15 +16,15 @@ import {
   validate,
   canonical,
   exampleMatch,
-} from './engine.js?v=37tide22i'
-import * as guest from './storage.js?v=37tide22i'
-import * as engine from './engine.js?v=37tide22i'
-import { fullVocabulary, starterVocabulary } from './startup.js?v=37tide22i'
-import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37tide22i'
-import { createPanel } from './cloud/panel.mjs?v=37tide22i'
-import { YajiBuddy, YajiField } from './buddy.js?v=37tide22i'
-import { installTide } from './tide.js?v=37tide22i'
-import { setStarterClips, speak, silence, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37tide22i'
+} from './engine.js?v=37tide24pages1'
+import * as guest from './storage.js?v=37tide24pages1'
+import * as engine from './engine.js?v=37tide24pages1'
+import { fullVocabulary, starterVocabulary } from './startup.js?v=37tide24pages1'
+import { hasLogin, offlineIdentity } from './cloud/auth.mjs?v=37tide24pages1'
+import { createPanel } from './cloud/panel.mjs?v=37tide24pages1'
+import { YajiBuddy, YajiField } from './buddy.js?v=37tide24pages1'
+import { installTide } from './tide.js?v=37tide24pages1'
+import { setStarterClips, prepareDictation, speak, silence, speechTime, speechEnding, clearReplay, audioIndex, voiceIndex, localVoices, changeSpeechRate, togglePause } from './sound.js?v=37tide24pages1'
 
 const $ = (q) => document.querySelector(q)
 const main = $('main'),
@@ -37,8 +37,8 @@ const esc = (s) =>
     .replaceAll('"', '&quot;')
 const icon = (name, size = 20) =>
   `<svg width="${size}" height="${size}" aria-hidden="true"><use href="./assets/icons.svg#${name}"/></svg>`
-const btn = (action, label, cls = '', title = '') =>
-  `<button class="${cls}" data-act="${esc(action)}" ${title ? `aria-label="${title}"` + (cls === 'rate' ? '' : ` title="${title}"`) : ''}>${label}</button>`
+const btn = (action, label, cls = '', title = '', tooltip = true) =>
+  `<button class="${cls}" data-act="${esc(action)}" ${title ? `aria-label="${title}"` + (!tooltip || cls === 'rate' || cls === 'brand' ? '' : ` title="${title}"`) : ''}>${label}</button>`
 const ib = (a, i, t, cls = '') => btn(a, icon(i), 'icon ' + cls, t)
 const fmt = (n) => n.toLocaleString('en-US')
 const percent = (a, b) => (b ? Math.round((a / b) * 100) : 0)
@@ -107,6 +107,15 @@ function notify(text) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3000)
 }
+function confirmAt(button, text) {
+  if (failed) return
+  if (!button?.getClientRects().length) return notify(text)
+  // Announce the result without putting the toast over the restored focus.
+  $('#toast').textContent = text
+  button.classList.add('actionSaved')
+  clearTimeout(button.savedTimer)
+  button.savedTimer = setTimeout(() => button.classList.remove('actionSaved'), 1500)
+}
 // Save personal notes and spelling drafts after a short pause, and synchronously journal any
 // outstanding change when leaving the document.
 let draftTimer,
@@ -131,7 +140,7 @@ const cloud = useAccounts
         s = state
         if (page === 'finish' && s.session) {
           main.querySelector('.groupCheck')?.remove()
-          if (modal.open && modal.classList.contains('recallDialog')) tide.closeDialog(modal)
+          if (modal.open && (modal.classList.contains('recallDialog') || modal.classList.contains('batchDialog'))) tide.closeDialog(modal)
         }
         refreshAfterClose = modal.open
       },
@@ -220,7 +229,7 @@ systemNight.addEventListener('change', () => {
   if (s && !failed && displayMode() === 'system') head()
 })
 
-YajiBuddy.attach(main, reduceMotion, modal)
+YajiBuddy.attach(main, reduceMotion, modal, speechTime)
 const tide = installTide({ main, modal, routes: nav, go, reduced: reduceMotion, browse: browseWord })
 function head() {
   paintTheme()
@@ -248,7 +257,7 @@ function head() {
 // A queued close from a previous opening must not consume them.
 const afterDialogClose = []
 let dialogCleanup
-function show(title, body, cls = '') {
+function show(title, body, cls = '', action = '') {
   clearTimeout(dialogCleanup)
   unbindPlan?.()
   afterDialogClose.length = 0
@@ -260,7 +269,7 @@ function show(title, body, cls = '') {
   }
   modal.className = cls
   tide.prepareDialog(modal)
-  modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}</div>${body}`
+  modal.innerHTML = `<div class="row modalTitle"><h2 id="title">${title}</h2>${ib('close', 'x', '关闭')}${action}</div>${body}`
   if (!modal.open) {
     tide.openDialog(modal)
   } else {
@@ -316,6 +325,131 @@ function go(to, {focusNavigation = false, restoreView, afterRender, timeRecorded
     afterRender?.()
   })
 }
+// Device-only launchers. The order is independent from study records and sync.
+const pinStorage = 'yaji:quick-tools:v1'
+const extraTools = {
+  dictation: ['听写整句', '连听三遍，逐词订正'],
+  contextRecall: ['语境拾词', '看中文，回想英文'],
+  orderRound: ['连词成句', '排列单词，再听整句'],
+  pairBook: ['易混词对', '对照记忆与默写'],
+}
+const pinChoices = ['spell','listen','blank','errors','dictation','contextRecall','orderRound','pairBook','stars','random']
+const pinDefault = ['spell','listen','dictation','errors']
+function readPins() {
+  try {
+    const a = JSON.parse(localStorage.getItem(pinStorage))
+    if (Array.isArray(a) && a.length === 4 && new Set(a).size === 4 &&
+        a.every(k => pinChoices.includes(k))) return a
+  } catch {}
+  return pinDefault.slice()
+}
+function changePin(list, slot, key) {
+  const next = list.slice()
+  const at = next.indexOf(key)
+  if (at >= 0) next[at] = next[slot]
+  next[slot] = key
+  return next
+}
+let pinnedTools = readPins()
+const pinLabel = key => extraTools[key]?.[0] || modes[key]
+// Each tool keeps its artwork in shared viewBox coordinates for the slot preview.
+const pinArt = {
+  dictation: `<g transform="rotate(-6 32 32)">
+    <rect x="5" y="12" width="54" height="42" rx="9" fill="#ef9375"/>
+    <path d="M10 37h44M14 51l4-10h28l4 10" fill="#ffd987"/>
+    <rect x="11" y="18" width="42" height="18" rx="8" fill="#fff2cb"/>
+    <g class="fd-tick" fill="#649f9e"><circle cx="21" cy="27" r="5"/><circle cx="43" cy="27" r="5"/></g>
+    <path d="M27 27h10M23 46h1m16 0h1" stroke-width="3"/></g>`,
+  contextRecall: `<path d="M21 20h31q7 0 7 7v16q0 6-7 6h-2l1 9-13-9H21q-7 0-7-7V28q0-8 7-8" fill="#ffce72"/>
+    <g class="fd-tick"><path d="M13 7h27q8 0 8 8v14q0 8-8 8H25L12 46l1-9q-8 0-8-8V15q0-8 8-8Z" fill="#8cd8b3"/>
+    <path d="m18 29 7-15h2l7 15m-13-5h10" stroke-width="3.4"/></g>`,
+  orderRound: `<rect x="5" y="12" width="29" height="16" rx="5" fill="#ffca69"/><rect x="39" y="12" width="20" height="16" rx="5" fill="#f49377"/>
+    <g class="fd-tick"><rect x="5" y="35" width="16" height="16" rx="5" fill="#88c5ef"/><rect x="26" y="35" width="33" height="16" rx="5" fill="#85d6bc"/>
+    <path d="M12 20h13m10 23h15"/></g>`,
+  pairBook: `<g transform="rotate(-11 24 32)"><rect x="6" y="9" width="34" height="44" rx="5" fill="#9ad9cc"/>
+    <path d="m14 34 6-15 6 15m-10-5h8" stroke-width="3"/></g>
+    <g transform="rotate(9 42 36)"><rect x="26" y="12" width="31" height="44" rx="5" fill="#ffe39e"/>
+    <path d="M37 43V25h6q9 4 0 9 10 5 0 9Zm0-9h6" stroke-width="3"/></g>`,
+  stars: `<path d="m8 22 20-4L50 9q4-1 5 4l3 34-22 8-25-2Z" fill="#8bc7d9"/>
+    <path class="fd-tick" d="m29 5 8 14 16 2-12 12 3 16-15-8-15 8 3-16L5 21l16-2Z" fill="#ffd166"/>
+    <path d="m25 24 4-8" stroke="#fff0b2" stroke-width="3"/>`,
+}
+function pinIcon(key) {
+  return pinArt[key] ? `<svg class="fd-tool" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="var(--pen)" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round">${pinArt[key]}</g></svg>` : YajiField.tool(key)
+}
+
+function homeTools() {
+  return pinnedTools.map(key => {
+    const info = extraTools[key]
+    if (!info && key !== 'stars') return shortcut(key)
+    const detail = info ? info[1] : s.stars.length ? s.stars.length + ' 个收藏词' : labels.stars
+    return btn(info ? key : 'start stars', pinIcon(key) +
+      '<div>' + pinLabel(key) + '<small>' + detail + '</small></div>', 'drill')
+  }).join('')
+}
+function editHomeTools(trigger) {
+  trigger.focus({preventScroll:true})
+  let selected=0, draft=pinnedTools.slice()
+  show('自选快捷练习', `<div class="pinEditor">
+    <p class="pinExplain">先选位置，再选练习。已选项可互换。</p>
+    <div class="pinTray" role="group" aria-label="首页位置">${draft.map((_,i) =>
+      `<button type="button" data-slot="${i}"></button>`).join('')}</div>
+    <p class="pinHint" role="status"></p>
+    <div class="pinCatalog" role="group" aria-label="选择练习">${pinChoices.map(k =>
+      `<button type="button" data-tool="${k}">${pinIcon(k)}<span>${pinLabel(k)}</span><b aria-hidden="true"></b></button>`).join('')}</div>
+    <div class="pinFoot"><button type="button" data-reset>恢复默认</button>
+      <button type="button" data-apply class="primary">保存到首页</button></div>
+    </div>`, 'pinPicker')
+  const ui=modal.querySelector('.pinEditor')
+  const slots=ui.querySelectorAll('[data-slot]')
+  function render() {
+    slots.forEach((button,i) => {
+      const key=draft[i]
+      if (button.dataset.key !== key) {
+        button.dataset.key=key
+        button.innerHTML=pinIcon(key)+'<span>'+pinLabel(key)+'</span>'
+        button.setAttribute('aria-label','第 '+(i+1)+' 位，'+pinLabel(key))
+        if (!reduceMotion.matches) tide.animate(button.firstElementChild,
+          [{transform:'scale(.74) translateY(4px)'},{transform:'scale(1.09) translateY(-2px)',offset:.62},{transform:'none'}],275)
+      }
+      button.setAttribute('aria-pressed',String(selected===i))
+    })
+    ui.querySelector('.pinHint').textContent='第 '+(selected+1)+' 位 · '+pinLabel(draft[selected])
+    for (const b of ui.querySelectorAll('[data-tool]')) {
+      const k=b.dataset.tool, pos=draft.indexOf(k)
+      b.querySelector('b').textContent=pos<0?'':String(pos+1)
+      b.setAttribute('aria-label',pinLabel(k)+(pos<0?'，放到第 '+(selected+1)+' 位':
+        pos===selected?'，当前练习':'，与第 '+(pos+1)+' 位互换'))
+      b.setAttribute('aria-pressed',String(pos===selected))
+    }
+  }
+  render()
+  ui.addEventListener('click',e=>{
+    const b=e.target.closest('button')
+    if (!b || !ui.isConnected || modal.inert) return
+    if (b.hasAttribute('data-slot')) selected=Number(b.dataset.slot)
+    else if (b.hasAttribute('data-tool')) draft=changePin(draft,selected,b.dataset.tool)
+    else if (b.hasAttribute('data-reset')) {draft=pinDefault.slice();selected=0}
+    else if (b.hasAttribute('data-apply')) {
+      let saved=true
+      try { localStorage.setItem(pinStorage,JSON.stringify(draft)) } catch { saved=false }
+      pinnedTools=draft.slice()
+      const tiles=main.querySelector('.quick .drills')
+      if (tiles) tiles.innerHTML=homeTools()
+      afterDialogClose.push(()=>{
+        if (modal.open || !trigger.isConnected) return
+        trigger.focus({preventScroll:true})
+        if (saved) confirmAt(trigger,'快捷练习已保存')
+        else notify('浏览器未能保存，本次打开期间有效')
+      })
+      tide.closeDialog(modal)
+      return
+    }
+    render()
+  })
+}
+
+
 function shortcut(m) {
   let description = page === 'practice' && m === 'blank' ? '补全例句' : labels[m]
   if (m === 'errors') {
@@ -530,6 +664,7 @@ function home() {
   const weak = weakWords()
   const next = due ? '' : upcoming()
   const completed = today.new || today.answers || today.review
+  const examProgress = examCaption()
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日<span class=sprigWeek>周${'日一二三四五六'[now.getDay()]}</span>`
   return `${useAccounts ? '<div class="homeReminder">'+cloud.nudge()+'</div>' : ''}
   <section class="todayGrid hero" data-due="${due}" data-goal="${fill === 1 ? 'met' : done ? 'growing' : 'new'}" style="--homeFill:${fill}">
@@ -562,11 +697,13 @@ function home() {
     ${weak.length ? btn('list weak', icon('sprout', 16) + '再试 ' + weak.length + ' 词' + (session || due ? '' : '<span>· ' + esc(starter?.index[weak[0]]?.w || word(weak[0]).w) + '</span>'), 'link') : ''}
     ${next}
   </div>` : ''}
+  ${btn('exam','<i aria-hidden="true">'+icon('book-open',23)+'</i><span><b>科技文献 · 英语期末</b><small>'+examProgress.replace('U1–20','<span class="examRange">U1–20</span>')+'</small></span>'+icon('arrow-right',20),
+      'examEntry examQuick'+(/续练|继续|接着练/.test(examProgress)?' continuing':''),'科技文献 · 英语期末 · '+examProgress,false)}
   <section class="quick">
     <div class="row"><h2>快捷练习</h2><div class="quickLinks">
-      ${btn('exam',icon('book-open',16)+'英语期末','examQuick','英语期末 · '+examCaption())}
+      <button class="link" type="button" data-act="pinEdit" aria-label="自选快捷练习" aria-haspopup="dialog">${icon('sliders-horizontal',15)}自选</button>
       ${btn('go practice', '全部练习' + icon('chevron-right', 16), 'link')}</div></div>
-    <div class="drills">${shortcuts.filter((mode) => mode !== 'random').map(shortcut).join('')}</div>
+    <div class="drills pinRow">${homeTools()}</div>
   </section>
   ${completed ? `<section class="journal">
     <div class="row"><h2>今日足迹</h2>${btn('go stats', '连续 ' + streak(s.days) + ' 天' + icon('chevron-right', 16), 'link')}</div>
@@ -598,12 +735,37 @@ function examKey(owner) {
 }
 // A read-only summary. Never include a draft, answer or another user's data.
 function examCaption() {
-  const fallback = '科技文献阅读 · 194 词卡 · 80 组练句'
+  const fallback = '5 分钟辨析 · U1–20 · 模拟卷'
   try {
     const owner = examOwner()
     if (!owner) return fallback
-    const current = JSON.parse(localStorage.getItem(examKey(owner)))
+    const stored = JSON.parse(localStorage.getItem(examKey(owner)))
+    const current = stored?.v === 2 ? stored.data : stored
     if (current?.v !== 1 || !current.marks) return fallback
+    if (current.resumeCourse === true && current.courseDraft) return '继续编辑错题'
+    const paper = current.paper
+    if (Array.isArray(paper?.ids) && !paper.submitted && Number.isInteger(paper.i)) {
+      const question = paper.ids[paper.i]
+      if (Number.isInteger(question) && question >= 1 && question <= 43)
+        return '模拟卷 A · 续练第 '+question+' 题'
+      if (Number.isInteger(question) && question >= 201 && question <= 218) {
+        if (question === 211) return '继续噪声调查 · 中译英'
+        if (question === 212) return '继续候车时间 · 英译中'
+        if (question === 213) return '继续阅读 F · 英文总结'
+        const first = question < 206 ? 201 : question < 211 ? 206 : 214
+        const passage = {201:'E',206:'F',214:'G'}[first]
+        return '阅读 '+passage+' · 续练第 '+(question-first+1)+' 题'
+      }
+      if (Number.isInteger(question) && question >= 301 && question <= 320)
+        return '单选诊断 · 续练第 '+(question-300)+' 题'
+    }
+    const lesson = current.lessonRun
+    if (lesson?.unit===0 && Array.isArray(lesson.indices) && Number.isInteger(lesson.i) &&
+        lesson.i>=0 && lesson.i<lesson.indices.length)
+      return (lesson.kind==='advanced'?'英文进阶':lesson.kind==='sprint'?'冲刺辨析':lesson.recheck?'订正后复测':'跨单元错题')+' · 续练第 '+(lesson.i+1)+' 题'
+    if (Array.isArray(lesson?.indices) && Number.isInteger(lesson.i) && lesson.i >= 0 &&
+      lesson.i < lesson.indices.length && Number.isInteger(lesson.unit) && lesson.unit >= 1 && lesson.unit <= 20)
+      return 'U'+lesson.unit+' 辨析 · 续练第 '+(lesson.i+1)+' 题'
     const ids = Object.keys(current.marks)
     const words = ids.filter(id => /^w[0-9]{3}$/.test(id)).length
     const lines = ids.filter(id => /^s[0-9]{3}$/.test(id)).length
@@ -649,7 +811,7 @@ async function enterExam(id, button) {
   button?.setAttribute('aria-busy','true')
   window.addEventListener('pagehide',release,{once:true})
   try {
-    const exam = await import('./exam.js?v=37tide22i')
+    const exam = await import('./exam.js?v=37tide24pages1')
     if (expired || actionId!==id || failed || examOwner()!==owner || (button&&!button.isConnected)) return release()
     claim=await claimExam(examKey(owner))
     if (expired || actionId!==id || failed || examOwner()!==owner || (button&&!button.isConnected)) return release()
@@ -658,15 +820,19 @@ async function enterExam(id, button) {
       return notify('另一页正在使用英语期末，请先退出那一页的期末词本')
     }
     document.body.append(host)
-    exam.openExam({host,theme:themeNow(),storageKey:examKey(owner),
+    exam.openExam({host,theme:themeNow(),storageKey:examKey(owner),motion:reduceMotion,
+      resume:button?.matches('.examQuick')??false,
       stillOwner:()=>!expired&&owner===examOwner(),
       exit:()=>{
         release()
-        for(const caption of document.querySelectorAll('.examEntry small')) caption.textContent=examCaption()
+        const progress=examCaption()
+        for(const caption of document.querySelectorAll('.examEntry small')){
+          if(caption.textContent!==progress)caption.textContent=progress
+        }
         const link=main.querySelector('.examQuick')
         if(link) {
-          const label='英语期末 · '+examCaption()
-          link.title=label
+          link.classList.toggle('continuing',/续练|继续|接着练/.test(progress))
+          const label='科技文献 · 英语期末 · '+link.querySelector('small').textContent
           link.setAttribute('aria-label',label)
         }
         if(button?.isConnected)button.focus({preventScroll:true})
@@ -940,7 +1106,7 @@ function openPassage() {
   function erasePassage(){
     if (modal.open && host.isConnected) return
     modal.removeEventListener('close',erasePassage)
-    raw='';result=null;pageRows=[];excerpt=null;chosen.clear();host.replaceChildren()
+    raw='';result=null;pageRows=[];excerpt=null;chosen.clear()
   }
   modal.addEventListener('close',erasePassage)
 }
@@ -1147,7 +1313,6 @@ function openShelfRound() {
     modal.removeEventListener('close',dismiss)
     window.removeEventListener('storage',invalidate)
     window.removeEventListener('pageshow',invalidate)
-    root.replaceChildren()
   }
   modal.addEventListener('close',dismiss)
   filters()
@@ -1158,7 +1323,7 @@ function library() {
     ['errors', 'clipboard-check', '错词', errors().length],
     ['notes', 'notebook-pen', '笔记', Object.keys(s.notes).length],
   ]
-  return `<div class="row title"><h1>我的词库</h1>${btn('add', icon('plus', 17) + '添加单词', 'primary')}</div>
+  return `<div class="row title libraryTitle"><h1>我的词库</h1>${btn('add', icon('plus', 17) + '添加单词', 'link')}</div>
     <div class="wordFolders" role="group" aria-label="个人词夹">
       ${folders.map(([key, symbol, label, count]) =>
         btn('list ' + key, `${icon(symbol, 19)}${label}<span class="${key === 'notes' ? 'noteCount' : ''}">${count}</span>`, 'personal')
@@ -1166,14 +1331,14 @@ function library() {
     </div>
     <div class="shelfDesk">
       ${btn('shelfRound', libraryValley() + `<span class="shelfCopy"><b>筛词自测</b>
-        <small>按词书和词夹自由组合</small>
-        <strong>${icon('sliders-horizontal',16)}挑选单词${icon('arrow-right',16)}</strong></span>`, 'siftEntry')}
+        <small>按词书与词夹组合</small>
+        <strong>挑选单词${icon('arrow-right',17)}</strong></span>`, 'siftEntry')}
       ${examEntry()}
       ${btn('passage','<i>'+icon('book-open',20)+'</i><span><b>从文章挑词</b><small>粘贴英文，挑出生词加入词本</small></span>'+icon('chevron-right',18),'articleEntry')}
     </div>
     <h2 class="shelfHeading">${icon('library-big',19)}词书</h2>
     <div class="books shelves">${Object.keys(books)
-      .map((b) => `<section class="panel shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
+      .map((b) => `<section class="shelf${b === s.book ? ' reading' : ''}">${bookRow(b, true)}</section>`)
       .join('')}</div>
     ${btn('sources', '词库来源与许可', 'link sourceLink')}`
 }
@@ -1206,9 +1371,9 @@ let lastBookScope = 'all'
 function setupBookPages(input, freshList) {
   if (freshList) lastBookScope = 'all'
   input.dataset.bookScope = lastBookScope
-  input.placeholder = '在本书搜单词、释义或笔记'
+  input.placeholder = '单词、释义或笔记'
   const title = modal.querySelector('.modalTitle')
-  title.querySelector('h2').insertAdjacentHTML('beforeend', libraryValley())
+  title.querySelector('h2').insertAdjacentHTML('beforeend', libraryValley(true))
   const options = {all:'全部', fresh:'未学', studied:'已学', errors:'错词'}
   title.insertAdjacentHTML('beforeend', `<div class="bookScopes" role="radiogroup" aria-label="按学习状态筛选">
     ${Object.entries(options).map(([value,label]) =>
@@ -1224,21 +1389,46 @@ function setupBookPages(input, freshList) {
     results()
   }
 }
-function libraryValley() {
+function libraryValley(compact = false) {
   return `
     <span class="bookValley" aria-hidden="true">
-      <svg viewBox="0 0 180 72" preserveAspectRatio="none" focusable="false">
-        <path fill="var(--peaks)" d="M0 55 40 32 54 40 98 12 143 46 180 30V72H0Z"/>
-        <path fill="var(--snow)" d="M77 25 98 12 119 28 103 22 99 26 92 21Z"/>
-        <path fill="var(--grove)" d="M0 47Q26 34 72 51T180 39V72H0Z"/>
-        <path fill="var(--water)" d="M0 51Q52 47 90 54T180 47V72H0Z"/>
-        <path stroke="var(--snow)" stroke-width="1" d="M45 54h17m5 0h4m-14 3h17m64-1h16"/>
-        <path fill="var(--meadow)" d="M0 56Q41 71 90 58T180 56V72H0Z"/>
-        <ellipse fill="#143d3440" cx="111" cy="65" rx="25" ry="3"/>
-        <path fill="var(--leaves)" d="M42 72Q25 67 26 54Q40 54 42 68Q42 47 57 44Q60 61 42 72ZM167 72Q147 69 145 50Q157 49 165 64Q158 36 174 32Q185 50 167 72Z"/>
-        <g fill="#fff6bf"><circle cx="65" cy="64" r="2"/><circle cx="55" cy="68" r="2"/><circle cx="140" cy="61" r="2.5"/></g>
+      <svg viewBox="0 0 300 180" preserveAspectRatio="none" focusable="false">
+        <g fill="var(--snow)" opacity=".8">
+          <path d="M7 45q10-5 25-4 11-13 27 0 11-2 22 4-27 3-74 0M175 25q8-4 14-3 13-12 22 1l24 2q-24 3-60 0"/>
+        </g>
+        <g class="lakeBirds" fill="none" stroke="var(--leaves)" stroke-linecap="round" stroke-width="2">
+          <path d="M131 33q6-1 9 4 2-6 8-7m7-9q4 0 6 3 2-4 6-4m-48 26q3-1 5 2 1-3 5-4"/>
+        </g>
+        <path fill="var(--peaks)" d="M0 90 53 53l9 6 7-2 29 20q11 2 23-7l45-29 30 21 14-8 39 29 51-36v66H0Z"/>
+        <path fill="var(--snow)" d="m137 60 29-19 26 19-16-6-4 3-6-6-10 10 2-7zm-98 4 14-11 9 6 7-2 10 8-10-3-6 3-11-6z"/>
+        <path fill="var(--grove)" d="M0 68Q23 64 51 77T130 90q62-24 89-15t81-14v56H0Z"/>
+        <path fill="var(--leaves)" opacity=".74" d="M0 79q42-5 81 16l32 7H0Zm196 18q12-6 25-5l6-11 3 6 6-19 6 16 3-9 6 8q29-12 49-10v32H164Z"/>
+        <path fill="var(--water)" d="M0 104q38-6 130-4t170-2v82H0Z"/>
+        <path fill="var(--snow)" opacity=".38" d="M0 104q110-7 239 0l-126 2-15 4-16-3zM67 133l39-4 16 3-20 2z"/>
+        <g fill="none" stroke="var(--snow)" stroke-width="2" stroke-linecap="round" opacity=".9">
+          <path d="M57 111h19m6 0h3m68-2h30m5 0h6m23 8h10M40 125h17m69-4h18m5 0h4m-40 17h19"/>
+        </g>
+        <g class="lakeSail">
+          <path fill="var(--grove)" opacity=".65" d="m78 123 34 1-9 3H80l11 3-4 6 13-7z"/>
+          <path fill="var(--boat)" d="m72 116 43-2-10 9H81Z"/>
+          <path fill="#fff9d6" d="m93 91-1 23-17 1q11-7 18-24"/>
+          <path fill="#ffc475" d="m96 96 13 16-14 1z"/>
+          <path stroke="#fffbe5" stroke-linecap="round" stroke-width="2" d="M64 123h11m4 1h13m10 2h15"/>
+        </g>
+        <path fill="var(--meadow)" d="M0 157Q46 137 98 143T197 134Q270 113 300 94v86H0Z"/>
+        <path fill="var(--grove)" d="M0 166q49-25 103-14t119 0q47-12 78-32v60H0Z"/>
+        <path fill="var(--leaves)" d="M256 151q-12-7-12-24 14 1 17 20-4-24 8-39 10 15-2 37 7-16 24-20-4 21-25 27l-2 21-4 1zM277 175q-6-19 21-32 3 22-21 32M29 160q-18-4-19-25 14 4 21 18-10-23 1-37 14 15 5 36 7-18 22-19-3 16-22 27z"/>
+        <g fill="none" stroke="var(--leaves)" stroke-width="2" stroke-linecap="round">
+          <path d="M66 172q5-19-3-31m4 23q3-11 11-14m155 18q-7-19 0-37m-1 29q-2-10-10-15M281 127q14-21 10-47"/>
+        </g>
+        <path fill="var(--meadow)" d="M289 105q-15-5-13-17 14 5 13 17m2-10q-1-11 10-18 4 11-10 18m-1 14q3-8 12-7-1 9-12 7M77 173q1-14 18-14-7 13-18 14"/>
+        <g fill="#ffdd89">
+          <circle cx="63" cy="141" r="4"/><circle cx="78" cy="150" r="3"/><circle cx="233" cy="131" r="4"/>
+          <circle cx="222" cy="145" r="3"/><circle cx="108" cy="160" r="2"/><circle cx="289" cy="77" r="3"/>
+        </g>
+        <path fill="#fffbe4" d="M51 154q-9-6-1-8 3-8 6 0 8 2-1 8zm192 7q-9-6-1-8 3-8 6 0 8 2-1 8z"/>
       </svg>
-      ${YajiBuddy.draw('still')}
+      ${compact ? '' : YajiBuddy.draw('still')}
     </span>`
 }
 // One immutable input element per search dialog. Never apply a late block
@@ -1880,10 +2070,29 @@ function listeningHint(k) {
   const reading = listeningNotes.get(k)
   return reading ? `<p class="listeningHint"><b>读音</b>　${esc(reading.note)}</p>` : ''
 }
-function pronunciation(k) {
-  const w = word(k)
-  return `<div class="pron">${['gb', 'us'].map((l) => btn('sound ' + l + ' ' + k, accents[l] + ' ' + esc((Object.hasOwn(dict,k) && listeningNotes.get(k)?.[l]) || (l === 'gb' ? uk[k] : w.us) || '') + icon('volume-2', 17), l === s.accent ? 'preferred' : '')).join('')}</div>
+function wordReadings(k, accent) {
+  const isolated = Object.hasOwn(dict, k) && listeningNotes.get(k)?.[accent]
+  return isolated || (accent === 'gb' ? uk[k] : word(k).us) || ''
+}
+function pronunciation(k, practiceResult = false) {
+  const buttons = ['gb', 'us'].map(accent => {
+    const reading = wordReadings(k, accent)
+    const split = reading.indexOf(', ')
+    const label = practiceResult && split > 0
+      ? `<span>${accents[accent]} ${esc(reading.slice(0, split))}<span class="variants">${esc(reading.slice(split))}</span></span>`
+      : accents[accent] + ' ' + esc(reading)
+    return btn('sound ' + accent + ' ' + k, label + icon('volume-2', 17), accent === s.accent ? 'preferred' : '')
+  })
+  return `<div class="pron">${buttons.join('')}</div>
     <div class="wordStatus" role="status"></div>`
+}
+function otherReadings(k) {
+  return ['gb', 'us'].map(accent => {
+    const variants = wordReadings(k, accent).split(', ').slice(1)
+    if (!variants.length) return ''
+    const list = variants.map(value => '<span>' + esc(value) + '</span>').join(' ')
+    return `<p class="otherReadings">${accents[accent]}音其他读法 ${list}</p>`
+  }).join('')
 }
 function sentence(k) {
   const example = word(k).ex
@@ -2147,7 +2356,7 @@ function updateNote(input) {
 function info(k) {
   return wordInfo(k)
 }
-function wordInfo(k, rehearsal = false) {
+function wordInfo(k, rehearsal = false, practiceResult = false) {
   const w = word(k)
   // Imported hints can include another quiz answer. Keep them off an unfinished test.
   const personal = Object.hasOwn(s.custom, k) && s.custom[k].zh
@@ -2184,6 +2393,20 @@ function wordInfo(k, rehearsal = false) {
     ['反义', wordLinks(w.ant)],
   ].filter(([, value]) => value)
   const daily = rehearsal && s.session?.mode === 'learn'
+  // Keep entire lines together. Free-form personal definitions stay untouched.
+  const formatSense = text => esc(text).replace(/(\s|^)([a-z]{1,6}\.)\s+/g, '$1<span class="part">$2</span> ')
+  const lines = w.zh.split('\n')
+  let meaning = formatSense(w.zh), moreSenses = ''
+  if (w.zh.length >= 60 && lines.length >= 3 && lines.every(line => /^[a-z]{1,6}\.\s/.test(line)) && !Object.hasOwn(s.custom, k)) {
+    const keep = lines[0].length + lines[1].length <= 42 ? 2 : 1
+    const rest = lines.slice(keep)
+    meaning = formatSense(lines.slice(0, keep).join('\n')) + '<span class="senseTail">\n' + formatSense(rest.join('\n')) + '</span>'
+    // A short gloss in the translation can be below the fold. Surface it
+    // as a preview of the remaining senses, never reorder the dictionary.
+    const preview = daily && w.ex?.[1] && rest.flatMap(line=>line.slice(line.indexOf(' ')+1).split(/[，、；]/))
+      .find(term=>/^[\u4e00-\u9fff]{2,4}$/.test(term) && w.ex[1].includes(term))
+    if (daily) moreSenses = `<button type="button" class="senseToggle" data-act="toggleSenses" aria-expanded="false"><span>展开其余 ${rest.length} 项释义${preview ? ' · 含「'+esc(preview)+'」' : ''}</span><span>收起补充释义</span>${icon('chevron-down',16)}</button>`
+  }
   const hasUsage = w.usage || w.pair || collocations.length || w.hint
   const usage = hasUsage ? `
     ${w.usage ? `<div class="usage"><strong>${esc(w.usage[0])}</strong><br>${esc(w.usage[1])}</div>` : ''}
@@ -2211,10 +2434,11 @@ function wordInfo(k, rehearsal = false) {
   }
   return `<div class="detail">
     ${w.ex && daily ? '<button class="exampleJump" data-act="jumpExample" hidden>看例句' + icon('chevron-down', 15) + '</button>' : ''}
-    <div class="meaning">${esc(w.zh).replace(/(\s|^)([a-z]{1,6}\.)\s+/g, '$1<span class="part">$2</span> ')}</div>
+    <div class="meaning">${meaning}</div>${moreSenses}
     ${showGloss ? `<p class="personalGloss"><b>我的释义</b><span dir="auto">${esc(personal)}</span></p>` : ''}
     ${w.ex ? exampleText(k, false, rehearsal ? 'repeat' : '') : ''}
     ${listeningHint(k)}
+    ${practiceResult ? otherReadings(k) : ''}
     ${reference}
     ${noteEditor(k)}
     ${dictionary}
@@ -2458,7 +2682,7 @@ function openPairBook() {
   function renderRows() {
     const end=Math.min(rows.length,offset+pageSize)
     const groupCount=Math.min(5,rows.length)
-    get('.pairCount').textContent=rows.length ? (offset+1)+'–'+end+' / '+rows.length+' 组' : '没有匹配的词组'
+    get('.pairCount').textContent=rows.length ? (offset+1)+'–'+end+'/'+rows.length+' 组' : '没有匹配的词组'
     get('.pairIndex').innerHTML=(rows.length ?
       rows.slice(offset,end).map(({keys:[a,b]},i) =>
         control('row-'+(offset+i),pairLetters(a,b)+pairLetters(b,a)+icon('chevron-right',16),'pairRow')
@@ -2585,7 +2809,6 @@ function openPairBook() {
     if (cmd==='again') beginRound(queue)
     if (cmd==='retry') beginRound(misses)
   })
-  modal.addEventListener('close',()=>box.replaceChildren(),{once:true})
   directory()
 }
 
@@ -2661,7 +2884,7 @@ function openOrderRound(trigger) {
   const box=modal.querySelector('.orderBoard')
   const get=q=>box.querySelector(q)
   const button=(cmd,label,cls='sub')=>'<button type="button" class="'+cls+'" data-order="'+cmd+'">'+label+'</button>'
-  const meter=n=>'<div class="row orderMeter"><small>'+(level?'进阶':'基础')+' · 第 '+(index+1)+' / '+deck.length+' 句</small>'+
+  const meter=n=>'<div class="row orderMeter"><small>'+(level?'进阶':'基础')+' · 第 '+(index+1)+'/'+deck.length+' 句</small>'+
     '<span aria-hidden="true">'+deck.map((_,i)=>'<i class="'+(i<n?'filled':i===index?'now':'')+'"></i>').join('')+'</span></div>'
   afterDialogClose.push(()=>{ if(trigger?.isConnected&&!modal.open) trigger.focus({preventScroll:true}) })
   function active() {
@@ -2708,11 +2931,16 @@ function openOrderRound(trigger) {
   function update(added=false) {
     const bank=[...box.querySelectorAll('.orderBank button')]
     bank.forEach((b,i)=>{b.disabled=picked.includes(i)})
-    get('.orderTray').innerHTML=(picked.length ? picked.map((i,pos)=>
+    const tray=get('.orderTray')
+    tray.innerHTML=(picked.length ? picked.map((i,pos)=>
       '<button type="button" data-order="remove-'+pos+'" lang="en" aria-label="撤回第 '+(pos+1)+' 个词 '+esc(tiles[i])+'">'+esc(tiles[i])+'</button>').join('') :
       '<span>点下方单词开始</span>')+'<b>'+esc(deck[index].mark)+'</b>'
-    if (added) get('.orderTray button:last-of-type').classList.add('orderIn')
-    get('.orderTools small').textContent='已选 '+picked.length+' / '+tiles.length+' 词'
+    if (added) {
+      tray.querySelector('button:last-of-type').classList.add('orderIn')
+      // Reveal the added word without moving the bank under the pointer.
+      tray.scrollTop=tray.scrollHeight
+    }
+    get('.orderTools small').textContent='已选 '+picked.length+'/'+tiles.length+' 词'
     get('[data-order=undo]').disabled=get('[data-order=reset]').disabled=!picked.length
     get('[data-order=check]').disabled=picked.length!==tiles.length
     get('[data-order=skip]').disabled=picked.length===tiles.length
@@ -2769,7 +2997,6 @@ function openOrderRound(trigger) {
     e.preventDefault()
     if (!e.repeat) get('[data-order="'+cmd+'"]')?.click()
   })
-  modal.addEventListener('close',()=>{ if(!modal.open) box.replaceChildren() },{once:true})
   choose()
 }
 
@@ -2910,6 +3137,7 @@ function openDictation(trigger) {
   const wave='<span class="dictWave" aria-hidden="true">'+
     [13,20,35,24,11,18,28,47,38,20,15,24,38,21,12,22,36,43,30,12,18,33,26,17,11,19,27,15,9]
       .map((h,i)=>'<i style="--h:'+h+'px;--offset:-'+i%9*87+'ms"></i>').join('')+'</span>'
+  let cancelPreparation
   const events=new AbortController()
   const {signal}=events
   function active() {
@@ -2922,9 +3150,9 @@ function openDictation(trigger) {
   }
   function dispose() {
     halt()
+    cancelPreparation?.()
     observer.disconnect()
     events.abort()
-    board.replaceChildren()
   }
   const observer=new MutationObserver(()=>{
     if (!board.isConnected || !modal.open || modal.inert) dispose()
@@ -2967,9 +3195,9 @@ function openDictation(trigger) {
     series.dataset.pass=running?String(pass):''
     series.dataset.rate=running && state!=='gap'?rate+'×':''
     series.textContent=running?'停止 '+pass+'/3':resumePass?'续听 '+pass+'/3':'连听三遍'
-    series.title=running?'停止连听，第 '+pass+' 遍'+(state==='gap'?'已播完':'，'+rate+'×'):
+    const seriesLabel=running?'停止连听，第 '+pass+' 遍'+(state==='gap'?'已播完':'，'+rate+'×'):
       resumePass?'从第 '+pass+' 遍重新播放，'+passRate(pass)+'×，接着听完本组':seriesHint
-    series.setAttribute('aria-label',series.title)
+    series.setAttribute('aria-label',seriesLabel)
     series.setAttribute('aria-pressed',String(running))
     if (pass) {
       status.playing=(rate===1?'原速':rate<1?'慢速':'加速')+' '+rate+'×'
@@ -2978,7 +3206,7 @@ function openDictation(trigger) {
     get('.dictStatus').textContent=status[state]
     const note=get('.dictError')
     note.textContent=state==='gesture'?
-      (resumePass?'点一下继续第 '+pass+' 遍 · '+passRate(pass)+'×':'请轻点播放按钮继续。'):state==='interrupted'?
+      (resumePass?'点一下继续第 '+pass+' 遍 · '+passRate(pass)+'×':'请轻点播放按钮继续听'+accents[accent]+'音。'):state==='interrupted'?
       (resumePass?'第 '+pass+' 遍中断，点「续听」重听本遍。':'播放中断，点「重听一句」再试。'):resumePass?'第 '+pass+' 遍播放失败，点「续听」重试 '+passRate(pass)+'×。':
       state==='error'?'未能播放，请重试或检查离线包。':''
     if (state!=='gap') get('.dictCount').textContent=''
@@ -2989,8 +3217,7 @@ function openDictation(trigger) {
         speed=0
         const single=control('speed')
         single.textContent='1×'
-        single.title=speedHint()
-        single.setAttribute('aria-label',single.title)
+        single.setAttribute('aria-label',speedHint())
       }
       note.textContent='当前浏览器不支持所选语速，已用'+(rate===1?'原速':rate+'×')+'播放。'
     }
@@ -3015,9 +3242,17 @@ function openDictation(trigger) {
     const q=(phase==='gaps'||phase==='gapReview')?drills[drillIndex].q:deck[index]
     const rate=pass ? passRate(pass) : rates[speed]
     const live=()=>ticket===token && !document.hidden && active()
+    let preparedOtherAccent=false
     updatePlayer('loading',pass)
     const cancel=playDictation(q.k,accent,rate,(state,actual)=>{
       if (!live()) return
+      // Once the last recording starts, make the other accent available
+      // before the next tap. WebKit can lose the gesture during a cold fetch.
+      if (state==='playing' && !preparedOtherAccent && (!pass || pass===3)) {
+        preparedOtherAccent=true
+        cancelPreparation?.()
+        cancelPreparation=prepareDictation(q.k,accent==='us'?'gb':'us')
+      }
       if (state==='playing' || state==='buffering') return updatePlayer(state,pass,actual)
       stop=null
       token++
@@ -3046,6 +3281,10 @@ function openDictation(trigger) {
   const playerSlot='<span data-player-slot></span>'
   function paint(next,markup,focus) {
     halt()
+    if (next!=='review' && next!=='gapReview') {
+      cancelPreparation?.()
+      cancelPreparation=undefined
+    }
     composing=false
     const controls=markup.includes(playerSlot)?get('.dictPlayer'):null
     phase=next
@@ -3116,8 +3355,8 @@ function openDictation(trigger) {
       '<div class="row dictTuning">'+
       '<div role="group" aria-label="选择口音">'+['us','gb'].map(a=>button(a,accents[a]+'音','dictAccent',
         'aria-pressed="'+(a===accent)+'"')).join('')+'</div>'+
-      button('speed',rates[speed]+'×','dictSpeed','aria-label="'+speedHint()+'" title="'+speedHint()+'"')+
-      button('series','连听三遍','dictSeries','aria-pressed="false" aria-label="'+seriesHint+'" title="'+seriesHint+'"')+
+      button('speed',rates[speed]+'×','dictSpeed','aria-label="'+speedHint()+'"')+
+      button('series','连听三遍','dictSeries','aria-pressed="false" aria-label="'+seriesHint+'"')+
       '</div><small class="dictError" role="alert"></small></div>'
   }
   function prompt(rewrite=false) {
@@ -3128,6 +3367,7 @@ function openDictation(trigger) {
       '<small id="dictHelp">不计大小写和常见标点，保留词内撇号。</small>'+
       '<div class="dictActions">'+button('skip','看原句','link')+button('check','核对原句','primary','disabled')+'</div>'+
       '<small class="dictKeys">输入框中按回车核对，Shift + 回车重播</small>',rewrite?'rewrite':'play')
+    if (!document.hidden) cancelPreparation=prepareDictation(deck[index].k,accent)
   }
   function describe(edit) {
     if (edit.kind==='missing') return '漏写了 '+edit.want
@@ -3239,6 +3479,7 @@ function openDictation(trigger) {
       '<p class="dictGapLine" lang="en">'+gapLine(drill)+'</p>'+
       '<div class="dictActions">'+button('gapSkip','看原句','link')+button('gapCheck','核对填空','primary','disabled')+'</div>'+
       '<small class="dictKeys">回车跳到下一空或核对，Shift + 回车重播</small>',rewrite?'rewrite':'play')
+    if (!document.hidden) cancelPreparation=prepareDictation(drill.q.k,accent)
   }
   function gapReview(skipped) {
     const drill=drills[drillIndex], inputs=fields()
@@ -3273,22 +3514,38 @@ function openDictation(trigger) {
       button('again','再来一组',(missed.length?'sub':'primary')+' wide')+
       '<div class="dictActions">'+button('menu','更换难度','link')+button('done','结束听写','link')+'</div>',paired?'gaps':undefined)
   }
-  // Keep the current caret, selection and soft keyboard while starting or
-  // stopping a series. Keyboard users can still tab to the button as usual.
-  board.addEventListener('pointerdown',e=>{
+  // Prevent the mouse focus change only. Cancelling pointerdown can also
+  // suppress WebKit's touch click, the only activation path for these buttons.
+  board.addEventListener('mousedown',e=>{
     const field=document.activeElement
-    if (field && (e.target.closest('[data-dict="series"]') ||
-        (control('play')?.dataset.audio==='gesture' && e.target.closest('[data-dict="play"]'))) && board.contains(field) &&
+    if (field && e.target.closest('[data-dict="series"],[data-dict="play"],.dictAccent') && board.contains(field) &&
         field.matches('textarea,.dictGapField')) e.preventDefault()
+  },{signal})
+  // A shorter question can put the backdrop under the old Next button.
+  // Measure at contact so holding the second tap doesn't dismiss the dialog.
+  let contact
+  modal.addEventListener('pointerdown',e=>{contact=e.isPrimary===false?null:e},{signal,capture:true})
+  modal.addEventListener('pointercancel',()=>{contact=null},{signal})
+  function repeatedTap(e) {
+    if (!e.detail || !recent || recent.phase===phase) return false
+    const start=contact && contact.timeStamp>=recent.time ? contact : e
+    return start.timeStamp-recent.time<(e.detail>1?500:260) &&
+      Math.hypot(start.clientX-recent.x,start.clientY-recent.y)<22
+  }
+  modal.addEventListener('click',e=>{
+    if (e.target===modal && repeatedTap(e)) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    contact=null
   },{signal})
   board.addEventListener('click',e=>{
     const b=e.target.closest('[data-dict]')
     if (!b || b.disabled || !board.contains(b) || !active()) return
     const id=b.dataset.dict
-    // Reject a second tap landing on a different action after a scene swap.
-    if (e.detail && recent && recent.phase!==phase &&
-        e.timeStamp-recent.time<(e.detail>1?500:260) &&
-        Math.hypot(e.clientX-recent.x,e.clientY-recent.y)<22) {
+    // Check buttons only become enabled after editing the new answer.
+    // Keep guarding the other actions that can appear under a second tap.
+    if (id!=='check' && id!=='gapCheck' && repeatedTap(e)) {
       e.preventDefault()
       return
     }
@@ -3339,8 +3596,7 @@ function openDictation(trigger) {
     } else if (id==='speed') {
       speed=(speed+1)%rates.length
       b.textContent=rates[speed]+'×'
-      b.title=speedHint()
-      b.setAttribute('aria-label',b.title)
+      b.setAttribute('aria-label',speedHint())
       if (control('play').dataset.audio==='loading' && control('series').getAttribute('aria-pressed')!=='true' &&
           stop?.setRate?.(rates[speed])) return
       listen()
@@ -3486,14 +3742,15 @@ function openContextRecall(trigger) {
     redo=again
     hints = 0
     const q = deck[pos]
-    paint(meter()+`<section class="ctxPage">
+    paint('<div class="ctxRead" tabindex="0" role="region" aria-label="语境题目">'+meter()+`<section class="ctxPage">
       <small>回想句中表示「${esc(q.gloss)}」的词</small>
       <h3 id="ctxZh">${esc(q.zh)}</h3>
       <div id="ctxCue" role="status">按原句词形拼写，大小写不限</div></section>
-      <div class="ctxEntry"><input type="text" maxlength="48" aria-label="拼写原句中的词" aria-describedby="ctxZh ctxCue" placeholder="写下一个英文词" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" enterkeyhint="done">
-      ${btnStep('check','核对','primary')}</div>
+      <small class="ctxFine">${redo?'再拼不改变首次成绩。':'用提示后另计。关闭即结束本轮。'}</small></div>
       <div class="ctxTools">${btnStep('hint','看留空原句')}${btnStep('skip','直接揭晓','link')}</div>
-      <small class="ctxFine">${redo?'再拼不改变首次成绩。':'用提示后另计。关闭即结束本轮。'}</small>`, 'input')
+      <div class="ctxEntry"><input type="text" maxlength="48" aria-label="拼写原句中的词" aria-describedby="ctxZh ctxCue" placeholder="写下一个英文词" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" enterkeyhint="done">
+      ${btnStep('check','核对','primary')}</div>`, 'input')
+    find('#ctxZh').scrollIntoView?.({block:'nearest',behavior:'instant'})
   }
   function hint() {
     if (hints >= 2) return
@@ -3505,6 +3762,7 @@ function openContextRecall(trigger) {
     button.textContent = hints===1 ? '看首字母和长度' : '已用两级提示'
     button.disabled = hints===2
     focusControl('input')
+    find('#ctxCue').scrollIntoView?.({block:'nearest',behavior:'instant'})
   }
   function submit(skip) {
     const q = deck[pos], typed = find('input').value.trim()
@@ -3518,20 +3776,20 @@ function openContextRecall(trigger) {
     const correction=mark==='miss' ? '<div class="ctxCompare">'+
       spellingReview({k:q.k,type:'blank'},typed.normalize('NFKC'))+'</div>' : ''
     const again=mark==='solo'?'':btnStep('redo','遮住再拼')
-    paint(meter()+`<section class="ctxPage ctxAnswer" data-result="${mark}"><b role="status">${label}</b>
+    paint('<div class="ctxRead" tabindex="0" role="region" aria-label="答案与例句">'+meter()+`<section class="ctxPage ctxAnswer" data-result="${mark}"><b role="status">${label}</b>
       <h3 lang="en">${esc(q.gap.original)}</h3><p>${esc(q.zh)}</p>`+
-      correction+'</section><div class="ctxContinue">'+again+
-      btnStep('next',pos+1===deck.length?'看结果':'下一句','primary')+'</div>'+
-      exampleText(q.k,true),'[data-context=next]')
+      correction+'</section>'+exampleText(q.k,true)+'</div><div class="ctxContinue">'+again+
+      btnStep('next',pos+1===deck.length?'看结果':'下一句','primary')+'</div>','[data-context=next]')
+    find('.ctxCompare')?.scrollIntoView?.({block:'nearest',behavior:'instant'})
   }
   function finish() {
     const score = marks=>marks.filter(x=>x==='solo').length
     const summary = first || results
     const helped = summary.filter(x=>x==='help').length
-    paint(`<section class="ctxPage" tabindex="-1"><small>${batch.demo?'入门示例 · ':''}首次独立答对</small>
+    paint(`<div class="ctxRead"><section class="ctxPage" tabindex="-1"><small>${batch.demo?'入门示例 · ':''}首次独立答对</small>
        <h3>${score(summary)} / ${summary.length}</h3>
        <p>提示后答对 ${helped} · 待巩固 ${summary.length-score(summary)-helped}</p>
-       ${first?`<b>本轮重练未用提示答对 ${score(results)} / ${results.length}</b>`:''}</section>`+
+       ${first?`<b>本轮重练未用提示答对 ${score(results)} / ${results.length}</b>`:''}</section></div>`+
       (retry.length?btnStep('retry','重练错题和用过提示的词 · '+retry.length,'primary wide'):'')+
       '<button type="button" data-act="close" class="sub wide">完成</button>', '.ctxPage')
   }
@@ -3545,16 +3803,22 @@ function openContextRecall(trigger) {
   root.addEventListener('compositionend',()=>{ composing=false })
   root.addEventListener('click',e=>{
     if (!active()) { e.stopPropagation(); return }
-    const at=contact && (e.pointerId==null || e.pointerId===contact.pointerId) ? contact : e
+    // WebKit can report a primary touch as a mouse click with a different ID.
+    const touchClick=contact?.pointerType==='touch' && e.pointerType==='mouse'
+    const at=contact && (touchClick || e.pointerId==null || e.pointerId===contact.pointerId) ? contact : e
     contact=null
     const mouse=(at.pointerType || e.pointerType)==='mouse'
-    if (recent && e.detail && recent.mouse===mouse && e.target.closest('button')) {
+    // A release on the gap next to the new button also moves focus to the dialog.
+    if (recent && e.detail && recent.mouse===mouse) {
       const dt=at.timeStamp-recent.time
       const distance=Math.hypot(at.clientX-recent.x,at.clientY-recent.y)
       if (dt>=0 && dt<(mouse && e.detail>1?500:260) && distance<=(mouse?16:28)) {
         recent.time=e.timeStamp
         e.preventDefault()
         e.stopPropagation()
+        // Focusing an already focused button is a no-op. After a mouse
+        // double-click WebKit may keep starting Shift+Tab inside it.
+        if (mouse && e.detail>1 && e.target===document.activeElement) e.target.blur()
         focusControl(focusSelector)
         return
       }
@@ -3633,14 +3897,29 @@ function practice() {
     </span>
     <span class="studioScene" aria-hidden="true">
       <span class="studioSky"></span>
+      <svg class="studioSail" viewBox="0 0 120 100" focusable="false">
+        <g fill="none" stroke="#214843" stroke-linecap="round" stroke-width="2.4">
+          <path d="M31 28q6-2 9 3 2-6 9-7m27-8q6-2 9 2 3-6 8-6"/>
+          <path d="M60 20v49"/>
+        </g>
+        <path fill="#fff6cf" d="M57 24Q48 48 18 65L57 61Z"/>
+        <path fill="#ffc06a" d="M64 28Q79 43 96 63L64 60Z"/>
+        <path fill="#e77145" d="M60 17l-15 4 15 4Z"/>
+        <path fill="#173f41" d="M15 67Q61 72 103 65L88 78H35Z"/>
+        <path fill="none" stroke="#fff3c9" stroke-width="2" stroke-linecap="round"
+          d="M10 80h74m6 0h12m-73 5h14m9 0h42m-54 6h31m8 0h4"/>
+      </svg>
       ${wave}
       <span class="studioReader">${YajiBuddy.draw('still')}${phones}</span>
       ${wave}
     </span>`,'studioLaunch')
-  return `<div class="row title studioTitle"><h1>专项练习</h1>${btn('switch', name(s.book) + icon('chevron-down', 16), 'sub')}</div>
-    ${s.session ? btn('resume', '继续上次的' + modes[s.session.mode] + icon('arrow-right'), 'sub wide studioResume') : ''}
+  const bookLabel = '<span>'+name(s.book)+'</span><span class="studioCode">'+books[s.book][1]+'</span>'
+  return `<div class="row title studioTitle"><h1>专项练习</h1>
+      ${btn('switch', bookLabel + icon('chevron-down', 16), 'sub', '切换词书，当前'+name(s.book))}
+      ${s.session ? btn('resume', '继续' + modes[s.session.mode] + icon('arrow-right'), 'sub wide studioResume') : ''}
+    </div>
     ${studio}
-    ${btn('contextRecall','<span aria-hidden="true">Aa</span><span><b>语境拾词</b><small>先看中文想英文，卡住了再看提示</small></span>'+icon('chevron-right',18),'ctxLaunch')}
+    ${btn('contextRecall','<span aria-hidden="true">Aa</span><span><b>语境拾词</b><small>看中文，回想英文</small></span>'+icon('chevron-right',18),'ctxLaunch')}
     <div class="section row studioHeading"><h2>巩固与测验</h2>${btn('plan', s.batch + ' 词 / 组 ' + icon('settings-2', 17), 'link')}</div>
     <div class="drills studioShortcuts">${shortcuts.map(shortcut).join('')}</div>
     <h2 class="section studioHeading">搭配与语境</h2>
@@ -4026,6 +4305,7 @@ function browseWord(step) {
     savedReading = {
       accent: cardAccent(),
       scroll:response.scrollTop, paperScroll:main.querySelector('.paper').scrollTop, pageY:scrollY,
+      allSenses:!!response.querySelector('.senseToggle[aria-expanded=true]'),
       details:[...response.querySelectorAll('details')].map(n=>n.open),
       context:!answer && response.querySelector('.example'),
       translation:!response.querySelector('.translation')?.hidden && !!response.querySelector('.translation'),
@@ -4070,6 +4350,7 @@ function browseWord(step) {
     }
     if (saved) {
       setCardAccent(main, current().k, saved.accent)
+      if (saved.allSenses) response.querySelector('.senseToggle')?.setAttribute('aria-expanded','true')
       response.querySelectorAll('details').forEach((el,i)=>el.open=!!saved.details[i])
       const translate = response.querySelector('.translate')
       if (saved.translation && translate) setTranslation(translate, true)
@@ -4365,7 +4646,7 @@ function gradeButtons(k, daily = false) {
       const rating = daily ? ' data-rating="' + v + '"' : ''
       return btn(
         'grade ' + i,
-        `<span>${daily ? growthMark(i) : ''}<kbd>${i + 1}</kbd>${v}</span><small${rating}>${interval}</small>`,
+        `<span>${daily ? growthMark(i) : ''}<kbd>${i + 1}</kbd>${v}</span><small${rating}><span>${interval}</span></small>`,
         'grade grade' + i,
       )
     })
@@ -4578,10 +4859,19 @@ function readingPosition(a, index) {
     first: index === 0, last: index >= lastBrowsable(a),
   }
 }
+function readingTitle(mode, title) {
+  const short = {
+    learn:'学习', review:'复习', recall:'译中', reverse:'译英', spell:'拼写',
+    listen:'听音', blank:'填空', errors:'错词', random:'随机', stage:'测验',
+    stars:'收藏', contrast:'辨析', definition:'释义', retry:'回练',
+  }
+  if (title !== modes[mode] || !short[mode]) return title
+  return `<span class="fullTitle">${title}</span><span class="shortTitle" title="${title}">${short[mode]}</span>`
+}
 function readingHeader(a, index) {
   const pos = readingPosition(a, index)
-  const pause = a.mode === 'learn' ? '<span>稍后继续</span>' : '稍后继续'
-  return `<div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + pause, 'link')}<b>${pos.title}</b><span class="wordPager">
+  const pause = '<span>稍后继续</span>'
+  return `<div class="row section">${btn('go ' + resumePage, icon('arrow-left', 18) + pause, 'link')}<b>${readingTitle(a.mode, pos.title)}</b><span class="wordPager">
       <button data-act="browse -1" aria-label="上一词" title="上一词" ${pos.first ? 'disabled' : ''}>${icon('arrow-left',18)}</button>
       <button data-act="wordDirectory" class="browseAll" title="本组单词" aria-label="${pos.label}" aria-haspopup="dialog"><span aria-live="polite">${pos.number}</span>${icon('chevron-down',14)}</button>
       <button data-act="browse 1" aria-label="下一词" title="下一词" ${pos.last ? 'disabled' : ''}>${icon('arrow-right',18)}</button>
@@ -4616,7 +4906,8 @@ function nextReadingCard(browsing = false) {
   const top = lesson.querySelector('.section')
   top.querySelector('.gradeReceipt')?.remove()
   const title = top.querySelector('b')
-  if (title.textContent !== pos.title) title.textContent = pos.title
+  if ((title.querySelector('.fullTitle') || title).textContent !== pos.title)
+    title.innerHTML = readingTitle(a.mode, pos.title)
   top.querySelector('[data-act="browse -1"]').disabled = pos.first
   top.querySelector('[data-act="browse 1"]').disabled = pos.last
   const directory = top.querySelector('.browseAll')
@@ -4636,6 +4927,7 @@ function study(keepFace = false, keepArt = keepFace) {
   const shown = browsing || answer
   const recall = ['card', 'back'].includes(item.type)
   const daily = a.mode === 'learn' && item.type === 'card'
+  const practiceResult = !browsing && answer?.grade !== undefined && !recall
   const visible = shown || item.type === 'card'
   const gradeLabel = {0:'不认识', 1:'模糊', 2:'认识', skip:'熟词'}[a.results[index]]
   const tag = preview ? '预览 · 不计分' : browsing ? '已学 · ' + gradeLabel
@@ -4657,12 +4949,12 @@ function study(keepFace = false, keepArt = keepFace) {
           <div class="row"><span class="tag">${icon('sprout', 16)} ${tag}</span>
           ${!shown && recall ? btn('grade skip', '熟词跳过', 'link skipWord') : browsing ? '' : progress}
           ${visible ? star(k) : ''}</div>
-          ${visible && !keepFace ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k)}` : ''}
+          ${visible && !keepFace ? `<h1 lang="en" class="${word(k).w.length > 11 ? 'longWord' : ''}">${esc(word(k).w)}</h1>${pronunciation(k, practiceResult)}` : ''}
           ${!browsing && answer && recall ? (word(k).ex
             ? '<div class="conceal foldPair">' + btn('conceal', '收起答案', 'link') + btn('fold', icon('sprout',16) + '藏词回想', 'foldOpen') + '</div>'
             : btn('conceal', '收起答案', 'link conceal')) : ''}
         </div>
-        <div class="response">${preview && !previewDefinition ? `<div class="previewPrompt">${icon('book-open',23)}<p>先想想它的意思</p>${btn('peekMeaning','查看释义','sub')}<small>学习进度保留在第 ${a.index+1} 词</small></div>` : browsing ? info(k) : answer ? feedbackText(item) + wordInfo(k, recall && answer.grade === undefined) : item.type === 'card' ? companion(item, daily) : front(item)}</div>
+        <div class="response">${preview && !previewDefinition ? `<div class="previewPrompt">${icon('book-open',23)}<p>先想想它的意思</p>${btn('peekMeaning','查看释义','sub')}<small>学习进度保留在第 ${a.index+1} 词</small></div>` : browsing ? info(k) : answer ? feedbackText(item) + wordInfo(k, recall && answer.grade === undefined, practiceResult) : item.type === 'card' ? companion(item, daily) : front(item)}</div>
       </div>
       ${controls}
     </section>
@@ -4790,6 +5082,13 @@ function refreshCard(revealed) {
   }
   setCardAccent(main, current().k, accent)
   focusReadingStart($('.flash'))
+  if (revealed && current().type !== 'card') {
+    const feedback = main.querySelector('.feedback')
+    feedback?.scrollIntoView({block:'nearest',behavior:'instant'})
+    // Let the compact correction fade in without a second, sideways page turn.
+    if (feedback?.classList.contains('correction') &&
+        matchMedia('(max-width: 420px) and (max-height: 610px)').matches) return
+  }
   if (current().type === 'card') {
     if (window.scrollX || window.scrollY) window.scrollTo(0, 0)
     for (const panel of [$('.paper'), $('.wordFace')])
@@ -4808,6 +5107,7 @@ function refreshCard(revealed) {
 function advance(grade) {
   if (historyIndex !== null) return
   const picked = main.querySelector('[data-act="grade ' + grade + '"] small')
+  const interval = picked?.firstElementChild?.textContent
   const a = s.session,
     { k } = current()
   tick(true)
@@ -4823,10 +5123,10 @@ function advance(grade) {
   } else {
     persist()
     go('study', {timeRecorded:true})
-    if (picked?.textContent && [0, 1, 2].includes(grade)) {
+    if (interval && [0, 1, 2].includes(grade)) {
       const feedback = document.createElement('span')
       feedback.className = 'gradeReceipt receipt' + grade
-      feedback.textContent = picked.textContent
+      feedback.textContent = interval
       if (picked.dataset.rating) {
         const rating = document.createElement('strong')
         rating.textContent = picked.dataset.rating
@@ -4882,6 +5182,120 @@ function checkWords(group) {
   })
   return [...words.values()].sort((a, b) => a.grade - b.grade)
 }
+// A completed group's grades are immutable. Choose drills by key, not by
+// array position, and re-check the current cards before starting a new group.
+function batchWords(group) {
+  if (!group || s.session) return []
+  const unique = new Map()
+  group.items.forEach((item,i) => {
+    const k = item.k, grade = group.results[i]
+    if (![0,1,2,'skip'].includes(grade) || !Object.hasOwn(s.cards,k) ||
+        !(Object.hasOwn(dict,k) || Object.hasOwn(s.custom,k)) || k.trim() !== k) return
+    const skipped = grade === 'skip' || s.cards[k].skipped
+    const rank = skipped ? 3 : grade
+    if (unique.has(k) && unique.get(k).rank <= rank) return
+    const self = item.type === 'card' || item.type === 'back'
+    const tag = skipped ? '跳过' : grade === 0 ? (correctedInGroup.has(item) ? '已订正' : self ? '不认识' : '未答对')
+      : grade === 1 ? '模糊' : item.carried ? '续答' : helpedInGroup(item) ? '用过提示'
+      : previewedInGroup(item) ? '看过答案' : self ? '认识' : group.mode === 'retry' ? '回练答对' : '答对'
+    unique.set(k, { k, rank, tag, weak: rank < 2 || (rank === 2 &&
+      !!(item.carried || helpedInGroup(item) || previewedInGroup(item))) })
+  })
+  return [...unique.values()]
+}
+function batchDrill(group, selected) {
+  const keys = batchWords(group).filter(row=>row.rank !== 3 && selected.has(row.k)).map(row=>row.k)
+  if (keys.length > 1 && keys[0] === group.items.at(-1).k) keys.push(keys.shift())
+  return keys.map(k => ({ k, type:'spell' }))
+}
+function openBatchSheet(trigger, rank) {
+  if (page !== 'finish' || !report || main.inert || modal.open || !trigger?.isConnected) return
+  if (s.session) return notify('已有未完成练习，请回首页继续')
+  const group = report, owner = s
+  const rows = batchWords(group).sort((a,b)=>Number(b.rank===rank)-Number(a.rank===rank))
+  if (!rows.length) return notify('本组单词已更新')
+  const eligible = rows.filter(row=>row.rank !== 3)
+  const chosen = new Set(eligible.filter(row=>row.rank === rank).map(row=>row.k))
+  trigger.focus({preventScroll:true})
+  show(icon('notebook-pen',21)+'本组词单', `<section class="batchSheet">
+    ${eligible.length ? `<div class="batchToolbar">
+      <button data-pick="weak">只选待练</button>
+      <button data-pick="all">全选</button>
+      <button data-pick="none">清空</button>
+    </div>` : ''}
+    <div class="batchList" role="group" aria-label="选择要默写的词">${rows.map(({k,tag,rank},i)=>{
+      const entry = word(k)
+      return `<div class="batchRow" data-mark="${rank}">
+        <button type="button" class="batchPick" data-row="${i}" ${rank===3?'disabled':''}>
+          <span class="batchTick" aria-hidden="true">${icon('check',15)}</span>
+          <span class="batchEntry">
+            <span><strong lang="en">${esc(entry.w)}</strong><small>${tag}</small></span>
+            <span class="batchMeaning">${esc(entry.zh)}</span>
+          </span>
+        </button>
+        <button class="batchHear" type="button" data-hear="${i}" aria-label="听发音 ${esc(entry.w)}">${icon('volume-2',19)}</button>
+      </div>`
+    }).join('')}</div>
+    <div class="batchFoot">
+      <div class="wordStatus" role="status"></div>
+      ${eligible.length ? `<button type="button" class="primary wide" data-launch></button>
+      <small>答对保留原计划，拼错会提前复习</small>` : '<small>本组都已跳过，不计入默写</small>'}
+    </div></section>`,'batchDialog')
+  const sheet=modal.querySelector('.batchSheet')
+  const prepareList = /* portable practice */ null
+  if (prepareList) {
+    const keys=rows.map(row=>row.k).filter(k=>Object.hasOwn(dict,k))
+    const cancel=prepareList(keys,s.accent)
+    if (cancel) afterDialogClose.push(cancel)
+  }
+  const launch=sheet.querySelector('[data-launch]')
+  const controls=sheet.querySelectorAll('[data-row]')
+  const buttons=sheet.querySelectorAll('[data-pick]')
+  const active=()=>modal.open && !modal.inert && sheet.isConnected && !failed &&
+    page==='finish' && owner===s && report===group && !s.session
+  function paint() {
+    if (!launch) return
+    controls.forEach((b,i)=>{
+      if (!b.disabled) b.setAttribute('aria-pressed',String(chosen.has(rows[i].k)))
+    })
+    buttons[0].disabled=!eligible.some(row=>row.weak)
+    buttons[1].disabled=chosen.size===eligible.length
+    buttons[2].disabled=!chosen.size
+    launch.disabled=!chosen.size
+    launch.innerHTML=chosen.size ? '开始默写 · '+chosen.size+' 词'+icon('arrow-right',18) : '选词后开始默写'
+  }
+  paint()
+  sheet.addEventListener('click',e=>{
+    const button=e.target.closest('button')
+    if (!button || button.disabled) return
+    if (!active()) return tide.closeDialog(modal)
+    const {hear,row,pick}=button.dataset
+    if (hear !== undefined) {
+      if (['loading','playing','buffering'].includes(button.dataset.playback)) return silence()
+      play(rows[Number(hear)].k,s.accent,null,false,button)
+      return
+    }
+    if (button === launch) {
+      const items=batchDrill(group,chosen)
+      if (items.length) begin('retry',items)
+      else tide.closeDialog(modal)
+      return
+    }
+    if (pick) {
+      chosen.clear()
+      for (const row of eligible) if (pick==='all' || (pick==='weak' && row.weak)) chosen.add(row.k)
+    } else if (row !== undefined) {
+      const {k}=rows[Number(row)]
+      if (!chosen.delete(k)) chosen.add(k)
+    }
+    paint()
+  })
+  afterDialogClose.push(()=>{
+    if (!modal.open && page==='finish' && !s.session && trigger.isConnected) trigger.focus({preventScroll:true})
+  })
+}
+
+
 function checkList(group) {
   const count = checkWords(group).length
   if (!count) return ''
@@ -5143,7 +5557,7 @@ function finish() {
     summary(mode === 'retry' ? '当场回练' : '独立答对', (i) => typed(i) && unaided(i) && !i.dueTest),
     summary('选择答对', (i) => !selfRated(i) && !typed(i) && unaided(i) && !i.dueTest),
     summary('到期独立答对', (i) => i.dueTest && unaided(i)),
-    summary('提示后认识或答对', (i) => helpedInGroup(i) && !i.carried),
+    summary(first && items.every(selfRated) ? '提示后认识' : '提示后认识或答对', (i) => helpedInGroup(i) && !i.carried),
     summary('草稿续答', (i) => i.carried),
   ].join('')
   const strip = [
@@ -5152,7 +5566,7 @@ function finish() {
     ['wrong', items.every(selfRated) ? '不认识' : mode === 'retry' ? '未答对' : '首答未对', wrong],
     ['skipped', '跳过', skips],
   ]
-  return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}">
+  return `<section class="session panel finish ${goalMet ? 'celebrate' : ''}" data-mode="${esc(mode)}">
     <div class="finishScene">
       <svg class="finishSky" viewBox="0 0 134 62" aria-hidden="true">
         <g class="yj-sun">
@@ -5177,7 +5591,9 @@ function finish() {
       </div>
     </div>
     ${results.length <= 30 ? `<div class="resultTrail sprigTrail" aria-hidden="true">${results.map((grade, i) => `<i class="result-${grade}" style="--beat:${i}"></i>`).join('')}</div>` : ''}
-    <div class="scoreStrip">${strip.filter(([, , value]) => value > 0).map(([style, name, value]) => `<div class="${style}"><b>${value}</b><small>${name}</small></div>`).join('')}</div>
+    <div class="scoreStrip pickScores" role="group" aria-label="点成绩选词默写">${strip.map(([style, name, value], i) => value ?
+      `<button type="button" class="${style}" data-act="pickReview ${[2,1,0,3][i]}" aria-haspopup="dialog" aria-label="${name} ${value}，查看本组词单">
+        <b>${value}</b><small>${name}${icon('chevron-right',14)}</small></button>` : '').join('')}</div>
     ${message ? `<p>${message}${mode === 'retry' ? ' · 提前答对保留原复习时间' : ''}</p>` : ''}
     <div class="inline">${btn('go home', '回到首页', 'sub')}${btn(action, label + icon('arrow-right', 18), 'primary')}</div>
     ${optionalRetry ? btn('retry', '现在再练这 ' + retry.length + ' 个词', 'link') : ''}
@@ -5193,7 +5609,7 @@ let trend = 'answers'
 function monthGrid() {
   const { title, active, cells } = calendarMonth()
   return `<div class="row"><h2>学习日历</h2>
-      <small class="monthCount">${icon('sprout', 17)}打卡 <b>${active}</b> 天</small></div>
+      <small class="monthCount">打卡 <b>${active}</b> 天</small></div>
     <div class="monthNav">${ib('month -1', 'arrow-left', '上个月')}
       <button data-act="month 0" title="返回本月" aria-label="返回本月" aria-describedby="monthTitle">
         <span id="monthTitle" role="status">${title}</span>${icon('refresh-cw', 14)}</button>
@@ -5256,10 +5672,54 @@ function switchMonth(panel, offset) {
   panel.querySelector('.monthCount b').textContent = active
   const grid = panel.querySelector('.heat')
   grid.innerHTML = cells
-  if (direction) tide.animate(grid, [
-    { opacity: .48, translate: direction * 12 + 'px 0' },
+  if (!direction) return
+  tide.animate(panel.querySelector('.monthNav span'), [
+    { opacity: .6, translate: direction * 8 + 'px 0' },
     { opacity: 1, translate: 'none' },
-  ], 220)
+  ], 180)
+  tide.animate(grid, [
+    { opacity: .6, translate: direction * 14 + 'px 0' },
+    { opacity: 1, translate: 'none' },
+  ], 260)
+  tide.animate(panel.querySelector('.monthCount b'), [
+    { translate:'0 3px', opacity:.6 }, { translate:'none', opacity:1 },
+  ], 180, 60)
+}
+
+// Leave vertical scrolling and pinch zoom to the browser. A committed swipe
+// replaces the cells, so the release must not click a date in the new month.
+function connectCalendar(panel) {
+  panel.addEventListener('keydown', navigateCalendar)
+  const grid = panel.querySelector('.heat')
+  let start
+  function reset() {
+    start = null
+    grid.style.removeProperty('--monthPull')
+    grid.classList.remove('pulling')
+  }
+  grid.addEventListener('touchstart', e => {
+    reset()
+    if (e.touches.length === 1) start = e.touches[0]
+  }, { passive:true })
+  grid.addEventListener('touchmove', e => {
+    if (!start) return
+    const dx = e.touches[0].clientX - start.clientX
+    const dy = e.touches[0].clientY - start.clientY
+    if (Math.abs(dy) > Math.max(8, Math.abs(dx))) return reset()
+    if (Math.abs(dx) < 8 && !grid.classList.contains('pulling')) return
+    grid.classList.add('pulling')
+    if (!reduceMotion.matches) grid.style.setProperty('--monthPull', Math.max(-10, Math.min(10, dx / 7)) + 'px')
+  }, { passive:true })
+  grid.addEventListener('touchcancel', reset)
+  grid.addEventListener('touchend', e => {
+    if (!start) return
+    const dx = e.changedTouches[0].clientX - start.clientX
+    const dy = e.changedTouches[0].clientY - start.clientY
+    reset()
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    if (e.cancelable) e.preventDefault()
+    switchMonth(panel, monthOffset - Math.sign(dx))
+  }, { passive:false })
 }
 
 function calendarCursor(button) {
@@ -5339,11 +5799,10 @@ function trendGraph(previous = false) {
     const caption = overflow ? '累计值超限' : !count ? '无记录' : trend === 'accuracy' ?
       totals.answers ? fmt(totals.correct) + ' / ' + fmt(totals.answers) + ' 次' : '暂无作答' :
       count + ' 天有记录'
-    return {dates, records, score, caption, values:records.map(value)}
+    return {dates, records, count, score, caption, values:records.map(value)}
   })
   const [recent, earlier] = weeks
   function comparison() {
-    if (recent.score === null || earlier.score === null) return '记录不足，暂不比较'
     const diff = recent.score - earlier.score
     if (diff === 0) return '近 7 天与前 7 天持平'
     const amount = Math.abs(diff)
@@ -5355,6 +5814,8 @@ function trendGraph(previous = false) {
   }
   const selected = previous ? 1 : 0
   const shown = weeks[selected]
+  const comparable = weeks.every(w => w.score !== null)
+  const noHistory = weeks.every(w => !w.count)
   const max = trend === 'accuracy' ? 100 : Math.max(1, ...recent.values, ...earlier.values)
   const short = n => {
     if (n === null) return '—'
@@ -5368,20 +5829,17 @@ function trendGraph(previous = false) {
   const header = Object.entries(titles).map(([k, label]) =>
     `<button class="${trend===k?'chosen':''}" data-act="trend ${k}" aria-pressed="${trend===k}">${label}</button>`
   ).join('')
-  const hillside = `<svg class="weekHills" viewBox="0 0 100 68" aria-hidden="true">
-    <circle cx="60" cy="26" r="16" fill="var(--weekSun)"/>
-    <path opacity=".32" d="M0 51Q24 22 50 35T100 25V68H0Z"/>
-    <path opacity=".54" d="M0 62Q60 49 100 12V68H0Z"/>
-    <path d="M57 47l9-24 9 24h-7v7h-4v-7Zm16-7 11-34 11 34h-9v8h-4v-8Z"/>
-    <path d="M0 68Q30 46 58 51T100 38V68Z"/>
-  </svg>`
-  const choices = weeks.map(({score,dates,caption}, i) =>
-    `<button data-act="weekView ${i}" aria-pressed="${selected===i}">
-      ${hillside}
-      <span>${i ? '前' : '近'} 7 天${selected === i ? icon('check', 15) : ''}</span>
-      <small>${shortDate(dates[0])} – ${shortDate(dates[6])}</small>
-      <b>${full(score)}</b><small>${caption}</small></button>`
-  ).join('')
+  const choices = weeks.map(({score,dates,caption}, i) => {
+    const period = i ? '前 7 天' : '近 7 天'
+    const range = shortDate(dates[0]) + ' – ' + shortDate(dates[6])
+    const summary = score === null ? caption : full(score) + '，' + caption
+    return `<button data-act="weekView ${i}" aria-pressed="${selected===i}"
+        aria-label="${period}，${range}，${summary}" title="${summary}">
+      <span>${period}</span>
+      ${score === null ? `<strong>${noHistory ? '—' : caption}</strong>` : `<b>${full(score)}</b>`}
+      <small>${range}</small>
+    </button>`
+  }).join('')
   const bars = shown.dates.map((date, i) => {
     const stamp = date === recent.dates[6] ? '今天' : shortDate(date)
     const n = shown.values[i]
@@ -5393,18 +5851,19 @@ function trendGraph(previous = false) {
       const weekDay = '日一二三四五六'[new Date(when + 'T12:00').getDay()]
       return `<i data-date="${when}" data-stamp="${shortDate(when)} 周${weekDay}" data-value="${text}" class="${v === null ? 'atBase missing' : v ? '' : 'atBase'}" style="height:${v ? (v/max)*100 : 0}%"></i>`
     }).join('')
-    const val = n === null && shown.records[i] ? '未答' : short(n)
+    const val = !shown.records[i] ? '' : n === null ? '未答' : short(n)
     return btn('day ' + date, `<b${val.length>4?' class="narrow"':''}>${val}</b><span aria-hidden="true">${columns}</span>${graphDate(date, stamp)}`,
-      '', date + ' · ' + label + '，查看当天明细')
+      shown.records[i] ? '' : 'blankDay', date + ' · ' + label + '，查看当天明细')
   }).join('')
   return `<div class="row" data-week-day="${recent.dates[6]}"><h2>周回顾</h2>
       <div class="trendTabs" role="group" aria-label="回顾指标" style="--selectedTab:${Object.keys(titles).indexOf(trend)}">${header}</div></div>
     <div class="weekSwitch" role="group" aria-label="选择要查看的时段">${choices}</div>
-    <div class="weekReading"><span role="status">${comparison()}</span><small>横滑对比 · 点按看明细</small></div>
+    ${comparable || noHistory || (trend === 'accuracy' && shown.score !== null) ? `<div class="weekReading">
+      <span role="status">${comparable ? comparison() : ''}</span><small>${shown.caption}</small></div>` : ''}
     <div class="graph weekBars" role="group" aria-label="${previous ? '前' : '近'} 7 天${titles[trend]}，按日期对比，可用左右方向键" data-period="${selected}">${bars}</div>
-    <div class="weekPair">
+    <div class="weekPair" role="group" aria-label="横滑对比，点按查看明细">
       <span role="status" aria-atomic="true"></span>
-      ${weeks.map(() => `<button type="button"><time></time><b></b>${icon('chevron-right',15)}</button>`).join('')}
+      ${weeks.map(w => `<button type="button"${w.count ? '' : ' data-empty'}><time></time><b></b>${icon('chevron-right',15)}</button>`).join('')}
     </div>`
 }
 
@@ -5463,7 +5922,7 @@ function connectWeekGraph(root, initial = 6) {
       button.dataset.act = 'day ' + date
       button.querySelector('time').dateTime = date
       button.querySelector('time').textContent = stamp
-      button.querySelector('b').textContent = value
+      button.querySelector('b').textContent = button.hasAttribute('data-empty') ? '—' : value
       button.setAttribute('aria-label', label + '，查看当天明细')
       labels.push(label)
     })
@@ -5498,6 +5957,7 @@ function connectWeekGraph(root, initial = 6) {
     const i = at(e)
     if (i < 0) return
     pointer = {id:e.pointerId, x:e.clientX, y:e.clientY, start:+graph.dataset.column, axis:'', i}
+    inspect(i)
     // Capture on the day rather than the group so a plain tap retains
     // its native click and focus. Browsers cancel this on vertical scroll.
     try { days[i].setPointerCapture(e.pointerId) } catch {}
@@ -5512,7 +5972,7 @@ function connectWeekGraph(root, initial = 6) {
       swallow = true
       if (pointer.axis === 'x') graph.classList.add('scrubbing')
     }
-    if (pointer.axis !== 'x') return
+    if (pointer.axis !== 'x') return inspect(pointer.start)
     const r = graph.getBoundingClientRect()
     if (r.width) inspect(Math.max(0,Math.min(6,Math.floor(7*(e.clientX-r.left)/r.width))))
   }
@@ -5710,7 +6170,8 @@ function forecast(cards) {
 
 function connectStats() {
   connectWeekGraph(main)
-  main.querySelector('.calendar')?.addEventListener('keydown', navigateCalendar)
+  const calendar = main.querySelector('.calendar')
+  if (calendar) connectCalendar(calendar)
 }
 function stats() {
   const cards = Object.values(s.cards)
@@ -5733,33 +6194,40 @@ function stats() {
   const tested = dueToday()
   const independent = tested.filter((k) => !s.cards[k].dueTest.hint)
   const passed = independent.filter((k) => s.cards[k].dueTest.correct)
+  const due = !tested.length && countDue()
   const todayStats = [
-    ['sprout', '今日新学', today.new || 0],
-    ['repeat', '已复习', today.review || 0],
-    [
-      'clipboard-check',
-      '练习通过率',
-      today.answers ? percent(today.correct, today.answers) + '%' : '—',
-    ],
-    ['flame', '连续打卡', streak(s.days) + ' 天'],
+    ['今日新学', today.new || 0],
+    ['已复习', today.review || 0],
+    ['练习通过率', today.answers ? percent(today.correct, today.answers) + '%' : '—'],
   ]
   const active = cards.length - groups.marked
   const total = active || 1
   return `${heading}
-    <div class="panel overview">${todayStats.map(([symbol, t, v], i) => `<div><span class="badge tone${i}">${icon(symbol, 23)}</span><div><small>${t}</small><b>${v}</b></div></div>`).join('')}</div>
-    <section class="panel retention">
+    <section class="statsSummary" aria-label="今日学习概览">
+      <div class="statsShore">
+        ${statsLake()}
+        <div class="statsRun">连续打卡<div><b>${streak(s.days)}</b> 天</div></div>
+      </div>
+      <dl class="statsNumbers">${todayStats.map(([label, value]) =>
+        `<div><dt>${label}</dt><dd>${value}</dd></div>`
+      ).join('')}</dl>
+    <div class="statsRecall">
       ${tested.length ? `<div class="row"><b>今天的首次复习</b>${btn('list dueToday', tested.length + ' 词' + icon('chevron-right', 16), 'link')}</div>
       <p>无提示答对 ${passed.length} / ${tested.length} 词${tested.length > independent.length ? ' · 用过提示 ' + (tested.length - independent.length) + ' 词' : ''}</p>`
-        : `<div class="row"><b>今日作答 ${today.answers || 0} 次</b>${countDue() ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : '<small>暂无到期词</small>'}</div>`}
+        : due ? btn('daily', s.session ? '继续学习' : '开始复习', 'link') : ''}
       ${weekly.length ? `<div class="row"><b>近 28 天 · 隔周首答</b>${missed.length ? btn('list gapMiss', '回顾 ' + missed.length + ' 词' + icon('chevron-right', 16), 'link') : ''}</div>
         <p>无提示答对 ${weekly.length - missed.length} / ${weekly.length} 词${assisted ? ' · 用过提示 ' + assisted + ' 词' : ''}</p>`
-        : '<small>有间隔满 7 天的复习记录后，这里会显示隔周首答。</small>'}
-      <details><summary>如何统计？</summary><small>今天只看每个到期词的第一次拼写或填空。用过提示也计入总数。练习中查过本词、前题例句透露答案，或刚看完词卡就跨零点再答，都会影响独立回忆统计。答对仍记入今日正确次数。跨过到期时间或保留满 30 分钟的旧草稿不计首答。回练、自评和选择题不替代这次复习。</small>
+        : ''}
+      <details><summary>今日作答 ${today.answers || 0} 次<span>如何统计${icon('chevron-down', 15)}</span></summary>
+      ${!tested.length && !due ? '<small>暂无到期词</small>' : ''}
+      ${weekly.length ? '' : '<small>有间隔满 7 天的复习记录后，这里会显示隔周首答。</small>'}
+      <small>今天只看每个到期词的第一次拼写或填空。用过提示也计入总数。练习中查过本词、前题例句透露答案，或刚看完词卡就跨零点再答，都会影响独立回忆统计。答对仍记入今日正确次数。跨过到期时间或保留满 30 分钟的旧草稿不计首答。回练、自评和选择题不替代这次复习。</small>
       <small>隔周首答要求原计划间隔至少 7 天，且距上次记录的作答满 168 小时。近 28 天每词只取最近一次符合条件的首答。普通浏览和站外学习没有计入。</small>
       <small>今日通过 ${today.correct || 0} / ${today.answers || 0} 次，含自评认识与回练答对，跳过和当场订正除外。</small></details>
-    </section>
+    </div></section>
     <div class="two insights">
     <section class="panel trends">${trendGraph()}</section>
+    <section class="panel calendar">${monthGrid()}</section>
     <section class="panel futureReviews">${forecast(cards)}</section>
     <section class="panel memory"><div class="row"><h2>记忆进度</h2>${errors().length ? btn('start errors', '错词强化' + icon('arrow-right', 16), 'link textGreen') : ''}</div>
     <div class="balance">
@@ -5768,7 +6236,6 @@ function stats() {
     </div>
     ${groups.marked ? btn('list marked', '手动标熟 ' + groups.marked + ' 词 · 未计入上图' + icon('chevron-right', 16), 'link') : ''}
     <details><summary>如何分组？</summary><small>上次排期时隔周无提示答对，且下次间隔至少 21 天，归入「隔周答对」。错词、模糊词和短时回练词归入「待强化」，其他词仍在巩固。</small></details></section>
-    <section class="panel calendar">${monthGrid()}</section>
     <section class="panel bookTotals"><h2>各词库进度</h2>${Object.keys(books)
       .map((b) => {
         const n = studied(b).length
@@ -5782,6 +6249,43 @@ function stats() {
       .join('')}</section></div>
     <small>同一个词在不同词书里共享学习进度。</small>`
 }
+
+function statsLake() {
+  return `<svg class="statsLake" viewBox="0 0 276 108" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">
+    <circle cx="161" cy="35" r="27" fill="var(--lakeSun)" opacity=".18"/>
+    <circle cx="161" cy="35" r="18" fill="var(--lakeSun)"/>
+    <g fill="none" stroke-linecap="round" stroke-width="1.5">
+      <path stroke="var(--lakeLight)" d="M83 32l22-1m-9-3h21m65 12 32-1m-15-3h8"/>
+      <path stroke="var(--accent)" d="M111 18q5-2 8 3 2-6 8-6m1 11q3-1 5 2 2-4 5-4"/>
+    </g>
+    <path fill="var(--lakeFar)" d="M0 65Q33 61 59 44T98 37Q111 46 118 44T152 54Q180 51 203 31T231 25Q242 29 276 12V80H0Z"/>
+    <path fill="var(--lakeMid)" d="M0 45Q28 37 62 48T139 65Q170 59 180 54 193 47 206 48T237 40L276 19V82H0Z"/>
+    <path fill="var(--lakeLight)" opacity=".35" d="M56 59Q103 49 144 60T251 51L256 79H56Z"/>
+    <path fill="none" stroke="var(--lakeLight)" stroke-linecap="round" opacity=".65"
+      d="M74 38q16-9 27 2l12 6m65 2q14-7 23-14m3-2 4-3M36 45q15 0 31 6t31 8"/>
+    <path fill="var(--lakeWater)" d="M0 68Q55 65 104 67T276 64V108H0Z"/>
+    <g fill="none" stroke="var(--lakeLight)" stroke-linecap="round" stroke-width="1.6">
+      <path d="M91 73h24m24-3h50m-42 5h26m-11 4h24m-51 2 18-1m-2 6h19m-7 6 13-1m-99-8h15m14 14h17"/>
+      <path opacity=".6" d="M67 88h42m66-3h24m-56 13h10m-54-21h14"/>
+    </g>
+    <g fill="var(--lakePine)">
+      <path d="M93 82q15 2 32-1l-5 5h-21Z"/>
+      <path d="M110 81l1-25 10 22Z" fill="var(--lakeLight)"/>
+      <path d="M108 62v17l-10 1Z" fill="var(--lakeSun)"/>
+      <path d="M191 76q16-9 27-10t24-9l34-4v55H161q39-13 65-14-5-4-34-5 24-5 47-5Z"/>
+      <path id="shoreFir" d="M0 0q-2 10-7 16l4-1-7 12 6-1q-3 6-9 11l12-2v10h3v-10l11 2q-6-6-9-11l6 1-7-12 4 1Q2 9 0 0" transform="translate(232 24)"/>
+      <use href="#shoreFir" transform="translate(65 -3) scale(.64 1.24)"/>
+      <use href="#shoreFir" transform="translate(79 29) scale(.58)"/>
+      <use href="#shoreFir" transform="translate(-45 -24) scale(1.33)"/>
+      <path d="M0 80q60 1 99 28H0Z" opacity=".62"/>
+    </g>
+    <g fill="none" stroke="var(--lakeLeaf)" stroke-linecap="round" stroke-width="1.5">
+      <path d="M236 108q4-15 19-26m-11 25q8-8 22-11m-38 12-3-10"/>
+      <path stroke-width="4" d="M244 93l-1-6m7 2 8-2m-1 11 3-5m-17 7-1-3m6 5 7 1"/>
+    </g>
+  </svg>`
+}
+
 // A time budget is not available. Compare actual introductions + due reviews
 // on active days, excluding skipped cards, extra drills and days with no work.
 function recentPace(days, now) {
@@ -5946,7 +6450,11 @@ let pendingVoices = new Map()
 // Preview real pages without starting a lesson or persisting a different motion preference.
 function previewMotion() {
   const origin = page
-  const restoreView = { month: monthOffset, top: window.scrollY }
+  const restoreView = {
+    month: monthOffset,
+    top: window.scrollY,
+    focus: () => returnToPlan($('header [data-act=settings]')),
+  }
   const choice = windMode
   const controller = new AbortController()
   const { signal } = controller
@@ -5971,7 +6479,7 @@ function previewMotion() {
     windState()
     if (failed || modal.open || !$('#settings')) return
     go(origin, { restoreView, afterRender() {
-      // Reopen the draft once the restored heading can receive focus.
+      // Native dialog close will return focus to the settings button.
       if (modal.open || !$('#settings')) return
       tide.prepareDialog(modal)
       tide.openDialog(modal)
@@ -6060,7 +6568,7 @@ function settings() {
     <small class="audioHint"></small>
     <label>翻卡自动发音<input type="checkbox" name="autoplay" ${s.autoplay ? 'checked' : ''}></label>
     </fieldset>
-    <button class="primary wide">保存设置</button></form>
+    </form>
     ${useAccounts ? btn('cloud', cloud.signedIn ? esc(cloud.caption) : '登录或注册', 'sub wide') : ''}
     <h2 class="section">备份与迁移</h2>
     <small>${!useAccounts ? '独立版记录保存在当前浏览器，换设备前请导出备份。' : cloud.signedIn ? '如需恢复游客备份，请先退出账号。' : '换设备前，请登录同步或导出备份。'}</small>
@@ -6072,6 +6580,8 @@ function settings() {
     ${btn('offline', location.protocol === 'file:' ? '已内置英美语音包' : offline || '下载离线词句语音包', 'sub wide')}
     ${web ? '<div class="downloadActions">' + btn('pauseDownload', '暂停下载', 'link') + btn('removeAudio', '移除离线语音', 'link') + '</div>' : ''}
     ${btn('sources', '词库来源与许可', 'link wide')}`,
+    'settingsDialog',
+    '<button type="submit" form="settings" class="primary" aria-label="保存设置">保存</button>',
   )
   refreshDeviceVoices()
   downloadControls()
@@ -6567,10 +7077,11 @@ async function buildPackIndex(scope) {
 async function speechPacks() {
   const registration = await navigator.serviceWorker.getRegistration()
   if (!registration?.active || registration.scope !== new URL('./', location.href).href) return
-  const cache = await caches.open('vocabulary-garden:' + registration.scope + ':audio-v1')
+  const prefix = 'vocabulary-garden:' + registration.scope + ':'
+  const cache = await caches.open(prefix + 'audio-v1')
   const paths = new Set((await cache.keys()).map(request => request.url))
   packIndex ??= await buildPackIndex(registration.scope)
-  return { cache, packs: packIndex, paths }
+  return { cache, packs: packIndex, paths, sentences: prefix + 'sentences-v1' }
 }
 let localSpeech = false
 let removingAudio = false
@@ -6619,6 +7130,10 @@ async function showDownloadStatus(message) {
     else missing += size
   }
   localSpeech = count > 0 || [...paths].some(path => new URL(path).pathname.endsWith('.bin'))
+  if (!localSpeech && await caches.has(data.sentences)) {
+    const sentences = await caches.open(data.sentences)
+    localSpeech = (await sentences.keys()).length > 0
+  }
   const total = packs.size
   const hint = $('.packSize')
   if (hint) {
@@ -6767,8 +7282,7 @@ function playDictation(k, accent, rate, onStatus, onProgress, sequence) {
   observer.observe(modal, {attributes:true, attributeFilter:['open','inert']})
   // Only file/network media has a continuous progress clock. Speech
   // synthesis can go from start to end without any intermediate events.
-  // Use one timer, moving the deadline only when media actually advances.
-  let clockTimer=null, advancedAt=0, highWater=-1, stalled=false
+  let clockTimer=null, advancedAt=0, highWater=-1, stalled=false, rewindUntil=0, atTail=false
   function clearClock() {
     if (clockTimer!==null) clearTimeout(clockTimer)
     clockTimer=null
@@ -6778,12 +7292,23 @@ function playDictation(k, accent, rate, onStatus, onProgress, sequence) {
     if (!live) return
     if (!visible()) return stop()
     const late=performance.now()-advancedAt
-    if (late>=6000) return interrupted()
+    // Never advance on a clock estimate. A native end may already be
+    // queued when the watchdog runs. Give it a single bounded turn at
+    // the media boundary, without extending a stall in the middle.
+    const deadline=atTail?Math.max(8000,rewindUntil-advancedAt):6000
+    if (late>=deadline) {
+      const remaining=10000-late
+      if (atTail && remaining>0 && speechEnding()) {
+        clockTimer=setTimeout(checkClock,Math.max(1,remaining))
+        return
+      }
+      return interrupted()
+    }
     if (late>=650 && !stalled) {
       stalled=true
       onStatus('buffering',actual)
     }
-    if (live) clockTimer=setTimeout(checkClock,Math.max(1,(stalled?6000:650)-late))
+    if (live) clockTimer=setTimeout(checkClock,Math.max(1,(stalled?deadline:650)-late))
   }
   function interrupted() {
     if (!live) return
@@ -6792,8 +7317,20 @@ function playDictation(k, accent, rate, onStatus, onProgress, sequence) {
   }
   function moved(fraction) {
     if (!live) return
-    if (Number.isFinite(fraction) && fraction>highWater) {
+    if (!Number.isFinite(fraction)) return
+    // WebKit may jump from the tail back to the start within one pass.
+    // Rebase once, so jitter or a loop cannot keep a stuck pass alive.
+    if (!rewindUntil && highWater>=.8 && fraction<.2) {
+      // One discontinuity just before the timer fires can precede the
+      // native end or an actual restart. It never gets a full new pass.
+      rewindUntil=Math.min(performance.now()+1500,advancedAt+10000)
       highWater=fraction
+    }
+    if (fraction>highWater) {
+      highWater=fraction
+      // Rewinding alone is not progress. Keep the previous deadline until
+      // media time advances, even if the 650 ms check has already fired.
+      atTail=fraction>=.8
       advancedAt=performance.now()
       if (stalled) {
         stalled=false
@@ -6845,7 +7382,7 @@ function playDictation(k, accent, rate, onStatus, onProgress, sequence) {
   return stop
 }
 
-function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, example = null, preview = false) {
+function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, example = null, preview = false, origin = null) {
   if (echoRun && echoRun.example !== example) endEcho(echoRun, true)
   if (!preview && modal.open) noteHelp(k)
   const phrase = !!example
@@ -6855,7 +7392,7 @@ function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, exam
   const label = example?.querySelector('.listenLine span')
   const progress = example?.querySelector('progress')
   const rehearsal = example?.querySelector('.echoToggle')
-  const card = example?.closest?.(listener ? '.wordSide' : '.dailyCard')
+  const card = example?.closest?.('.wordSide')
   if (card) {
     card.querySelector('.wordStatus').textContent = ''
     card.querySelector('.pron').dataset.playback = 'idle'
@@ -6869,7 +7406,7 @@ function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, exam
   if (example) delete example.dataset.restartPace
   const status = example?.querySelector('.lineStatus') || host.querySelector('.wordStatus')
   const target = preview ? host.querySelector(phrase ? '[data-act="audition sentence"]' : '[data-act="audition"]') :
-    example || host.querySelector('.pron') || host.querySelector('.speaker')
+    origin || example || host.querySelector('.pron') || host.querySelector('.speaker')
   const text = phrase ? word(k).ex[0] : word(k).w
   const deviceVoice = preview ? $('#settings [name=deviceVoice]').value : voiceChoice(accent)
   // Frame updates change the bar only. Avoid reflowing live text or restarting the mascot.
@@ -6889,21 +7426,22 @@ function play(k, accent = modal.open ? s.accent : cardAccent() || s.accent, exam
     if (target) target.dataset.playback = state
     if (label) {
       label.textContent = { idle: '听整句', loading: '加载中，可停止', buffering: '暂停', playing: '暂停', paused: '继续', ended: '重播', error: '重试' }[state]
-      if (rehearsal && state === 'loading') label.textContent = '加载中'
+      if ((rehearsal || card) && state === 'loading') label.textContent = '加载中'
       if (source === '设备本地语音' && active) progress.removeAttribute('value')
       else if (Number.isFinite(value)) paintProgress(value)
       else if (state === 'idle' || state === 'error' || state === 'loading') paintProgress(0)
     }
-    const error = Object.hasOwn(dict, k) ? '请联网重试或下载离线包' : '请安装对应口音的本地英语语音'
+    const unavailable = Object.hasOwn(dict, k) ? '请联网重试或下载离线包' : '请安装对应口音的本地英语语音'
+    const permissionHint = quiz ? '点一下播放' : '再点一次播放'
     const name = accents[accent] + '音 · '
     const message = {
       idle: phrase ? name + '听整句' : '',
       loading: name + '正在加载…',
       buffering: name + '正在缓冲…',
       playing: name + (preview && source ? source : '播放中'),
-      paused: name + '已暂停',
+      paused: source === 'NotAllowedError' ? '再点一次继续' : name + '已暂停',
       ended: name + '已播完',
-      error,
+      error: source === 'NotAllowedError' ? permissionHint : unavailable,
     }[state]
     if (echoRun?.example === example && rehearsal) {
       if (state === 'ended') return echoGap(echoRun, heard)
@@ -7102,12 +7640,13 @@ async function clearAudio() {
   for (const request of await data.cache.keys()) {
     if (new URL(request.url).pathname.endsWith('.bin')) await data.cache.delete(request)
   }
-  await showDownloadStatus()
   // Deleting thousands of files yields between keys. A tap during that
   // time may have refilled memory from a file that was still on disk.
   silence()
-  clearReplay()
+  await clearReplay()
+  await caches.delete(data.sentences)
   audioClears?.postMessage('cleared')
+  await showDownloadStatus()
   notify('已移除离线语音，仍可联网收听')
 }
 
@@ -7116,7 +7655,7 @@ async function clearAudio() {
 function needsDictionary(cmd, mode) {
   if (['mail', 'searchAll', 'list', 'add', 'related', 'weakPractice', 'reviewPlan', 'passage', 'pairBook', 'orderRound', 'dictation', 'contextRecall', 'shelfRound'].includes(cmd))
     return true
-  if (cmd === 'recap') return report?.items.some(item => !Object.hasOwn(dict, item.k))
+  if (cmd === 'recap' || cmd === 'pickReview') return report?.items.some(item => !Object.hasOwn(dict, item.k))
   if (cmd === 'retry') return reviewItems().some(item => !Object.hasOwn(dict, item.k))
   if (cmd === 'resume' || (cmd === 'daily' && s.session)) {
     const { items, index, feedback } = s.session
@@ -7180,6 +7719,9 @@ function act(action, button, event, ready = false) {
     return
   }
   switch (cmd) {
+    case 'pinEdit':
+      editHomeTools(button)
+      break
     case 'mail':
       openMail()
       break
@@ -7243,15 +7785,20 @@ function act(action, button, event, ready = false) {
       break
     }
     case 'switch':
-      show('切换词书', examEntry() + Object.keys(books).map((b) => bookRow(b)).join(''))
+      show('切换词书', examEntry() + Object.keys(books).map((b) => bookRow(b)).join(''), 'bookPicker')
       break
-    case 'setbook':
+    case 'setbook': {
       if (s.book !== k && !allowFirstEdit()) return
       s.book = k
       persist()
-      go(page === 'library' ? 'home' : page)
-      if (s.session) notify('已切换词书，未完成的一组仍可继续')
+      const destination = page === 'library' ? 'home' : page
+      go(destination, {restoreView: {focus() {
+        const picker = main.querySelector('[data-act=switch]')
+        returnToPlan(picker)
+        confirmAt(picker, '已切换到' + name(s.book) + (s.session ? '，未完成的一组仍可继续' : ''))
+      }}})
       break
+    }
     case 'month':
       switchMonth(button.closest('.calendar'), k === '0' ? 0 : monthOffset + Number(k))
       button.focus({ preventScroll: true })
@@ -7287,6 +7834,9 @@ function act(action, button, event, ready = false) {
       else if (!keys(s.book).length) add()
       else if (plan() && keys(s.book).some(k => !Object.hasOwn(s.cards, k))) start('learn')
       else go('practice')
+      break
+    case 'pickReview':
+      openBatchSheet(button,Number(k))
       break
     case 'groupCheck':
       toggleGroupCheck(button, k)
@@ -7616,6 +8166,14 @@ function act(action, button, event, ready = false) {
       if (['loading', 'buffering', 'playing'].includes(button.dataset.playback)) silence()
       else play('perfect', $('#settings [name=accent]').value, k === 'sentence' ? $('#settings .voiceTry') : null, true)
       break
+    case 'toggleSenses': {
+      const open = button.getAttribute('aria-expanded') !== 'true'
+      button.setAttribute('aria-expanded', String(open))
+      fitExampleJump()
+      const target = open ? button.previousElementSibling : button
+      target.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'})
+      break
+    }
     case 'jumpExample': {
       const example = button.closest('.detail').querySelector('.example')
       example.querySelector('.listenLine').focus({preventScroll:true})
@@ -7707,7 +8265,7 @@ let pointerReveal, ratingTouch
 // Match contact to click even on browsers that send a plain MouseEvent.
 document.addEventListener('pointerdown', e => {
   ratingTouch = e.isPrimary && e.pointerType === 'touch'
-    ? {id:e.pointerId, time:e.timeStamp, button:e.target.closest?.('button')} : null
+    ? {id:e.pointerId, time:e.timeStamp, button:e.target.closest?.('button'), x:e.clientX, y:e.clientY} : null
 }, true)
 document.addEventListener('pointercancel', e => {
   if (ratingTouch?.id === e.pointerId) ratingTouch = null
@@ -7742,9 +8300,19 @@ function repeatsReveal(e, type, contact) {
 }
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
-  const contact = e.detail && ratingTouch && ratingTouch.button === button &&
-    (!e.pointerType || (e.pointerType === 'touch' && ratingTouch.id === e.pointerId)) ? ratingTouch : null
+  // WebKit can follow a touch with a mouse click carrying a new pointerId.
+  // A physical mouse press clears ratingTouch on pointerdown.
+  const compatibleClick = !e.pointerType || e.pointerType === 'mouse' ||
+    (e.pointerType === 'touch' && ratingTouch?.id === e.pointerId)
+  const touch = e.detail && compatibleClick ? ratingTouch : null
   ratingTouch = null
+  // Touch adjustment can move a tap on blank paper onto the speaker.
+  if (touch && button?.classList.contains('companion') && button.querySelector('.yj-tone') &&
+      !button.contains(document.elementFromPoint(touch.x, touch.y))) {
+    e.preventDefault()
+    return
+  }
+  const contact = touch?.button === button ? touch : null
   const pointerType = contact ? 'touch' : e.pointerType
   // The return button can uncover an unanswered question, an exercise
   // submit button, a rating or Next. Consume only the same pointer burst.
@@ -7765,6 +8333,17 @@ document.addEventListener('click', (e) => {
     const field = main.querySelector('#spelling')
     if (field) field.focus({preventScroll:true})
     else focusReadingStart($('.flash'))
+    const interval = button.classList.contains('grade') && button.querySelector('small')
+    if (interval) {
+      interval.querySelector('.gradeHint')?.remove()
+      const hint = document.createElement('span')
+      hint.className = 'gradeHint'
+      hint.setAttribute('role', 'status')
+      interval.append(hint)
+      hint.textContent = '再点'
+      tide.animate(hint, [{ opacity: 0, scale: .9 }, { opacity: 1, scale: 1 }], 180)
+      setTimeout(() => hint.remove(), 1800)
+    }
     return
   }
   if (button?.form?.id === 'test' && button.type === 'submit' && e.detail && !answer &&
@@ -7874,11 +8453,12 @@ document.addEventListener('submit', (e) => {
     s.batch = Number(data.get('batch'))
     s.accent = data.get('accent')
     s.voice = data.get('voice')
+    let voiceSaveFailed = false
     try {
       for (const [accent, uri] of pendingVoices)
         localStorage.setItem('yaji:voice:' + accent, uri)
     } catch {
-      notify('设备音色偏好保存失败')
+      voiceSaveFailed = true
     }
     s.order = data.get('order')
     s.autoplay = data.has('autoplay')
@@ -7887,10 +8467,20 @@ document.addEventListener('submit', (e) => {
     tide.closeDialog(modal)
     if (page === 'study' && !s.session) go('home')
     else {
-      if (page === 'study') head()
-      go(page)
+      if (page === 'study') {
+        head()
+        go(page)
+      } else {
+        const trigger = $('header [data-act=settings]')
+        go(page, {restoreView: {
+          top: window.scrollY,
+          month: monthOffset,
+          focus: () => returnToPlan(trigger),
+        }})
+      }
     }
-    notify('设置已保存')
+    if (voiceSaveFailed) notify('设备音色偏好保存失败')
+    else confirmAt($('header [data-act=settings]'), '设置已保存')
   } else if (e.target.id === 'retype') {
     const input = e.target.querySelector('input')
     if (input.value.trim().toLowerCase() === expectedAnswer(current())) {
@@ -8020,7 +8610,37 @@ for (const type of ['pointerdown', 'keydown', 'scroll']) {
     { passive: true },
   )
 }
+// Mobile keyboards can resize just the visual viewport after focus has settled.
+// Scroll the card's own reading area, keeping both the comparison and status
+// in view when they fit. On very short screens the input takes priority.
+function revealSpellingInput() {
+  const focus = document.activeElement
+  if (modal.open || !focus?.matches?.('.flash, #spelling, #retype input, #retype button')) return
+  const input = focus.matches('input') ? focus : main.querySelector('#retype:not([hidden]) input')
+  if (!input) return
+  const paper = input.closest('.paper')
+  if (!paper) return
+  const response = input.closest('.response')
+  const area = response && response.scrollHeight > response.clientHeight ? response : paper
+  const bounds = area.getBoundingClientRect()
+  const view = window.visualViewport
+  const top = Math.max(bounds.top, view?.offsetTop ?? 0) + 4
+  const bottom = Math.min(bounds.bottom, view ? view.offsetTop + view.height : innerHeight) - 4
+  if (bottom <= top) return
+  const feedback = input.closest('.correction')?.getBoundingClientRect()
+  // Restore the word and pronunciation when the keyboard closes.
+  if (feedback && bounds.top >= top - 4 && feedback.bottom + area.scrollTop <= bottom) {
+    area.scrollTop = 0
+    return
+  }
+  const target = feedback && feedback.height <= bottom - top ? feedback : input.getBoundingClientRect()
+  if (target.bottom > bottom) area.scrollTop += target.bottom - bottom
+  else if (target.top < top) area.scrollTop += target.top - top
+}
 window.addEventListener('resize', fitExampleJump)
+window.addEventListener('resize', revealSpellingInput)
+window.visualViewport?.addEventListener('resize', revealSpellingInput)
+document.addEventListener('focusin', revealSpellingInput)
 window.addEventListener('blur', silence)
 modal.addEventListener('close', () => {
   if (modal.open) return
@@ -8045,7 +8665,8 @@ modal.addEventListener('close', () => {
   lastTick = lastActive = Date.now()
   unbindPlan?.()
   clearTimeout(dialogCleanup)
-  // Native dialog exits last 220 ms. The tour reopens the unsaved settings form.
+  // Stop listeners and audio immediately, but leave the whole surface intact
+  // for the 220 ms native exit. The tour reopens the unsaved settings form.
   if (!afterDialogClose.includes(previewMotion)) {
     const title = modal.firstElementChild
     dialogCleanup = setTimeout(() => {
@@ -8084,7 +8705,7 @@ async function enableOffline() {
   // an immediate offline reload. Reuse this site's active registration.
   const own = controller && new URL(controller.scriptURL).pathname === new URL('./sw.js', location.href).pathname
   const registration = own ? await sw.ready
-    : await sw.register('./sw.js?v=37tide22i', { updateViaCache: 'none' })
+    : await sw.register('./sw.js?v=37tide24pages1', { updateViaCache: 'none' })
   if (registration.installing) {
     const installing = registration.installing
     installing.addEventListener('statechange', () => {
